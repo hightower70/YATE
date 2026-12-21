@@ -427,9 +427,9 @@ public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemor
         try
         {
             string fullPath = _fileSystem.ResolveConfiguredPath(fileName);
-            if (File.Exists(fullPath))
+            if (_fileSystem.FileExists(fullPath))
             {
-                byte[] fileData = File.ReadAllBytes(fullPath);
+                byte[] fileData = _fileSystem.ReadAllBytes(fullPath);
                 int copyLength = Math.Min(fileData.Length, MaxRomSize);
                 Array.Copy(fileData, 0, _rom, 0, copyLength);
                 return;

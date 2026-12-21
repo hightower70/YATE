@@ -53,6 +53,7 @@ public sealed class SDCartExpansion : IPortableTvcExpansion, IPortableTvcState
     public void Remove(PortableTvcCore core)
     {
         core.Memory.SetCartridgeMemoryHandler(null);
+        _coProcessor.CloseFiles();
         FileSystem.HostInput = null;
     }
 

@@ -108,6 +108,25 @@ public sealed class CardFileTests : IDisposable
     }
 
     [Fact]
+    public void SDCart_closes_a_file_being_written_when_it_is_taken_out()
+    {
+        PortableTvcCore core = StartSdCartFunction(0x05, "OUT.DAT"); // create
+        for (int i = 0; i < 6; i++)
+        {
+            core.Memory.Read(0xe000);
+        }
+
+        core.Memory.Read(0xf800);
+        core.Memory.Read(0xe800 | 0x06); // write a byte
+        core.Memory.Read(0xe800 | 0x42);
+        core.Expansions.SetInstalledExpansions([]);
+
+        using var file = new FileStream(Path.Combine(_folder, "OUT.DAT"), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        Assert.Equal(0x42, file.ReadByte());
+        Assert.Equal(1, file.Length);
+    }
+
+    [Fact]
     public void NanoSD_opens_no_file_outside_its_folder()
     {
         PortableTvcPorts ports = Install(new NanoSDExpansion(
@@ -194,6 +213,13 @@ public sealed class CardFileTests : IDisposable
 
     private byte[] RunSdCart(byte function, string name, int answerLength)
     {
+        PortableTvcCore core = StartSdCartFunction(function, name);
+
+        return [.. Enumerable.Range(0, answerLength).Select(_ => core.Memory.Read(0xe000))];
+    }
+
+    private PortableTvcCore StartSdCartFunction(byte function, string name)
+    {
         PortableTvcCore core = Install(new SDCartExpansion(_folder, _files));
         core.Ports.Write(0x02, 0x30); // the cartridge in page 3
         core.Memory.Read(0xf800);
@@ -204,7 +230,7 @@ public sealed class CardFileTests : IDisposable
             core.Memory.Read((ushort)(0xe800 | c));
         }
 
-        return [.. Enumerable.Range(0, answerLength).Select(_ => core.Memory.Read(0xe000))];
+        return core;
     }
 
     /// <summary>With a page of the card's RAM at 8000h, where the functions get their parameters.</summary>

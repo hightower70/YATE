@@ -1,4 +1,5 @@
 using System.IO;
+using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SDCart;
@@ -88,6 +89,20 @@ internal sealed class Cassette : IFunctionGroup, IPortableTvcState
         }
 
         _directoryFile.SyncState(archive);
+    }
+
+    /// <summary>
+    /// Closes the files the program left open, when the card is taken out. A file being written
+    /// keeps what was written so far, without the length a CAS header gets when it is closed.
+    /// </summary>
+    public void CloseFiles()
+    {
+        RecordedFileSystem.Release(_readStream);
+        RecordedFileSystem.Release(_writeStream);
+        _readFile = null;
+        _readStream = null;
+        _writeFile = null;
+        _writeStream = null;
     }
 
     private static T? SyncHandler<T>(StateArchive archive, T? handler, T[] handlers) where T : Delegate

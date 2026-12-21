@@ -44,6 +44,9 @@ internal sealed class CoProcessor : IPortableTvcState
     /// <summary>
     /// Handles a co-processor read operation.
     /// </summary>
+    /// <summary>Closes the files the program left open.</summary>
+    public void CloseFiles() => _cassette.CloseFiles();
+
     public byte CoProcRead()
     {
         return CoProcessorRead is null ? Status : CoProcessorRead();

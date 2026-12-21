@@ -395,7 +395,7 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
             string fullPath = _fileSystem.ResolveConfiguredPath(fileName);
             if (_fileSystem.FileExists(fullPath))
             {
-                var romData = File.ReadAllBytes(fullPath);
+                var romData = _fileSystem.ReadAllBytes(fullPath);
                 Array.Copy(romData, _cardRom, Math.Min(romData.Length, _cardRom.Length));
             }
             else
