@@ -7,6 +7,7 @@ using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Dock.Model.Core;
+using YATE.AvaloniaHost.LanguageModel;
 using YATE.Core.Emulation.Files;
 
 namespace YATE.AvaloniaHost.Configuration;
@@ -27,6 +28,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string Fat12DiskImageEditorElementName = "Fat12DiskImageEditor";
     private const string BasicEditorElementName = "BasicEditor";
     private const string DebuggerElementName = "Debugger";
+    private const string LanguageModelElementName = "LanguageModel";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -337,6 +339,47 @@ internal sealed class AvaloniaWindowPlacementSettings
                 new XAttribute("Visible", pane.IsVisible.ToString(CultureInfo.InvariantCulture)),
                 pane.State is null ? null : new XElement("State", pane.State)));
         }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    internal LanguageModelSettings LoadLanguageModelSettings()
+    {
+        LanguageModelSettings defaults = LanguageModelSettings.Default;
+        try
+        {
+            XElement? model = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(LanguageModelElementName);
+
+            return new LanguageModelSettings(
+                ReadBool(model?.Element("Enabled")?.Value, defaults.IsEnabled),
+                int.TryParse(model?.Element("Port")?.Value, CultureInfo.InvariantCulture, out int port) ? port : defaults.Port,
+                model?.Element("Token")?.Value ?? defaults.Token,
+                model?.Element("Folder")?.Value is { Length: > 0 } folder ? folder : defaults.Folder,
+                ReadBool(model?.Element("AllowCommands")?.Value, defaults.AllowCommands));
+        }
+        catch
+        {
+            return defaults;
+        }
+    }
+
+    internal void SaveLanguageModelSettings(LanguageModelSettings settings)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        XElement model = GetOrCreateElement(general, LanguageModelElementName);
+
+        SetElementValue(model, "Enabled", settings.IsEnabled.ToString(CultureInfo.InvariantCulture));
+        SetElementValue(model, "Port", settings.Port.ToString(CultureInfo.InvariantCulture));
+        SetElementValue(model, "Token", settings.Token);
+        SetElementValue(model, "Folder", settings.Folder);
+        SetElementValue(model, "AllowCommands", settings.AllowCommands.ToString(CultureInfo.InvariantCulture));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);

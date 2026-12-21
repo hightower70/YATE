@@ -31,6 +31,8 @@ claude mcp add yate -- C:\path\to\yate.exe mcp --folder D:\Projects\MyGame --sja
 
 Other clients take the same program and arguments in their own configuration.
 
+To watch a model work, or to use the machine together, let it use the emulator with the window instead: Windows > Debugger > Language Model. There everything runs in real time.
+
 | Tool | Purpose |
 |---|---|
 | `build`, `load_program` | Assemble a source or project; load and start it, or a CAS, BASIC, binary or cartridge file |
@@ -48,4 +50,4 @@ Other clients take the same program and arguments in their own configuration.
 
 ### Not yet
 
-Expansion cards, disk images, save states, and connecting to the emulator window that is already open.
+Expansion cards, disk images and save states.

@@ -169,9 +169,14 @@ Each phase ends with a working emulator and a check that proves it.
 - **Fixed on the way:** keys typed in a tool window went to the TVC while the display was in front; a key held while another window came up stayed pressed in the TVC; closing the main window did not end the program while a window floated.
 - **Left open:** the call stack is a guess from return addresses on the stack; breakpoints are not saved with the project; source level needs sjasmplus (other compilers have the LST view).
 
-### Phase 5: LLM in the visible emulator
-- MCP over local HTTP, on/off setting with token, an activity pane listing the LLM's calls, and a pause button that always works.
+### Phase 5: LLM in the visible emulator (done 2026-12-21)
+- Windows > Debugger > Language Model has the switch (off by default), port, folder, token, permission for project commands, and the list of calls. Two buttons copy the setup for Claude Code and other clients. The emulator listens on 127.0.0.1 only, and every request needs the token.
+- The same tools as in `yate mcp`, on the machine in the window, in real time with picture and sound. After a call the machine goes on if it was running before. The user's Stop ends a model's run.
+- "Pause model", in the window and in the toolbar, ends the current call and refuses new ones until "Resume model".
+- A model cannot replace a file that the user has open with unsaved changes, cannot choose the ROM or model of the machine, and gets no access while the setup dialog is open.
 - **Done when:** you and an LLM can use the same running machine without conflicts.
+- **Fixed on the way:** the clock rate shown after a reset was nonsense.
+- **Left open:** a timed run takes real time, so long tests are quicker with `yate mcp`; the token is stored as plain text in the user's settings file; a build started by a model does not see unsaved text in the editor.
 
 ### Phase 6: Advanced features
 - Save states first, then rewind and reverse stepping, profiler, video RAM clock stretching, real tape signal; optionally DeZog.

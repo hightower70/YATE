@@ -29,7 +29,13 @@ public sealed class EmulatorSession : IDisposable
     private const int QuickStepFrames = 5;
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
+    /// <summary>Somebody waits while the machine runs in real time.</summary>
+    /// <param name="StopsMachine">The machine was started for this, so it stops at the end.</param>
+    private sealed record LiveRun(Func<bool> IsDone, bool StopsMachine, TaskCompletionSource<DebugStop> Completion);
+
+    private readonly object _startStopLock = new();
     private readonly Queue<TypedKey> _typedKeys = new();
+    private volatile LiveRun? _liveRun;
     private IHostAudioOutput? _audioOutput;
     private PortableTvcFastBoot? _fastBoot;
     private CancellationTokenSource? _cancellation;
@@ -43,6 +49,9 @@ public sealed class EmulatorSession : IDisposable
         Debugger = new TvcDebugger(Core);
         Debugger.Symbols.LoadRomSymbols(Core.Memory);
     }
+
+    /// <summary><see cref="Start"/> was called, directly or by a method that runs in real time. Raised by the caller's thread.</summary>
+    public event Action? Started;
 
     /// <summary>A frame is complete. Raised on the emulation thread.</summary>
     public event Action<HostVideoFrame>? FrameReady;
@@ -60,7 +69,7 @@ public sealed class EmulatorSession : IDisposable
     public event AudioFrameHandler? AudioFrameReady;
 
     /// <summary>
-    /// The debugger stopped the machine, and the thread has ended. Raised on the emulation thread. Not raised by
+    /// The debugger or the end of a live run stopped the machine, and the thread has ended. Raised on the emulation thread. Not raised by
     /// <see cref="Stop"/> or by the methods that return a <see cref="DebugStop"/>.
     /// </summary>
     public event Action<DebugStop>? DebugStopped;
@@ -76,6 +85,9 @@ public sealed class EmulatorSession : IDisposable
     public object SyncRoot { get; } = new();
     public AudioSampleQueue AudioQueue { get; } = new(AudioQueueSampleFrames, AudioChannelCount);
     public bool IsRunning => _thread is not null;
+
+    /// <summary>The machine runs only because <see cref="RunLiveAsync"/> or <see cref="StepLiveAsync"/> was called.</summary>
+    public bool IsLiveRun => _liveRun is { StopsMachine: true };
 
     /// <summary>Skip the start-up logo after the next <see cref="ColdReset"/>.</summary>
     public bool FastBootEnabled { get; set; }
@@ -94,7 +106,26 @@ public sealed class EmulatorSession : IDisposable
 
     public void Start()
     {
-        Stop();
+        lock (_startStopLock)
+        {
+            Stop();
+            StartThread();
+        }
+
+        Started?.Invoke();
+    }
+
+    /// <summary>Stops the thread; the CPU is then between two instructions.</summary>
+    public void Stop()
+    {
+        lock (_startStopLock)
+        {
+            StopThread();
+        }
+    }
+
+    private void StartThread()
+    {
         AudioQueue.Clear();
         _cancellation = new CancellationTokenSource();
         CancellationToken cancellationToken = _cancellation.Token;
@@ -107,8 +138,7 @@ public sealed class EmulatorSession : IDisposable
         _thread.Start();
     }
 
-    /// <summary>Stops the thread; the CPU is then between two instructions.</summary>
-    public void Stop()
+    private void StopThread()
     {
         CancellationTokenSource? cancellation = _cancellation;
         Thread? thread = Interlocked.Exchange(ref _thread, null);
@@ -130,6 +160,8 @@ public sealed class EmulatorSession : IDisposable
             {
                 Core.StepInstruction();
             }
+
+            CompleteLiveRun(DebugStopReason.Cancelled);
         }
     }
 
@@ -278,6 +310,18 @@ public sealed class EmulatorSession : IDisposable
     public DebugStop? StartStep(StepKind kind, Func<ushort, object?>? getLine = null)
     {
         PrepareStep(kind, getLine);
+        if (TryQuickStep() is { } stop)
+        {
+            return stop;
+        }
+
+        Start();
+
+        return null;
+    }
+
+    private DebugStop? TryQuickStep()
+    {
         lock (SyncRoot)
         {
             for (int i = 0; i < QuickStepFrames; i++)
@@ -288,8 +332,6 @@ public sealed class EmulatorSession : IDisposable
                 }
             }
         }
-
-        Start();
 
         return null;
     }
@@ -304,6 +346,91 @@ public sealed class EmulatorSession : IDisposable
         }
 
         Start();
+    }
+
+    /// <summary>
+    /// Runs in real time, with picture and sound, until <paramref name="isDone"/> is true or the debugger stops the
+    /// machine. A machine that was running already goes on afterwards. <see cref="Stop"/> and
+    /// <paramref name="cancellationToken"/> end the wait with <see cref="DebugStopReason.Cancelled"/>.
+    /// </summary>
+    /// <param name="prepare">Called at the start holding <see cref="SyncRoot"/>, for example to set a goal of the debugger.</param>
+    /// <param name="isDone">Called after each frame holding <see cref="SyncRoot"/>.</param>
+    public async Task<DebugStop> RunLiveAsync(Action? prepare, Func<bool> isDone, CancellationToken cancellationToken = default)
+    {
+        LiveRun run;
+        lock (_startStopLock)
+        {
+            lock (SyncRoot)
+            {
+                if (_liveRun is not null)
+                {
+                    throw new InvalidOperationException("Another call is running the machine.");
+                }
+
+                prepare?.Invoke();
+                run = new LiveRun(isDone, !IsRunning, new TaskCompletionSource<DebugStop>(TaskCreationOptions.RunContinuationsAsynchronously));
+                _liveRun = run;
+            }
+
+            if (run.StopsMachine)
+            {
+                StartThread();
+            }
+        }
+
+        if (run.StopsMachine)
+        {
+            Started?.Invoke();
+        }
+
+        using (cancellationToken.Register(() => CancelLiveRun(run)))
+        {
+            return await run.Completion.Task;
+        }
+    }
+
+    /// <summary>Like <see cref="RunLiveAsync"/> for a step. The machine must be stopped. A short step is made at once.</summary>
+    public Task<DebugStop> StepLiveAsync(StepKind kind, Func<ushort, object?>? getLine, Func<bool> isDone, CancellationToken cancellationToken = default)
+    {
+        PrepareStep(kind, getLine);
+
+        return TryQuickStep() is { } stop ? Task.FromResult(stop) : RunLiveAsync(null, isDone, cancellationToken);
+    }
+
+    private void CancelLiveRun(LiveRun run)
+    {
+        lock (_startStopLock)
+        {
+            if (_liveRun != run)
+            {
+                return;
+            }
+
+            if (run.StopsMachine)
+            {
+                StopThread();
+            }
+
+            lock (SyncRoot)
+            {
+                CompleteLiveRun(DebugStopReason.Cancelled);
+            }
+        }
+    }
+
+    private void CompleteLiveRun(DebugStopReason reason)
+    {
+        if (_liveRun is not null)
+        {
+            StopTyping();
+            CompleteLiveRun(Debugger.CreateStop(reason));
+        }
+    }
+
+    private void CompleteLiveRun(DebugStop stop)
+    {
+        LiveRun? run = Interlocked.Exchange(ref _liveRun, null);
+        run?.Completion.TrySetResult(stop);
     }
 
     private void PrepareStep(StepKind kind, Func<ushort, object?>? getLine)
@@ -404,6 +531,7 @@ public sealed class EmulatorSession : IDisposable
         if (stop is not null && Interlocked.CompareExchange(ref _thread, null, Thread.CurrentThread) == Thread.CurrentThread)
         {
             DebugStopped?.Invoke(stop);
+            CompleteLiveRun(stop);
         }
     }
 
@@ -556,7 +684,32 @@ public sealed class EmulatorSession : IDisposable
             FrameReady?.Invoke(frame);
         }
 
-        return null;
+        return CheckLiveRun();
+    }
+
+    private DebugStop? CheckLiveRun()
+    {
+        if (_liveRun is null)
+        {
+            return null;
+        }
+
+        lock (SyncRoot)
+        {
+            if (_liveRun is not { } run || !run.IsDone())
+            {
+                return null;
+            }
+
+            if (run.StopsMachine)
+            {
+                return Debugger.CreateStop(DebugStopReason.LimitReached);
+            }
+
+            CompleteLiveRun(DebugStopReason.LimitReached);
+
+            return null;
+        }
     }
 
     private void AdvanceTypedKeys()
@@ -592,6 +745,18 @@ public sealed class EmulatorSession : IDisposable
         HostKeyModifiers.Alt => HostKey.LeftAlt,
         _ => HostKey.None
     };
+
+    /// <summary>Releases the key that is down and forgets the others.</summary>
+    private void StopTyping()
+    {
+        if (_typedKeyFrame > 0)
+        {
+            Core.Keyboard.KeyUp(_typedKey.Key, _typedKey.Modifiers);
+            Core.Keyboard.KeyUp(ModifierKey(_typedKey.Modifiers), _typedKey.Modifiers);
+        }
+
+        ReleaseTypedKeys();
+    }
 
     private void ReleaseTypedKeys()
     {

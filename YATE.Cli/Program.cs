@@ -200,7 +200,7 @@ async Task<int> ServeAsync(string[] arguments)
 
     // Standard output belongs to the protocol from here on.
     Console.SetOut(Console.Error);
-    await TvcMcpServer.RunAsync(transport, tools, cancellation.Token);
+    await TvcMcpServer.RunAsync(transport, tools, cancellationToken: cancellation.Token);
 
     return Ok;
 }

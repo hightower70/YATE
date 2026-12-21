@@ -11,8 +11,10 @@ using YATE.Ide.Contracts;
 namespace YATE.Automation;
 
 /// <summary>
-/// A TVC for programs that use it by calls: it runs only during a call, as fast as it can, and every run has a limit.
-/// The command line and the MCP tools are built on it. Not safe for use by several threads at once.
+/// A TVC for programs that use it by calls. Its own machine runs only during a call, as fast as it can, and every run has
+/// a limit. The machine of a window (<see cref="IsLive"/>) runs in real time with picture and sound, and goes on after a
+/// call if it was running before. The command line and the MCP tools are built on it. Not safe for use by several
+/// threads at once.
 /// </summary>
 public sealed class TvcMachine : IDisposable
 {
@@ -24,6 +26,7 @@ public sealed class TvcMachine : IDisposable
     private const int TextScreenAddress = 0x0100;
 
     private readonly VirtualJoystick[] _joysticks = [new(), new()];
+    private readonly bool[] _joystickConnected = new bool[2];
 
     public TvcMachine(PortableTvcRomVersion rom = PortableTvcRomVersion.Basic22, PortableTvcHardwareVersion model = PortableTvcHardwareVersion.Tvc64k)
     {
@@ -31,15 +34,29 @@ public sealed class TvcMachine : IDisposable
         Sound = new SoundRecorder(Session);
         Program = new ProgramDebugger(Session);
         Core.Video.InterruptMarkerMode = TvcInterruptMarkerMode.Off; // it would draw into the picture
-        _joysticks[0].ConnectTo(Core.Joystick1);
-        _joysticks[1].ConnectTo(Core.Joystick2);
         PowerOn(rom, model);
     }
+
+    /// <summary>For the machine of a window, which stays the owner of the session.</summary>
+    public TvcMachine(EmulatorSession session, ProgramDebugger program)
+    {
+        Session = session;
+        Program = program;
+        IsLive = true;
+        lock (session.SyncRoot)
+        {
+            Sound = new SoundRecorder(session);
+        }
+    }
+
+    public bool IsLive { get; }
 
     public EmulatorSession Session { get; }
     public PortableTvcCore Core => Session.Core;
     public TvcDebugger Debugger => Session.Debugger;
     public SoundRecorder Sound { get; }
+
+    /// <summary>Not known for the machine of a window.</summary>
     public PortableTvcRomVersion Rom { get; private set; }
 
     public ProgramDebugger Program { get; }
@@ -49,10 +66,11 @@ public sealed class TvcMachine : IDisposable
 
     /// <summary>
     /// Switches the machine off and on and takes it to the BASIC prompt, or to the start of a cartridge. Memory is
-    /// cleared; breakpoints stay.
+    /// cleared; breakpoints stay. If the machine was running it goes on.
     /// </summary>
     public void PowerOn(PortableTvcRomVersion? rom = null, PortableTvcHardwareVersion? model = null)
     {
+        bool wasRunning = Pause();
         if (rom is { } version)
         {
             Core.Memory.LoadRom(PortableRomSet.Load(version));
@@ -64,12 +82,33 @@ public sealed class TvcMachine : IDisposable
             Core.Memory.HardwareVersion = hardware;
         }
 
-        Program.Unload();
-        Session.ColdReset();
+        bool fastBoot = Session.FastBootEnabled;
+        lock (Session.SyncRoot)
+        {
+            Program.Unload();
+            Session.FastBootEnabled = true;
+            Session.ColdReset();
+            Session.FastBootEnabled = fastBoot;
+        }
+
         Session.CompleteFastBoot();
         Session.RunFrame();
         Session.RunFrame(); // the picture was not drawn while booting
         Sound.Clear();
+        if (wasRunning)
+        {
+            Session.Start();
+        }
+    }
+
+    /// <summary>Stops a machine that runs in real time.</summary>
+    /// <returns>It was running.</returns>
+    public bool Pause()
+    {
+        bool wasRunning = Session.IsRunning;
+        Session.Stop();
+
+        return wasRunning;
     }
 
     /// <exception cref="ArgumentException">Not 1.2, 2.1 or 2.2.</exception>
@@ -94,8 +133,11 @@ public sealed class TvcMachine : IDisposable
     /// <summary>The reset button.</summary>
     public void Reset()
     {
-        Session.Reset();
-        Sound.Clear();
+        lock (Session.SyncRoot)
+        {
+            Session.Reset();
+            Sound.Clear();
+        }
     }
 
     /// <summary>Puts assembled code into memory as the CPU sees it now, with its symbols and source lines.</summary>
@@ -133,16 +175,56 @@ public sealed class TvcMachine : IDisposable
     /// <summary>Inserts a cartridge, or removes it if <paramref name="image"/> is null, and powers on.</summary>
     public void SetCartridge(byte[]? image)
     {
-        if (image is null)
+        lock (Session.SyncRoot)
         {
-            Core.Memory.ClearCartridge();
-        }
-        else
-        {
-            Core.Memory.LoadCartridge(image);
+            if (image is null)
+            {
+                Core.Memory.ClearCartridge();
+            }
+            else
+            {
+                Core.Memory.LoadCartridge(image);
+            }
         }
 
         PowerOn();
+    }
+
+    /// <summary>Runs for a number of frames, unless the debugger stops the machine.</summary>
+    public Task<DebugStop> RunAsync(int frames, CancellationToken cancellationToken = default) => IsLive
+        ? Session.RunLiveAsync(null, AfterFrames(frames), cancellationToken)
+        : Task.FromResult(Session.RunFrames(frames, cancellationToken));
+
+    public Task<DebugStop> RunToAsync(TvcAddress address, int maxFrames, CancellationToken cancellationToken = default) => IsLive
+        ? Session.RunLiveAsync(() => Debugger.StartRunTo(address), AfterFrames(maxFrames), cancellationToken)
+        : Task.FromResult(Session.RunTo(address, (ulong)maxFrames * TStatesPerFrame, cancellationToken));
+
+    /// <summary>See <see cref="Step"/>. A machine that runs in real time is stopped first.</summary>
+    public Task<DebugStop> StepAsync(StepKind kind, bool sourceLine, int maxFrames, CancellationToken cancellationToken = default)
+    {
+        if (!IsLive)
+        {
+            return Task.FromResult(Step(kind, sourceLine, (ulong)maxFrames * TStatesPerFrame, cancellationToken));
+        }
+
+        Pause();
+
+        return Session.StepLiveAsync(kind, sourceLine ? Program.FindSource : null, AfterFrames(maxFrames), cancellationToken);
+    }
+
+    /// <summary>Types keys, runs until the last one is released, and then for some more frames.</summary>
+    public async Task<DebugStop> TypeAsync(IEnumerable<TypedKey> keys, int framesAfter, CancellationToken cancellationToken = default)
+    {
+        if (IsLive)
+        {
+            Func<bool> isOver = AfterFrames(framesAfter);
+
+            return await Session.RunLiveAsync(() => Session.TypeKeys(keys), () => !Session.IsTyping && isOver(), cancellationToken);
+        }
+
+        DebugStop stop = Type(keys, cancellationToken);
+
+        return stop.Reason == DebugStopReason.LimitReached && framesAfter > 0 ? Session.RunFrames(framesAfter, cancellationToken) : stop;
     }
 
     /// <summary>Types text and runs until the last key is released.</summary>
@@ -161,7 +243,36 @@ public sealed class TvcMachine : IDisposable
     }
 
     /// <summary>Moves an external joystick, port 1 or 2, which stays there until the next call.</summary>
-    public void SetJoystick(int port, IEnumerable<string> directions) => _joysticks[port - 1].Set(directions);
+    public void SetJoystick(int port, IEnumerable<string> directions)
+    {
+        lock (Session.SyncRoot)
+        {
+            _joysticks[port - 1].Set(directions);
+            if (!_joystickConnected[port - 1])
+            {
+                _joysticks[port - 1].ConnectTo(port == 1 ? Core.Joystick1 : Core.Joystick2);
+                _joystickConnected[port - 1] = true;
+            }
+        }
+    }
+
+    /// <summary>The joysticks were moved here and hide those of the window's user, who now needs to get them back.</summary>
+    /// <returns>False if there is nothing to give back.</returns>
+    public bool ReleaseJoysticks()
+    {
+        bool wasConnected = _joystickConnected.Contains(true);
+        lock (Session.SyncRoot)
+        {
+            foreach (VirtualJoystick joystick in _joysticks)
+            {
+                joystick.Set([]);
+            }
+        }
+
+        Array.Clear(_joystickConnected);
+
+        return wasConnected;
+    }
 
     /// <summary>
     /// Steps an instruction or, if <paramref name="sourceLine"/> is set and the program has source lines, to the next
@@ -195,7 +306,15 @@ public sealed class TvcMachine : IDisposable
         return rows;
     }
 
-    public void Dispose() => Session.Dispose();
+    public void Dispose()
+    {
+        if (!IsLive)
+        {
+            Session.Dispose();
+        }
+    }
+
+    private static Func<bool> AfterFrames(int frames) => () => --frames <= 0;
 
     /// <summary>The screen has the Hungarian capitals from 80h and the small letters from 90h.</summary>
     private static char ToUnicode(byte code) => code switch

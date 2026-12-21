@@ -28,6 +28,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |
 | `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |
 | `McpTests` | The MCP server through a real client, with a complete write, debug and check session |
+| `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 
 Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.
 

@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Core;
@@ -25,6 +26,9 @@ public partial class MainWindow : IDebuggerHost
     private readonly DebuggerController _debugger;
     private readonly HashSet<Key> _keysDownInTvc = new();
     private ToolDock? _debugDock;
+
+    /// <summary>All windows in the dock of the debugger.</summary>
+    private IEnumerable<DebugPaneViewModel> DebugPanes => _debugger.Panes.Append(_languageModel);
 
     bool IDebuggerHost.IsRunning => _isRunning;
 
@@ -75,12 +79,19 @@ public partial class MainWindow : IDebuggerHost
         RunButton.Content = isRunning ? "Stop" : "Start";
     }
 
+    /// <summary>Called by the emulation thread.</summary>
     private void OnDebugStopped(DebugStop stop)
     {
-        if (!_session.IsRunning) // it may have been started again in the meantime
+        bool isByModel = _modelCalls > 0; // now, because its call may be over when the window comes to it
+        Dispatcher.UIThread.Post(() =>
         {
-            _debugger.OnStopped(stop);
-        }
+            if (!_session.IsRunning) // it may have been started again in the meantime
+            {
+                // A text that the user is changing stays in the editor, and the end of a timed run is no place to look at.
+                bool disturbs = isByModel && _ideController.EditorViewModel.IsModified;
+                _debugger.OnStopped(stop, showCode: stop.Reason != DebugStopReason.LimitReached && !disturbs);
+            }
+        });
     }
 
     // --- Docking ------------------------------------------------------------------------------------
@@ -89,7 +100,7 @@ public partial class MainWindow : IDebuggerHost
     private void CreateDebugDock(DebuggerSettings settings)
     {
         IList<IDockable> tools = _dockFactory.CreateList<IDockable>();
-        foreach (DebugPaneViewModel pane in _debugger.Panes)
+        foreach (DebugPaneViewModel pane in DebugPanes)
         {
             var tool = new Tool
             {
@@ -167,7 +178,7 @@ public partial class MainWindow : IDebuggerHost
             _debugDock is { Proportion: > 0 and < 1 } dock && _debugTools.Values.Any(IsDockableVisible)
                 ? dock.Proportion
                 : _windowPlacementSettings.LoadDebuggerSettings().Proportion,
-            _debugger.Panes.ToDictionary(
+            DebugPanes.ToDictionary(
                 pane => pane.Id,
                 pane => new DebugPaneSettings(IsDockableVisible(_debugTools[pane.Id]), pane.State))));
     }

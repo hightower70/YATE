@@ -24,6 +24,7 @@ using Dock.Model.Mvvm.Controls;
 using YATE.AvaloniaHost.Configuration;
 using YATE.AvaloniaHost.Dialogs;
 using YATE.AvaloniaHost.Ide;
+using YATE.AvaloniaHost.LanguageModel;
 using YATE.AvaloniaHost.Platform;
 using YATE.AvaloniaHost.Setup;
 using YATE.AvaloniaHost.ViewModels;
@@ -110,8 +111,9 @@ public partial class MainWindow : Window
         _coreLock = _session.SyncRoot;
         _audioQueue = _session.AudioQueue;
         _session.FrameReady += QueueVideoFrame;
+        _session.Started += ShowChangedRunState;
         _session.StatusDue += () => QueueDiagnosticsUpdate(BuildDiagnosticsSnapshot("Running"));
-        _session.DebugStopped += stop => Dispatcher.UIThread.Post(() => OnDebugStopped(stop));
+        _session.DebugStopped += OnDebugStopped;
         _session.AudioFailed += ex => Dispatcher.UIThread.Post(() => UpdateDiagnosticsPanel($"Audio failed: {ex.Message}"));
         _windowPlacementSettings = new AvaloniaWindowPlacementSettings(AvaloniaSettingsPathProvider.GetConfigFileName());
         _joystickInput = new Sdl2JoystickInput();
@@ -165,6 +167,7 @@ public partial class MainWindow : Window
         // window is closed with the X (Dock 12.0.0.2, FactoryBase.CloseDockable).
         _dockFactory.HideToolsOnClose = true;
         _debugger = new DebuggerController(_session, _ideController, this);
+        _languageModel = new LanguageModelPaneViewModel(_debugger, this, _windowPlacementSettings);
         InitializeDockLayout();
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
@@ -186,6 +189,7 @@ public partial class MainWindow : Window
         UpdateInterruptMarkerMenuState();
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Portable core ready");
+        ConnectLanguageModel();
     }
 
     private void OnActivated(object? sender, EventArgs e)
@@ -1192,16 +1196,11 @@ public partial class MainWindow : Window
 
     private void OnResetClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        bool wasRunning = _isRunning;
-        StopEmulation();
+        bool wasRunning = PauseForUser();
         _audioQueue.Clear();
         _session.Reset();
 
-        if (wasRunning)
-        {
-            StartEmulation();
-        }
-
+        ResumeForUser(wasRunning);
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Core reset");
         if (!wasRunning)
@@ -1238,7 +1237,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool wasRunning = PauseForCartridgeChange();
+        bool wasRunning = PauseForUser();
 
         try
         {
@@ -1263,13 +1262,13 @@ public partial class MainWindow : Window
         }
         finally
         {
-            ResumeAfterCartridgeChange(wasRunning);
+            ResumeForUser(wasRunning);
         }
     }
 
     private void OnCartridgeRemoveMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        bool wasRunning = PauseForCartridgeChange();
+        bool wasRunning = PauseForUser();
 
         lock (_coreLock)
         {
@@ -1282,7 +1281,7 @@ public partial class MainWindow : Window
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Cartridge removed");
 
-        ResumeAfterCartridgeChange(wasRunning);
+        ResumeForUser(wasRunning);
     }
 
     private async void OnLoadFromGamebaseMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -1368,7 +1367,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool wasRunning = PauseForCartridgeChange();
+        bool wasRunning = PauseForUser();
 
         try
         {
@@ -1406,7 +1405,7 @@ public partial class MainWindow : Window
         {
             if (!_isRunning)
             {
-                ResumeAfterCartridgeChange(wasRunning);
+                ResumeForUser(wasRunning);
             }
         }
     }
@@ -1541,7 +1540,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        bool wasRunning = PauseForCartridgeChange();
+        bool wasRunning = PauseForUser();
         bool autostart = false;
 
         try
@@ -1573,7 +1572,7 @@ public partial class MainWindow : Window
         {
             if (!_isRunning)
             {
-                ResumeAfterCartridgeChange(wasRunning);
+                ResumeForUser(wasRunning);
             }
         }
     }
@@ -1590,21 +1589,19 @@ public partial class MainWindow : Window
         StartEmulation();
     }
 
-    private bool PauseForCartridgeChange()
+    /// <summary>Stops the machine for a command of the user.</summary>
+    /// <returns>It has to go on afterwards.</returns>
+    private bool PauseForUser()
     {
-        bool wasRunning = _isRunning;
+        bool wasRunning = IsRunningForUser;
 
-        if (wasRunning)
-        {
-            StopEmulation();
-            _isRunning = false;
-            RunButton.Content = "Start";
-        }
+        StopEmulation();
+        ShowRunState(isRunning: false);
 
         return wasRunning;
     }
 
-    private void ResumeAfterCartridgeChange(bool wasRunning)
+    private void ResumeForUser(bool wasRunning)
     {
         if (!wasRunning)
         {
@@ -1626,6 +1623,7 @@ public partial class MainWindow : Window
     {
         _displayPane.KeyInput -= OnDisplayKeyInput;
         _displayPane.MouseInput -= OnDisplayMouseInput;
+        _languageModel.Shutdown();
         _session.Dispose();
         _tvcCore.Printer.StopLogging();
     }
@@ -1683,13 +1681,8 @@ public partial class MainWindow : Window
     private async void OnSetupMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         AvaloniaAudioSettings originalAudioSettings = _windowPlacementSettings.LoadAudioSettings();
-        bool wasRunning = _isRunning;
-        if (wasRunning)
-        {
-            StopEmulation();
-            _isRunning = false;
-            RunButton.Content = "Start";
-        }
+        bool wasRunning = PauseForUser();
+        _isSetupOpen = true;
 
         try
         {
@@ -1727,12 +1720,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            if (wasRunning)
-            {
-                _isRunning = true;
-                RunButton.Content = "Stop";
-                StartEmulation();
-            }
+            _isSetupOpen = false;
+            ResumeForUser(wasRunning);
         }
     }
 
@@ -1905,7 +1894,7 @@ public partial class MainWindow : Window
 
     private void OnBasicEditorSendToTvc(object? sender, string text)
     {
-        bool wasRunning = PauseForCartridgeChange();
+        bool wasRunning = PauseForUser();
 
         try
         {
@@ -1942,7 +1931,7 @@ public partial class MainWindow : Window
         {
             if (!_isRunning)
             {
-                ResumeAfterCartridgeChange(wasRunning);
+                ResumeForUser(wasRunning);
             }
         }
     }
@@ -3052,6 +3041,11 @@ public partial class MainWindow : Window
     private DiagnosticsRateSample AddDiagnosticsRateSample(ulong totalTStates, ulong totalFrames, long presentedFrames)
     {
         double nowSeconds = _diagnosticsStopwatch.Elapsed.TotalSeconds;
+        if (_diagnosticsRateSamples.TryPeek(out DiagnosticsRateSample first) && first.TotalTStates > totalTStates)
+        {
+            _diagnosticsRateSamples.Clear(); // the machine was reset
+        }
+
         _diagnosticsRateSamples.Enqueue(new DiagnosticsRateSample(nowSeconds, totalTStates, totalFrames, presentedFrames));
 
         while (_diagnosticsRateSamples.Count > 2 &&

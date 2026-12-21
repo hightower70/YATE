@@ -1,0 +1,69 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:l="using:YATE.AvaloniaHost.LanguageModel"
+             x:Class="YATE.AvaloniaHost.LanguageModel.LanguageModelPane"
+             x:DataType="l:LanguageModelPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock.cell">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.failed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <StackPanel Spacing="4">
+                <WrapPanel ItemSpacing="8" LineSpacing="4">
+                    <CheckBox Content="Let a language model use this TVC" IsChecked="{Binding IsOn, Mode=OneWay}" IsEnabled="{Binding CanSwitch}"
+                              Click="OnSwitchClick" VerticalAlignment="Center" />
+                    <Button Classes="emulator-command" Content="{Binding PauseText}" IsVisible="{Binding IsOn}" Click="OnPauseClick" VerticalAlignment="Center" />
+                    <Button Classes="emulator-command" Content="Copy command" IsVisible="{Binding IsOn}" Click="OnCopyCommandClick" VerticalAlignment="Center"
+                            ToolTip.Tip="The command that adds this emulator to Claude Code" />
+                    <Button Classes="emulator-command" Content="Copy JSON" IsVisible="{Binding IsOn}" Click="OnCopyJsonClick" VerticalAlignment="Center"
+                            ToolTip.Tip="The entry for the settings file of other MCP clients" />
+                    <Button Classes="emulator-command" Content="Clear list" Click="OnClearClick" VerticalAlignment="Center" />
+                </WrapPanel>
+                <TextBlock Text="{Binding StatusText}" Classes="muted" TextWrapping="Wrap" />
+                <WrapPanel ItemSpacing="4" LineSpacing="4" IsVisible="{Binding CanEdit}">
+                    <TextBlock Text="Port" VerticalAlignment="Center" />
+                    <TextBox Text="{Binding PortText}" Width="70" />
+                    <TextBlock Text="Folder" VerticalAlignment="Center" Margin="6,0,0,0" />
+                    <TextBox Text="{Binding Folder}" Width="260" ToolTip.Tip="A model can read and write files only in this folder" />
+                    <Button Classes="emulator-command" Content="Browse…" Click="OnBrowseClick" VerticalAlignment="Center" />
+                    <Button Classes="emulator-command" Content="New token" Click="OnNewTokenClick" VerticalAlignment="Center"
+                            ToolTip.Tip="Locks out every client that is set up now" />
+                    <CheckBox Content="Let projects run commands" IsChecked="{Binding AllowCommands}" VerticalAlignment="Center"
+                              ToolTip.Tip="A project file can contain commands to run before and after a build. With this, building a project of the model's folder can run any program." />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+        <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Calls}" SelectedItem="{Binding SelectedCall}" Background="Transparent">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="l:ToolCallItem">
+                    <Grid ColumnDefinitions="65,95,2*,3*" ColumnSpacing="8">
+                        <TextBlock Classes="cell muted" Text="{Binding Time}" />
+                        <TextBlock Grid.Column="1" Classes="cell" Text="{Binding Tool}" />
+                        <TextBlock Grid.Column="2" Classes="cell" Text="{Binding Arguments}" />
+                        <TextBlock Grid.Column="3" Classes="cell" Classes.failed="{Binding HasFailed}" Text="{Binding Result}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0"
+                IsVisible="{Binding SelectedCall, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <ScrollViewer MaxHeight="130" Padding="8,4">
+                <SelectableTextBlock Text="{Binding SelectedCall.Details}" FontFamily="Consolas, Cascadia Mono, monospace" TextWrapping="Wrap" />
+            </ScrollViewer>
+        </Border>
+    </Grid>
+</d:DebugPaneView>

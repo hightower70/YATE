@@ -29,7 +29,7 @@ public sealed class Workspace
         if (!_folders.Any(folder => IsInside(real, folder)))
         {
             throw new UnauthorizedAccessException(
-                $"'{path}' is outside the folders this server may use: {string.Join(", ", _folders)}. The user can allow more with --folder.");
+                $"'{path}' is outside the folders this server may use: {string.Join(", ", _folders)}. The user can allow others.");
         }
 
         return absolute;

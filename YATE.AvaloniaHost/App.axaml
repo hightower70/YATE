@@ -5,6 +5,7 @@
              xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
              xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
              xmlns:debugging="clr-namespace:YATE.AvaloniaHost.Debugging"
+             xmlns:model="using:YATE.AvaloniaHost.LanguageModel"
              x:Class="YATE.AvaloniaHost.App"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
@@ -56,6 +57,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ErrorListPaneViewModel}">
             <views:ErrorListPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type model:LanguageModelPaneViewModel}">
+            <model:LanguageModelPane />
         </DataTemplate>
         <DataTemplate DataType="{x:Type debugging:DisassemblyPaneViewModel}">
             <debugging:DisassemblyPane />

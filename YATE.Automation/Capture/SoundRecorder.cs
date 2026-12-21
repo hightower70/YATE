@@ -78,6 +78,11 @@ public sealed class SoundRecorder
 
     private void Append(ReadOnlySpan<short> stereo)
     {
+        if (_core.TotalTStates < _start)
+        {
+            Clear(); // somebody has reset the machine, and its time began anew
+        }
+
         if (_samples.Count == 0)
         {
             // The first frame may have begun before the recording.

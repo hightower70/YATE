@@ -198,6 +198,8 @@
                             <Button Classes="emulator-command" Content="Over" Focusable="False" Click="OnStepOverClick" ToolTip.Tip="Step over calls (F10)" />
                             <Button Classes="emulator-command" Content="Out" Focusable="False" Click="OnStepOutClick" ToolTip.Tip="Run until the current routine returns (Shift+F11)" />
                             <Button Classes="emulator-command" Content="Reset" Focusable="False" Click="OnResetClick" />
+                            <Button x:Name="PauseModelButton" Classes="emulator-command" IsVisible="False" Focusable="False" Click="OnPauseModelClick"
+                                    ToolTip.Tip="Stop what the language model is doing and refuse its calls, or let it go on" />
                         </StackPanel>
                     </Border>
 

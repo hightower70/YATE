@@ -27,39 +27,68 @@ public sealed class TvcTools : IDisposable
     private const int MaxTrace = 10_000;
     private const int MaxListedItems = 200;
     private const int MaxTypedKeys = 2000;
+    private const int MaxBusyMilliseconds = 30;
 
     private readonly Workspace _workspace;
     private readonly IReadOnlyList<IProjectType> _projectTypes;
-    private readonly BuildOptions _buildOptions;
+    private readonly Func<IProjectType, BuildOptions> _getBuildOptions;
+    private readonly IMachineHost? _host;
     private readonly SemaphoreSlim _lock = new(1);
-    private readonly TvcMachine _machine = new();
+    private readonly TvcMachine _machine;
     private BuildResult? _build;
     private Screenshot? _lastScreenshot;
 
+    /// <summary>Tools with a machine of their own.</summary>
     public TvcTools(Workspace workspace, IReadOnlyList<IProjectType> projectTypes, BuildOptions buildOptions)
+        : this(workspace, projectTypes, _ => buildOptions, new TvcMachine(), null)
+    {
+    }
+
+    /// <summary>Tools for the machine of a window.</summary>
+    /// <param name="getBuildOptions">Called for each build, because the user can change the settings.</param>
+    public TvcTools(Workspace workspace, IReadOnlyList<IProjectType> projectTypes, Func<IProjectType, BuildOptions> getBuildOptions, TvcMachine machine, IMachineHost? host)
     {
         _workspace = workspace;
         _projectTypes = projectTypes;
-        _buildOptions = buildOptions;
+        _getBuildOptions = getBuildOptions;
+        _machine = machine;
+        _host = host;
     }
+
+    /// <summary>The machine runs in real time and belongs to a window.</summary>
+    public bool IsLive => _machine.IsLive;
 
     private TvcDebugger Debugger => _machine.Debugger;
 
     [McpServerTool(Name = "machine", Destructive = true)]
     [Description("Information about the emulated TVC, or resets it. power_on clears the memory and goes to the BASIC prompt (or starts an inserted cartridge); breakpoints stay.")]
-    public string Machine(
-        [Description("info, reset (the reset button), power_on or eject_cartridge")] string action = "info",
+    public Task<string> Machine(
+        [Description("info, reset (the reset button), power_on, eject_cartridge, or for the machine of a window: pause, resume")] string action = "info",
         [Description("For power_on: ROM version 1.2, 2.1 or 2.2")] string? rom = null,
         [Description("For power_on: 32k, 64k, 64k_paging or 64k_plus")] string? model = null,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(() =>
     {
         switch (action)
         {
             case "info":
                 break;
+            case "pause" or "resume" when !IsLive:
+                throw new ArgumentException("Time only passes while a tool runs the machine here. Use run.");
+            case "pause":
+                _machine.Pause();
+                break;
+            case "resume":
+                if (!_machine.Session.IsRunning)
+                {
+                    _machine.Session.Start();
+                }
+
+                break;
             case "reset":
                 _machine.Reset();
                 break;
+            case "power_on" when IsLive && (rom ?? model) is not null:
+                throw new ArgumentException("The user chooses the ROM and the model of this machine. Leave them out.");
             case "power_on":
                 _machine.PowerOn(rom is null ? null : TvcMachine.ParseRom(rom), model is null ? null : TvcMachine.ParseModel(model));
                 break;
@@ -70,11 +99,18 @@ public sealed class TvcTools : IDisposable
                 throw new ArgumentException($"Unknown action '{action}'.");
         }
 
-        return $"""
-                {_machine.Core.Memory.CreateStatusSnapshot().HardwareVersion}, ROM {_machine.Rom}
+        if (action != "info")
+        {
+            _host?.OnMachineChanged(hasMoved: true);
+        }
+
+        string description = _host?.Description ?? $"{_machine.Core.Memory.CreateStatusSnapshot().HardwareVersion}, ROM {_machine.Rom}";
+
+        return Task.FromResult($"""
+                {description}
                 Allowed folders: {string.Join(", ", _workspace.Folders)}
                 {DescribeState()}
-                """;
+                """);
     }, cancellationToken);
 
     [McpServerTool(Name = "build")]
@@ -92,8 +128,10 @@ public sealed class TvcTools : IDisposable
                 throw new ArgumentException("source can only be written to a .asm file.");
             }
 
+            _host?.CheckCanWrite(file);
             Directory.CreateDirectory(Path.GetDirectoryName(file)!);
             await File.WriteAllTextAsync(file, source, cancellationToken);
+            _host?.OnFileWritten(file);
         }
 
         AsmProject project = ProjectFiles.Open(file);
@@ -104,7 +142,7 @@ public sealed class TvcTools : IDisposable
 
         IProjectType projectType = _projectTypes.FirstOrDefault(type => type.Id == project.ProjectTypeId)
             ?? throw new ArgumentException($"Projects of type '{project.ProjectTypeId}' are not supported here.");
-        BuildResult result = await BuildService.BuildAsync(project, projectType, _buildOptions, cancellationToken: cancellationToken);
+        BuildResult result = await BuildService.BuildAsync(project, projectType, _getBuildOptions(projectType), cancellationToken: cancellationToken);
         _build = result.Success ? result : null;
 
         return DescribeBuild(result);
@@ -112,12 +150,12 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "load_program", Destructive = true)]
     [Description("Powers the TVC on and loads a program. Without a path it loads the last successful build. Machine code is started like PRINT USR(entry) and stops at its first instruction; use run to go on. BASIC programs are started with RUN.")]
-    public string LoadProgram(
+    public Task<string> LoadProgram(
         [Description("A .cas, .bas (plain text), .bin or .rom (cartridge) file. Leave out for the last build")] string? path = null,
         [Description("For .bin: load address, for example 1A00")] string? address = null,
         [Description("First instruction of machine code: address or symbol. Default: the start of the first segment")] string? entry = null,
         [Description("False only loads the program")] bool start = true,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         IReadOnlyList<LoadSegment> segments;
         IDebugInfo? debugInfo = null;
@@ -142,15 +180,24 @@ public sealed class TvcTools : IDisposable
                     break;
                 case ".rom":
                     _machine.SetCartridge(File.ReadAllBytes(file));
+                    _host?.OnMachineChanged(hasMoved: true);
+
                     return $"The cartridge is inserted.\n{DescribeState()}";
                 case ".asm" or AsmProject.FileExtension:
                     throw new ArgumentException("Use build first, then load_program without a path.");
                 default:
+                    bool wasRunning = _machine.Pause();
                     _machine.PowerOn();
                     bool autoStart = _machine.LoadBasic(file);
+                    _host?.OnMachineChanged(hasMoved: true);
+                    if (wasRunning)
+                    {
+                        _machine.Session.Start();
+                    }
+
                     if (start)
                     {
-                        _machine.Type(KeyboardText.Parse("RUN\n"), cancellationToken);
+                        await _machine.TypeAsync(KeyboardText.Parse("RUN\n"), 0, cancellationToken);
                     }
 
                     return $"The BASIC program is loaded{(start ? " and started" : $", autostart: {autoStart}")}.\n{DescribeState()}";
@@ -162,8 +209,10 @@ public sealed class TvcTools : IDisposable
             throw new InvalidOperationException("The program has no code.");
         }
 
+        _machine.Pause();
         _machine.PowerOn();
         _machine.LoadProgram(segments, debugInfo);
+        _host?.OnMachineChanged(hasMoved: true);
         string loaded = $"Loaded {string.Join(", ", segments.Select(DescribeSegment))}.";
         if (!start)
         {
@@ -173,34 +222,35 @@ public sealed class TvcTools : IDisposable
         ushort entryAddress = entry is null ? (ushort)segments[0].LoadAddress : ParseAddress(entry).Address;
         ulong before = _machine.Core.TotalTStates;
         DebugStop stop = _machine.StartProgram(entryAddress, cancellationToken);
+        _host?.OnMachineChanged(hasMoved: true);
 
         return $"{loaded}\n{DescribeStop(stop, before)}";
     }, cancellationToken);
 
     [McpServerTool(Name = "run")]
-    [Description("Runs until a breakpoint, an address or the time limit, as fast as possible, and says why and where it stopped.")]
-    public string Run(
+    [Description("Runs until a breakpoint, an address or the time limit, and says why and where it stopped.")]
+    public Task<string> Run(
         [Description("Time limit in frames, 50 per second")] int frames = 50,
         [Description("Stop before this address, symbol or source line")] string? until = null,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         CheckFrames(frames);
         ulong before = _machine.Core.TotalTStates;
         DebugStop stop = until is null
-            ? _machine.Session.RunFrames(frames, cancellationToken)
-            : _machine.Session.RunTo(ParseAddress(until), (ulong)frames * TvcMachine.TStatesPerFrame, cancellationToken);
+            ? await _machine.RunAsync(frames, cancellationToken)
+            : await _machine.RunToAsync(ParseAddress(until), frames, cancellationToken);
 
         return DescribeStop(stop, before);
     }, cancellationToken);
 
     [McpServerTool(Name = "step")]
     [Description("Steps by instruction or source line. into follows calls, over runs them, out runs until the current routine returns.")]
-    public string Step(
+    public Task<string> Step(
         [Description("into, over or out")] string kind = "into",
         [Description("Number of steps")] int count = 1,
         [Description("True steps to the next line of the source instead of the next instruction")] bool line = false,
         [Description("Time limit in frames for each step")] int frames = 250,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         CheckFrames(frames);
         CheckRange(count, 1, 1000, nameof(count));
@@ -212,19 +262,28 @@ public sealed class TvcTools : IDisposable
             _ => throw new ArgumentException($"Unknown kind '{kind}'.")
         };
         ulong before = _machine.Core.TotalTStates;
+        long busySince = Environment.TickCount64;
         DebugStop stop;
         do
         {
-            stop = _machine.Step(step, line, (ulong)frames * TvcMachine.TStatesPerFrame, cancellationToken);
+            if (_host is not null && Environment.TickCount64 - busySince > MaxBusyMilliseconds)
+            {
+                await Task.Delay(1, CancellationToken.None); // let the window react
+                busySince = Environment.TickCount64;
+            }
+
+            stop = await _machine.StepAsync(step, line, frames, cancellationToken);
         }
-        while (--count > 0 && stop.Reason == DebugStopReason.StepCompleted);
+        while (--count > 0 && stop.Reason == DebugStopReason.StepCompleted && !cancellationToken.IsCancellationRequested);
+
+        _host?.OnMachineChanged(hasMoved: true);
 
         return DescribeStop(stop, before);
     }, cancellationToken);
 
     [McpServerTool(Name = "breakpoints")]
     [Description("Adds, lists and removes breakpoints and watchpoints. Conditions use registers, memory and symbols, for example: A == 0x20 && HL > table, or PC < 0x4000 to leave out the ROM. Numbers in conditions are decimal unless written 0x20, $20 or 20h.")]
-    public string Breakpoints(
+    public Task<string> Breakpoints(
         [Description("list, add, remove, enable, disable or clear")] string action = "list",
         [Description("For add: execute, memory_read, memory_write, memory_access, port_read, port_write, interrupt or raster_line")] string kind = "execute",
         [Description("For execute and memory: address, symbol or source line")] string? address = null,
@@ -256,6 +315,11 @@ public sealed class TvcTools : IDisposable
                 throw new ArgumentException($"Unknown action '{action}'.");
         }
 
+        if (action != "list")
+        {
+            _host?.OnMachineChanged(hasMoved: false);
+        }
+
         return Debugger.Breakpoints.Count == 0
             ? "There are no breakpoints."
             : string.Join('\n', Debugger.Breakpoints.Select(DescribeBreakpoint));
@@ -271,10 +335,15 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "registers")]
     [Description("Shows the CPU registers and flags, or changes some.")]
-    public string Registers(
+    public Task<string> Registers(
         [Description("Changes, for example: HL=1A00 A=20. Values are hex or symbols. Registers: AF BC DE HL IX IY SP PC, A F B C D E H L")] string? set = null,
         CancellationToken cancellationToken = default) => Do(() =>
     {
+        if (set is not null && _machine.Session.IsRunning)
+        {
+            throw new InvalidOperationException("The machine is running. Pause it with the machine tool first.");
+        }
+
         foreach (string change in (set ?? string.Empty).Split([' ', ','], StringSplitOptions.RemoveEmptyEntries))
         {
             string[] parts = change.Split('=');
@@ -284,6 +353,11 @@ public sealed class TvcTools : IDisposable
             }
 
             SetRegister(parts[0].ToUpperInvariant(), ParseAddress(parts[1]).Address);
+        }
+
+        if (set is not null)
+        {
+            _host?.OnMachineChanged(hasMoved: true);
         }
 
         Z80Registers r = _machine.Core.Cpu.Registers;
@@ -296,7 +370,7 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "memory", Destructive = true)]
     [Description("Reads, writes or searches memory without side effects, as the CPU sees it now or in a bank (U0 to U3, VID0 to VID3, SYS, EXT, CART).")]
-    public string Memory(
+    public Task<string> Memory(
         [Description("read, write (RAM only) or search")] string action,
         [Description("First address, for example 1A00, VID0:0000, a symbol, or the register HL, IX, IY, SP or PC")] string address,
         [Description("Number of bytes to read or search")] int length = 128,
@@ -325,6 +399,8 @@ public sealed class TvcTools : IDisposable
                     }
                 }
 
+                _host?.OnMachineChanged(hasMoved: false);
+
                 return $"{bytes.Length} bytes written.";
             case "search":
                 byte[] pattern = ParseData(data);
@@ -346,7 +422,7 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "disassemble", ReadOnly = true)]
     [Description("Disassembles memory with labels, names of system calls and source lines.")]
-    public string Disassemble(
+    public Task<string> Disassemble(
         [Description("First address, symbol, source line, or the register HL, IX, IY, SP or PC. Default: the next instruction")] string? address = null,
         [Description("Number of instructions")] int count = 20,
         CancellationToken cancellationToken = default) => Do(() =>
@@ -360,7 +436,7 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "screenshot")]
     [Description("The picture as a 640 x 288 PNG with the border, the video mode, the palette, and what has changed since the last screenshot. In the middle of a frame it shows the video memory as it is now.")]
-    public IEnumerable<ContentBlock> TakeScreenshot(
+    public Task<IEnumerable<ContentBlock>> TakeScreenshot(
         [Description("Also save the PNG to this file")] string? path = null,
         CancellationToken cancellationToken = default) => Do<IEnumerable<ContentBlock>>(() =>
     {
@@ -375,69 +451,76 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "screen_text", ReadOnly = true)]
     [Description("The 64 x 24 characters of BASIC's screen editor. Text that a program draws itself is only in the screenshot.")]
-    public string ScreenText(CancellationToken cancellationToken = default) =>
+    public Task<string> ScreenText(CancellationToken cancellationToken = default) =>
         Do(() => string.Join('\n', _machine.ReadTextScreen()).TrimEnd('\n'), cancellationToken);
 
     [McpServerTool(Name = "type_text")]
     [Description("Types text on the TVC's keyboard, then runs some frames. A line feed is RETURN.")]
-    public string TypeText(
+    public Task<string> TypeText(
         string text,
         [Description("Frames to run after the last key")] int frames = 10,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(() =>
     {
         CheckFrames(frames);
         CheckRange(text.Length, 1, MaxTypedKeys, "length of text");
 
-        return TypeKeys(KeyboardText.Parse(text), frames, cancellationToken);
+        return TypeKeysAsync(KeyboardText.Parse(text), frames, cancellationToken);
     }, cancellationToken);
 
     [McpServerTool(Name = "press_keys")]
     [Description("Presses keys one after the other, then runs some frames. A letter without Shift is a small letter. Names: A, 7, Space, Return, Escape, Backspace, Insert, Lock, Up, Down, Left, Right, Fire (the built-in joystick's button), Shift+A, Ctrl+Escape.")]
-    public string PressKeys(
+    public Task<string> PressKeys(
         string[] keys,
         [Description("How many frames to hold each key")] int hold = 5,
         [Description("Frames to run after the last key")] int frames = 10,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(() =>
     {
         CheckFrames(frames);
         CheckRange(keys.Length, 1, MaxTypedKeys, "number of keys");
         CheckRange(hold, 1, MaxFrames / keys.Length, nameof(hold));
 
-        return TypeKeys(keys.Select(key => KeyboardText.ParseKey(key, hold)).ToArray(), frames, cancellationToken);
+        return TypeKeysAsync(keys.Select(key => KeyboardText.ParseKey(key, hold)).ToArray(), frames, cancellationToken);
     }, cancellationToken);
 
     [McpServerTool(Name = "joystick")]
     [Description("Moves a joystick plugged into port 1 or 2, then runs some frames. It stays like that until the next call.")]
-    public string Joystick(
+    public Task<string> Joystick(
         [Description("Any of up, down, left, right, fire, acceleration; empty to let go")] string[] directions,
         int port = 1,
         int frames = 10,
-        CancellationToken cancellationToken = default) => Do(() =>
+        CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         CheckRange(port, 1, 2, nameof(port));
         CheckFrames(frames);
         _machine.SetJoystick(port, directions);
         ulong before = _machine.Core.TotalTStates;
 
-        return DescribeStop(_machine.Session.RunFrames(frames, cancellationToken), before);
+        DebugStop stop = await _machine.RunAsync(frames, cancellationToken);
+        if (directions.Length == 0)
+        {
+            ReleaseJoysticks();
+        }
+
+        return DescribeStop(stop, before);
     }, cancellationToken);
 
     [McpServerTool(Name = "audio")]
     [Description("Analyses the sound since the program was started or since the last clear: loudness, and a list of notes with time, pitch and length. On request also a spectrogram picture, the writes to the sound ports, and the sound as WAV.")]
-    public IEnumerable<ContentBlock> Audio(
+    public Task<IEnumerable<ContentBlock>> Audio(
         [Description("Only the last seconds; 0 for all, at most 120 are kept")] double seconds = 0,
         [Description("Add a spectrogram PNG")] bool spectrogram = false,
         [Description("Add the writes to the sound ports 04h to 06h, the most exact view of a music player")] bool registers = false,
         [Description("Add the sound itself as WAV, for models that can listen")] bool wav = false,
         [Description("Save the sound to this .wav file")] string? path = null,
         [Description("Start a new recording afterwards")] bool clear = false,
-        CancellationToken cancellationToken = default) => Do<IEnumerable<ContentBlock>>(() =>
+        CancellationToken cancellationToken = default) => GuardAsync<IEnumerable<ContentBlock>>(async () =>
     {
-        SoundRecorder sound = _machine.Sound;
-        short[] samples = sound.Samples.ToArray();
+        (short[] samples, double start, SoundRegisterWrite[] writes) = _host is null
+            ? CopySound(clear)
+            : await _host.InvokeAsync(() => Task.FromResult(CopySound(clear)));
         int skipped = seconds > 0 ? (int)Math.Max(0, samples.Length - seconds * PortableTvcSound.DefaultSampleRate) : 0;
         samples = samples[skipped..];
-        double start = sound.StartTime + (double)skipped / PortableTvcSound.DefaultSampleRate;
+        start += (double)skipped / PortableTvcSound.DefaultSampleRate;
         var content = new List<ContentBlock> { new TextContentBlock { Text = SoundReport.DescribeSound(samples, start, MaxListedItems) } };
         if (spectrogram && samples.Length > 0)
         {
@@ -447,7 +530,7 @@ public sealed class TvcTools : IDisposable
 
         if (registers)
         {
-            content.Add(new TextContentBlock { Text = SoundReport.DescribeWrites(sound.Writes, start, MaxListedItems) });
+            content.Add(new TextContentBlock { Text = SoundReport.DescribeWrites(writes, start, MaxListedItems) });
         }
 
         if (path is not null || wav)
@@ -460,17 +543,27 @@ public sealed class TvcTools : IDisposable
             }
         }
 
-        if (clear)
-        {
-            sound.Clear();
-        }
-
         return content;
     }, cancellationToken);
 
+    private (short[] Samples, double Start, SoundRegisterWrite[] Writes) CopySound(bool clear)
+    {
+        lock (_machine.Session.SyncRoot)
+        {
+            SoundRecorder sound = _machine.Sound;
+            var copy = (sound.Samples.ToArray(), sound.StartTime, sound.Writes.ToArray());
+            if (clear)
+            {
+                sound.Clear();
+            }
+
+            return copy;
+        }
+    }
+
     [McpServerTool(Name = "trace")]
     [Description("Remembers executed instructions. Call it with record first, then run, then call it without to see the newest ones, with the registers before each.")]
-    public string Trace(
+    public Task<string> Trace(
         [Description("Start a new recording that keeps this many instructions, 0 switches it off")] int? record = null,
         [Description("Number of instructions to show")] int count = 50,
         CancellationToken cancellationToken = default) => Do(() =>
@@ -494,7 +587,7 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "io_state", ReadOnly = true)]
     [Description("State of the hardware: memory paging, last port writes, CRTC registers, raster line, interrupts and sound.")]
-    public string IoState(CancellationToken cancellationToken = default) => Do(() =>
+    public Task<string> IoState(CancellationToken cancellationToken = default) => Do(() =>
     {
         PortableTvcCore core = _machine.Core;
         var memory = core.Memory.CreateStatusSnapshot();
@@ -515,8 +608,8 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "symbols", ReadOnly = true)]
     [Description("Finds names of the loaded program and of the ROM, with their addresses.")]
-    public string Symbols(
-        [Description("Part of the name, or an address")] string filter,
+    public Task<string> Symbols(
+        [Description("Part of the name, or an address; everything if left out")] string filter = "",
         CancellationToken cancellationToken = default) => Do(() =>
     {
         ushort? address = TvcAddress.TryParse(filter, out TvcAddress parsed) && parsed.Bank is null ? parsed.Address : null;
@@ -531,7 +624,7 @@ public sealed class TvcTools : IDisposable
 
     [McpServerTool(Name = "guide", ReadOnly = true)]
     [Description("The programming guide of the TVC: quick start, Z80, sjasmplus, memory map, ports, video, sound, ROM calls. Without parameters it lists the chapters with the numbers to use here; headings inside the text have other numbers.")]
-    public string Guide(
+    public Task<string> Guide(
         [Description("Number of a chapter")] int? chapter = null,
         [Description("Lists the lines with this text instead")] string? search = null,
         CancellationToken cancellationToken = default) => Do(() =>
@@ -555,14 +648,35 @@ public sealed class TvcTools : IDisposable
 
     public void Dispose()
     {
+        ReleaseJoysticks();
         _machine.Dispose();
-        _lock.Dispose();
     }
 
-    private T Do<T>(Func<T> action, CancellationToken cancellationToken) =>
-        DoAsync(() => Task.FromResult(action()), cancellationToken).GetAwaiter().GetResult();
+    /// <summary>Lets go of what a call holds, and gives the joysticks back to the user of the window.</summary>
+    public void ReleaseJoysticks()
+    {
+        if (_host is not null && _machine.ReleaseJoysticks())
+        {
+            _host.RestoreJoysticks();
+        }
+    }
 
-    private async Task<T> DoAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
+    /// <summary>For what only takes a moment: the machine does not run on meanwhile.</summary>
+    private Task<T> Do<T>(Func<T> action, CancellationToken cancellationToken) => DoAsync(
+        () =>
+        {
+            lock (_machine.Session.SyncRoot)
+            {
+                return Task.FromResult(action());
+            }
+        },
+        cancellationToken);
+
+    /// <summary>For what runs the machine, stops it or takes longer. It has to lock the machine itself where it reads it.</summary>
+    private Task<T> DoAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken) =>
+        GuardAsync(() => _host is null ? action() : _host.InvokeAsync(action), cancellationToken);
+
+    private async Task<T> GuardAsync<T>(Func<Task<T>> action, CancellationToken cancellationToken)
     {
         await _lock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -652,14 +766,10 @@ public sealed class TvcTools : IDisposable
         return $"{breakpoint.Id}: {breakpoint}{source}, {breakpoint.HitCount} hits{log}{enabled}";
     }
 
-    private string TypeKeys(IReadOnlyList<TypedKey> keys, int frames, CancellationToken cancellationToken)
+    private async Task<string> TypeKeysAsync(IReadOnlyList<TypedKey> keys, int frames, CancellationToken cancellationToken)
     {
         ulong before = _machine.Core.TotalTStates;
-        DebugStop stop = _machine.Type(keys, cancellationToken);
-        if (stop.Reason == DebugStopReason.LimitReached && frames > 0)
-        {
-            stop = _machine.Session.RunFrames(frames, cancellationToken);
-        }
+        DebugStop stop = await _machine.TypeAsync(keys, frames, cancellationToken);
 
         string unfinished = _machine.Session.IsTyping ? "\nThe typing is not finished: the last key is still held down, or more keys follow, when the machine runs on." : string.Empty;
 
@@ -674,7 +784,7 @@ public sealed class TvcTools : IDisposable
             DebugStopReason.StepCompleted => "Step completed",
             DebugStopReason.AddressReached => "Address reached",
             DebugStopReason.LimitReached => "Time limit reached",
-            _ => "Cancelled"
+            _ => IsLive ? "Interrupted: the user or the client stopped it" : "Cancelled"
         };
         if (stop.Access is { } access)
         {
@@ -688,16 +798,29 @@ public sealed class TvcTools : IDisposable
         double frames = (double)tStates / TvcMachine.TStatesPerFrame;
         var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{reason}. Ran {tStates} T-states ({frames:0.0} frames).\n"));
         text.Append(DescribeState());
-        if (Debugger.Log.Count > 0)
+        lock (_machine.Session.SyncRoot)
         {
-            text.Append($"\nLog:\n{string.Join('\n', Debugger.Log.TakeLast(MaxListedItems))}");
-            Debugger.ClearLog();
+            if (Debugger.Log.Count > 0)
+            {
+                text.Append($"\nLog:\n{string.Join('\n', Debugger.Log.TakeLast(MaxListedItems))}");
+                Debugger.ClearLog();
+            }
         }
 
         return text.ToString();
     }
 
     private string DescribeState()
+    {
+        lock (_machine.Session.SyncRoot)
+        {
+            return IsLive
+                ? $"The machine {(_machine.Session.IsRunning ? "runs on in real time" : "stands still")}.\n{DescribeNext()}"
+                : DescribeNext();
+        }
+    }
+
+    private string DescribeNext()
     {
         ushort pc = _machine.Core.Cpu.Registers.PC;
         string source = _machine.FindSource(pc) is { } line ? $"\n{line}  {line.ReadText()}" : string.Empty;
