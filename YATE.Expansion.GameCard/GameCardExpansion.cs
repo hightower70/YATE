@@ -296,8 +296,21 @@ public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemor
 
             default:
                 joystick.Update();
-                return joystick.GetStateByte();
+                return ReadGamepad(joystick);
         }
+    }
+
+    /// <summary>The state of a gamepad; the card has other bits for it than the TVC's own joystick ports.</summary>
+    private static byte ReadGamepad(PortableTvcJoystick joystick)
+    {
+        int pressed = 0;
+        pressed |= joystick.Up ? 0x01 : 0;
+        pressed |= joystick.Down ? 0x02 : 0;
+        pressed |= joystick.Left ? 0x04 : 0;
+        pressed |= joystick.Right ? 0x08 : 0;
+        pressed |= joystick.Fire ? 0x10 : 0;
+
+        return (byte)~pressed;
     }
 
     public void OnDisplayMouseInput(PortableTvcDisplayMouseInput input)

@@ -772,8 +772,8 @@ namespace YATE.Expansion.HBF
               }
               else
               {
-                // check sector and track address
-                if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || m_fdc_sector < 1 || m_fdc_sector > m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack)
+                // check track, sector and side
+                if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
                 {
                   m_fdc_status = StatusFlags.NOTFOUND;
                   m_reg_hw_status = HardwareFlags.INT;
@@ -790,8 +790,6 @@ namespace YATE.Expansion.HBF
                   m_fdc_status = StatusFlags.BUSY;
                   m_fdc_status_mode = 2;
                   m_head_loaded = true;
-
-                  m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide());
                 }
               }
               break;
@@ -815,8 +813,8 @@ namespace YATE.Expansion.HBF
               }
               else
               {
-                // check sector and track address
-                if (m_fdc_track != m_disk_drives[m_current_drive_index].PhysicalTrack || m_fdc_sector < 1 || m_fdc_sector > m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack)
+                // check track, sector and side
+                if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
                 {
                   m_fdc_status = StatusFlags.NOTFOUND;
                   m_reg_hw_status = HardwareFlags.INT;
@@ -826,8 +824,6 @@ namespace YATE.Expansion.HBF
                 }
                 else
                 {
-                  m_disk_drives[m_current_drive_index].PhysicalTrack = m_fdc_track;
-
                   m_data_count = 0;
                   m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
                   m_operation_start_tick = CurrentTicks;
@@ -836,8 +832,6 @@ namespace YATE.Expansion.HBF
                   m_fdc_status_mode = 2;
                   m_head_loaded = true;
                   m_reg_hw_status |= HardwareFlags.DRQ;
-
-                  m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide());
                 }
               }
               break;

@@ -35,6 +35,8 @@ namespace YATE.Expansion.HBF
 	/// </summary>
 	internal class DiskDrive : IDisposable, IPortableTvcState
 	{
+		private const int NoSector = -1;
+
     #region · Data members ·
     private byte m_current_track = 0;
 		private byte m_current_sector = 0;
@@ -185,7 +187,7 @@ namespace YATE.Expansion.HBF
 		{
 			archive.Sync(ref m_current_track);
 			archive.Sync(ref m_current_sector);
-			archive.Sync(ref m_current_lba, 0, int.MaxValue);
+			archive.Sync(ref m_current_lba, NoSector, int.MaxValue);
 
 			int sector_length = m_sector_buffer?.Length ?? 0;
 			archive.Expect(sector_length, "The saved state has other drives or disks of another kind.");
@@ -202,19 +204,25 @@ namespace YATE.Expansion.HBF
 		/// </summary>
 		/// <param name="in_sector">Sector number 0..DiskGeometry.SectorPerTrack</param>
 		/// <param name="in_head">Side (head) number: 0..NumberOfSides</param>
-		public void SeekSector(int in_sector, int in_head)
+		/// <returns>False if the disk has no such sector; nothing is written then</returns>
+		public bool SeekSector(int in_sector, int in_head)
 		{
+			m_current_lba = NoSector;
+
 			// if disk is not inserted
 			if (!IsDiskPresent())
-				return;
+				return false;
 
-			if (in_sector < 1 || in_sector > m_disk_image.Geometry.SectorPerTrack || in_head < 0 || in_head >= m_disk_image.Geometry.NumberOfSides)
-				return;
+			if (in_sector < 1 || in_sector > m_disk_image.Geometry.SectorPerTrack || in_head < 0 || in_head >= m_disk_image.Geometry.NumberOfSides
+				|| LogicalTrack >= m_disk_image.Geometry.NumberOfTracks)
+				return false;
 
 			m_current_sector = (byte)in_sector;
 
 			m_current_lba = (LogicalTrack * (m_disk_image.Geometry.NumberOfSides * m_disk_image.Geometry.SectorPerTrack) + in_head * m_disk_image.Geometry.SectorPerTrack + in_sector - 1);
 			m_sector_byte_pos = 0;
+
+			return true;
 		}
 
 		/// <summary>
@@ -275,7 +283,7 @@ namespace YATE.Expansion.HBF
 		/// <param name="in_byte"></param>
 		public void WriteByte(byte in_byte)
 		{
-			if (m_disk_image == null || m_sector_buffer == null)
+			if (m_disk_image == null || m_sector_buffer == null || m_current_lba == NoSector)
 				return;
 
 			// store byte

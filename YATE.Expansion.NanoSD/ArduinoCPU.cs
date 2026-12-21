@@ -152,6 +152,19 @@ internal sealed class ArduinoCPU : IPortableTvcState
 
     #endregion
 
+    public void PowerOn()
+    {
+        m_file_read?.Close();
+        m_file_read = null;
+        m_file_write?.Close();
+        m_file_write = null;
+        m_directory = null;
+        m_current_dir = "/";
+        SetStatus(STATUS.OK);
+        ResetInputBuffer();
+        ResetOutputBuffer();
+    }
+
     /// <summary>What the watcher of the host folder has seen is left out, as the TVC cannot ask for it.</summary>
     public void SyncState(StateArchive archive)
     {
@@ -263,7 +276,7 @@ internal sealed class ArduinoCPU : IPortableTvcState
                     break;
 
                 case COMMANDS.FINFO:
-                    // handleFileInfo();
+                    CmdFileInfo();
                     break;
 
                 case COMMANDS.GETCDIR:
@@ -310,10 +323,6 @@ internal sealed class ArduinoCPU : IPortableTvcState
                     CmdDelete();
                     break;
 
-                case COMMANDS.CDPINCHANGE_DETECTED:
-                    // handleCDPinChangeDetected();
-                    break;
-
                 default:
                     ResetInputBuffer();
                     break;
@@ -325,10 +334,6 @@ internal sealed class ArduinoCPU : IPortableTvcState
             {
                 case COMMANDS.GETPARAMETER:
                     CmdGetParameter();
-                    break;
-
-                case COMMANDS.CDPINCHANGE_DETECTED:
-                    // handleCDPinChangeDetected();
                     break;
 
                 default:
@@ -374,7 +379,7 @@ internal sealed class ArduinoCPU : IPortableTvcState
             {
                 // get the first CAS file
                 full_file_name = string.Empty;
-                foreach (ExpansionFileSystemEntry entry in m_parent.FileSystem.EnumerateEntries(GetAbsoluteFolderPath()))
+                foreach (ExpansionFileSystemEntry entry in EnumerateFolder(GetAbsoluteFolderPath()))
                 {
                     if (!entry.IsDirectory && string.Compare(Path.GetExtension(entry.Name), ".cas", true) == 0)
                     {
@@ -385,15 +390,12 @@ internal sealed class ArduinoCPU : IPortableTvcState
             }
             else
             {
-                full_file_name = Path.Combine(GetAbsoluteFolderPath(), Encoding.ASCII.GetString(m_input_buffer, 0, m_input_pos - 1));
-            }
+                full_file_name = GetParameterAbsoluteFilePath();
 
-            // Add cas if there is no extension
-            if (!m_parent.FileSystem.FileExists(full_file_name))
-            {
-                if (Path.GetExtension(full_file_name).Length == 0)
+                // Add cas if there is no extension
+                if (!m_parent.FileSystem.FileExists(full_file_name) && Path.GetExtension(full_file_name).Length == 0)
                 {
-                    full_file_name += ".CAS";
+                    full_file_name = GetAbsoluteFilePath(GetParameter() + ".CAS");
                 }
             }
 
@@ -407,7 +409,7 @@ internal sealed class ArduinoCPU : IPortableTvcState
                 }
 
                 // return file name
-                string file_name = Path.GetFileName(full_file_name);
+                string file_name = GetShortName(full_file_name);
 
                 StoreByte((byte)file_name.Length);
                 for (int i = 0; i < file_name.Length; i++)
@@ -627,6 +629,8 @@ internal sealed class ArduinoCPU : IPortableTvcState
         if (m_file_write == null)
         {
             SetStatus(STATUS.CLOSE_FAILED);
+            ResetInputBuffer();
+            ResetOutputBuffer();
             return;
         }
 
@@ -767,7 +771,7 @@ internal sealed class ArduinoCPU : IPortableTvcState
     /// </summary>
     private void CmdListFirst()
     {
-        m_directory = m_parent.FileSystem.EnumerateEntries(GetAbsoluteFolderPath());
+        m_directory = EnumerateFolder(GetAbsoluteFolderPath());
 
         m_directory_index = 0;
 
@@ -784,6 +788,32 @@ internal sealed class ArduinoCPU : IPortableTvcState
         m_directory_index++;
 
         StoreDirectoryBlock();
+
+        ResetInputBuffer();
+    }
+
+    /// <summary>
+    /// Command: get the directory entry of a file.
+    /// </summary>
+    private void CmdFileInfo()
+    {
+        SetStatus(STATUS.WAITING_FOR_INPUT);
+
+        if (m_input_pos < 1 || m_input_buffer[m_input_pos - 1] != 0)
+        {
+            return;
+        }
+
+        string path = GetParameterAbsoluteFilePath();
+        ExpansionFileSystemEntry? entry = FindEntry(path);
+        if (entry is null)
+        {
+            SetStatus(STATUS.FILE_NOT_FOUND);
+        }
+        else
+        {
+            StoreDirectoryEntry(entry);
+        }
 
         ResetInputBuffer();
     }
@@ -809,14 +839,7 @@ internal sealed class ArduinoCPU : IPortableTvcState
 
             if (path.StartsWith(m_parent.FilesystemFolder) && m_parent.FileSystem.DirectoryExists(path))
             {
-                string current_dir = path.Remove(0, m_parent.FilesystemFolder.Length).Replace('\\', '/');
-
-                if (!current_dir.StartsWith("/"))
-                {
-                    current_dir = "/" + current_dir;
-                }
-
-                m_current_dir = current_dir;
+                m_current_dir = "/" + GetCardPath(GetParameter());
 
                 SetStatus(STATUS.CHDIR_OK);
             }
@@ -1006,16 +1029,28 @@ internal sealed class ArduinoCPU : IPortableTvcState
         return m_parent.FileSystem.DirectoryExists(m_parent.FilesystemFolder);
     }
 
+    private string GetParameter()
+    {
+        return Encoding.ASCII.GetString(m_input_buffer, 0, m_input_pos - 1);
+    }
+
     private string GetParameterAbsoluteFilePath()
     {
-        string parameter_path = Encoding.ASCII.GetString(m_input_buffer, 0, m_input_pos - 1);
-        return GetAbsoluteFilePath(parameter_path);
+        return GetAbsoluteFilePath(GetParameter());
     }
 
     /// <summary>
     /// Resolves a TVC path (absolute "/..." or relative to the current directory) into a host path.
     /// </summary>
     private string GetAbsoluteFilePath(string in_path)
+    {
+        return GetHostPath(GetCardPath(in_path));
+    }
+
+    /// <summary>
+    /// Resolves a TVC path into one from the root of the card, without "/" at its beginning.
+    /// </summary>
+    private string GetCardPath(string in_path)
     {
         string current_path;
 
@@ -1069,81 +1104,67 @@ internal sealed class ArduinoCPU : IPortableTvcState
             current_path += path_elements[i];
         }
 
-        // Path.Combine tolerates forward-slash separators on every platform.
-        return Path.Combine(m_parent.FilesystemFolder, current_path);
+        return current_path;
     }
 
     private string GetAbsoluteFolderPath()
     {
-        string file_path = m_current_dir;
+        return GetHostPath(m_current_dir);
+    }
 
-        if (file_path.StartsWith("/"))
+    /// <summary>
+    /// Converts a path from the root of the card into a host path. The TVC knows long names by their short ones.
+    /// </summary>
+    private string GetHostPath(string in_card_path)
+    {
+        string path = m_parent.FilesystemFolder;
+        foreach (string name in in_card_path.Split('/', StringSplitOptions.RemoveEmptyEntries))
         {
-            file_path = file_path.Remove(0, 1);
+            path = FindEntry(Path.Combine(path, name))?.FullPath ?? Path.Combine(path, name);
         }
 
-        return Path.Combine(m_parent.FilesystemFolder, file_path);
+        return path;
+    }
+
+    /// <summary>
+    /// Finds a file or directory by its real or its short name.
+    /// </summary>
+    private ExpansionFileSystemEntry? FindEntry(string in_path)
+    {
+        string? folder = Path.GetDirectoryName(in_path);
+        if (folder is null || !m_parent.FileSystem.DirectoryExists(folder))
+        {
+            return null;
+        }
+
+        string name = Path.GetFileName(in_path);
+        IReadOnlyList<ExpansionFileSystemEntry> entries = EnumerateFolder(folder);
+
+        return entries.FirstOrDefault(entry => name.Equals(Path.GetFileName(entry.FullPath), StringComparison.OrdinalIgnoreCase))
+            ?? entries.FirstOrDefault(entry => name.Equals(entry.Name, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string GetShortName(string in_path)
+    {
+        return FindEntry(in_path)?.Name ?? Path.GetFileName(in_path);
+    }
+
+    /// <summary>
+    /// Lists a host folder with the short names that the TVC sees.
+    /// </summary>
+    private IReadOnlyList<ExpansionFileSystemEntry> EnumerateFolder(string in_path)
+    {
+        IReadOnlyList<ExpansionFileSystemEntry> entries = m_parent.FileSystem.EnumerateEntries(in_path);
+        string[] short_names = ShortFilenameHelper.ToShortNames(entries.Select(entry => entry.Name).ToArray());
+
+        return entries.Select((entry, i) => entry with { Name = short_names[i] }).ToArray();
     }
 
     private void StoreDirectoryBlock()
     {
         if (m_directory != null && m_directory_index < m_directory.Count)
         {
-            ResetOutputBuffer();
-
-            StoreByte((byte)STATUS.OK);
-
-            ExpansionFileSystemEntry file_info = m_directory[m_directory_index];
-            bool is_directory = file_info.IsDirectory;
-
-            int length = 0;
-            if (!is_directory)
-            {
-                length = (ushort)file_info.Length;
-            }
-
-            string short_full_name = ShortFilenameHelper.ToShortName(file_info.Name);
-            string filename = Path.GetFileName(short_full_name);
-            string ext = Path.GetExtension(short_full_name);
-
-            // store name
-            for (int i = 0; i < 12; i++)
-            {
-                if (i < filename.Length)
-                {
-                    StoreByte((byte)char.ToUpper(filename[i]));
-                }
-                else
-                {
-                    StoreByte((byte)' ');
-                }
-            }
-
-            // store type
-            StoreByte((byte)(is_directory ? FILETYPE.DIRECTORY : FILETYPE.PLAINFILE));
-
-            // store length
-            if (is_directory)
-            {
-                StoreByte(0);
-                StoreByte(0);
-                StoreByte(0);
-                StoreByte(0);
-            }
-            else
-            {
-                if (string.Compare(ext, "CAS", true) == 0)
-                {
-                    length -= 128;
-                }
-
-                StoreByte((byte)(length & 0xff));
-                StoreByte((byte)((length >> 8) & 0xff));
-                StoreByte((byte)((length >> 16) & 0xff));
-                StoreByte((byte)((length >> 24) & 0xff));
-            }
-
-            SendOutputBuffer(STATUS.OK);
+            StoreDirectoryEntry(m_directory[m_directory_index]);
         }
         else
         {
@@ -1152,6 +1173,36 @@ internal sealed class ArduinoCPU : IPortableTvcState
             ResetInputBuffer();
             SetStatus(STATUS.END_OF_LIST);
         }
+    }
+
+    private void StoreDirectoryEntry(ExpansionFileSystemEntry in_entry)
+    {
+        ResetOutputBuffer();
+
+        StoreByte((byte)STATUS.OK);
+
+        // store name
+        foreach (char c in in_entry.Name.PadRight(12)[..12])
+        {
+            StoreByte((byte)char.ToUpper(c));
+        }
+
+        // store type
+        StoreByte((byte)(in_entry.IsDirectory ? FILETYPE.DIRECTORY : FILETYPE.PLAINFILE));
+
+        // store length, without the header of a CAS file
+        long length = in_entry.IsDirectory ? 0 : in_entry.Length;
+        if (!in_entry.IsDirectory && string.Compare(Path.GetExtension(in_entry.Name), ".CAS", true) == 0)
+        {
+            length = Math.Max(0, length - 128);
+        }
+
+        StoreByte((byte)(length & 0xff));
+        StoreByte((byte)((length >> 8) & 0xff));
+        StoreByte((byte)((length >> 16) & 0xff));
+        StoreByte((byte)((length >> 24) & 0xff));
+
+        SendOutputBuffer(STATUS.OK);
     }
 
     #endregion

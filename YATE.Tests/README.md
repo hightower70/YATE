@@ -27,6 +27,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
+| `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |

@@ -80,8 +80,6 @@ public sealed class YM3812 : IPortableTvcState
       public uint[] T;
       public byte[] st;
 
-      //TODO public OPL_TIMERHANDLER timer_handler;
-      //public void* TimerParam;
       public OPL_IRQHANDLER IRQHandler;
       //public void* IRQParam;
       public OPL_UPDATEHANDLER UpdateHandler;
@@ -96,10 +94,8 @@ public sealed class YM3812 : IPortableTvcState
       public int clock;
       public int rate;
       public double freqbase;
-      //public Atime TimerBase;
     }
 
-    //public delegate void OPL_TIMERHANDLER(int timer, Atime period);
     public delegate void OPL_IRQHANDLER(int irq);
     public delegate void OPL_UPDATEHANDLER(int min_interval_us);
     #endregion
@@ -328,27 +324,31 @@ public sealed class YM3812 : IPortableTvcState
     public int num_lock = 0;
     public int phase_modulation;
     public int output0;
+
+    private const int ClocksPerSample = 72;
+    private uint output_period; // of a rendered sample, 1/(clock * sample rate) seconds is the unit
+    private uint output_phase;
+    private int previous_sample;
+    private int current_sample;
+    private int[] timer_samples = new int[2]; // until the timers run out
+    private bool csm_key;
     public uint LFO_AM;
     public int LFO_PM;
     #endregion
 
     #region · Chip access ·
 
-    public void Initialize(int clock)
+    /// <param name="clock">Clock of the chip, 72 of which make a sample</param>
+    /// <param name="sampleRate">Samples per second for <see cref="RenderAudioStream"/></param>
+    public void Initialize(int clock, uint sampleRate)
     {
+      output_period = ClocksPerSample * sampleRate;
       tl_tab = new int[0x1800];
       sin_tab = new uint[0x1000];
-      //TODO: timer timer = new Timer.emu_timer[2];
-      int rate = clock / 72;
+      int rate = clock / ClocksPerSample;
       OPLCreate(1, clock, rate);
         //OPL_save_state("YM3812", sndindex);
       Reset();
-
-      //TODO: timer FMOpl.ym3812_set_timer_handler(TimerHandler_3812);
-      //ym3812_set_irq_handler(IRQHandler_3812);
-      //ym3812_set_update_handler(_stream_update_3812);
-      //TODO: timer timer[0] = Timer.timer_alloc_common(timer_callback_3812_0, "timer_callback_3812_0", false);
-      //TODO: timer timer[1] = Timer.timer_alloc_common(timer_callback_3812_1, "timer_callback_3812_1", false);
     }
 
     public void Reset()
@@ -374,6 +374,11 @@ public sealed class YM3812 : IPortableTvcState
       archive.Sync(ref OPL.status);
       archive.Sync(ref OPL.statusmask);
       archive.Sync(ref OPL.mode);
+      archive.Sync(ref output_phase);
+      archive.Sync(ref previous_sample);
+      archive.Sync(ref current_sample);
+      archive.Sync(timer_samples);
+      archive.Sync(ref csm_key);
       archive.Sync(ref LFO_AM);
       archive.Sync(ref LFO_PM);
       for (int i = 0; i < OPL.P_CH.Length; i++)
@@ -428,7 +433,52 @@ public sealed class YM3812 : IPortableTvcState
       OPLWrite(1, in_data);
     }
 
+    /// <summary>The status register: IRQ (bit 7), timer 1 (bit 6), timer 2 (bit 5); bits 1 and 2 tell the chip from others</summary>
+    public byte ReadStatus()
+    {
+      return (byte)(OPLRead(0) | 0x06);
+    }
+
+    /// <summary>The state of the /IRQ pin</summary>
+    public bool IsInterruptRequested => (OPL.status & 0x80) != 0;
+
+    /// <summary>True if timer 1 also plays notes</summary>
+    public bool IsTimerPlaying => (OPL.mode & 0x80) != 0 && OPL.st[0] != 0;
+
+    /// <summary>Lets the timers run for the time of the given number of the chip's own samples</summary>
+    public void AdvanceTimers(int in_samples)
+    {
+      for (int i = 0; i < 2; i++)
+      {
+        if (OPL.st[i] == 0)
+          continue;
+
+        timer_samples[i] -= in_samples;
+        while (timer_samples[i] <= 0)
+        {
+          timer_samples[i] += (int)OPL.T[i];
+          OPLTimerOver(i);
+        }
+      }
+    }
+
     public void RenderAudioStream(ref int inout_left_sample, ref int inout_right_sample)
+    {
+      output_phase += (uint)OPL.clock;
+      while (output_phase >= output_period)
+      {
+        output_phase -= output_period;
+        previous_sample = current_sample;
+        current_sample = GenerateSample();
+      }
+
+      int sample = previous_sample + (int)((long)(current_sample - previous_sample) * output_phase / output_period);
+
+      inout_left_sample += sample;
+      inout_right_sample += sample;
+    }
+
+    private int GenerateSample()
     {
       byte rhythm = (byte)(OPL.rhythm & 0x20);
 
@@ -454,10 +504,20 @@ public sealed class YM3812 : IPortableTvcState
 
       int lt = limit(output0, 32767, -32768);
 
-      inout_left_sample += lt;
-      inout_right_sample += lt;
-
       advance();
+
+      // timer 1 holds the keys for one sample
+      if (csm_key)
+      {
+        csm_key = false;
+        for (int ch = 0; ch < 9; ch++)
+        {
+          FM_KEYOFF(ch, 0, unchecked((uint)(~4)));
+          FM_KEYOFF(ch, 1, unchecked((uint)(~4)));
+        }
+      }
+
+      return lt;
     }
 
     public YM3812DebugSnapshot CreateDebugSnapshot()
@@ -849,7 +909,6 @@ public sealed class YM3812 : IPortableTvcState
     {
       int i;
       OPL.freqbase = (OPL.rate != 0) ? ((double)OPL.clock / 72.0) / OPL.rate : 0;
-      //TODO: timer OPL.TimerBase =Attotime.attotime_mul(Attotime.ATTOTIME_IN_HZ((int)OPL.clock), 72);
       for (i = 0; i < 1024; i++)
       {
         OPL.fn_tab[i] = (uint)((double)i * 64 * OPL.freqbase * (1 << (16 - 10)));
@@ -987,24 +1046,8 @@ public sealed class YM3812 : IPortableTvcState
                 byte st2 = (byte)((v >> 1) & 1);
                 OPL_STATUS_RESET(v & (0x78 - 0x08));
                 OPL_STATUSMASK_SET((~v) & 0x78);
-                if (OPL.st[1] != st2)
-                {              /*TODO: timer
-                                    Atime period = st2 != 0 ? Attotime.attotime_mul(OPL.TimerBase, OPL.T[1]) : Attotime.ATTOTIME_ZERO;
-                                    OPL.st[1] = st2;
-                                    if (OPL.timer_handler != null)
-                                    {
-                                        //(OPL.timer_handler)(OPL.TimerParam,1,period);
-                                    }                       */
-                }
-                if (OPL.st[0] != st1)
-                {  /* TODO: timer
-                                    Atime period = st1 != 0 ? Attotime.attotime_mul(OPL.TimerBase, OPL.T[0]) : Attotime.ATTOTIME_ZERO;
-                                    OPL.st[0] = st1;
-                                    if (OPL.timer_handler != null)
-                                    {
-                                        //(OPL.timer_handler)(OPL.TimerParam,0,period);
-                                    }  */
-                }
+                StartTimer(0, st1);
+                StartTimer(1, st2);
               }
               break;
             case 0x08:
@@ -1049,12 +1092,12 @@ public sealed class YM3812 : IPortableTvcState
               if ((v & 0x10) != 0)
               {
                 FM_KEYON(6, 0, 2);
-                FM_KEYON(6, 0, 2);
+                FM_KEYON(6, 1, 2);
               }
               else
               {
                 FM_KEYOFF(6, 0, unchecked((uint)(~2)));
-                FM_KEYOFF(6, 0, unchecked((uint)(~2)));
+                FM_KEYOFF(6, 1, unchecked((uint)(~2)));
               }
               if ((v & 0x01) != 0)
                 FM_KEYON(7, 0, 2);
@@ -1140,6 +1183,14 @@ public sealed class YM3812 : IPortableTvcState
       }
     }
 
+    private void StartTimer(int timer, byte start)
+    {
+      if (start != 0 && OPL.st[timer] == 0)
+        timer_samples[timer] = (int)OPL.T[timer];
+
+      OPL.st[timer] = start;
+    }
+
     private int OPL_LockTable()
     {
       num_lock++;
@@ -1167,6 +1218,7 @@ public sealed class YM3812 : IPortableTvcState
       OPL.eg_cnt = 0;
       OPL.noise_rng = 1;
       OPL.mode = 0;
+      csm_key = false;
       OPL_STATUS_RESET(0x7f);
       OPLWriteReg(0x01, 0);
       OPLWriteReg(0x02, 0);
@@ -1211,13 +1263,6 @@ public sealed class YM3812 : IPortableTvcState
     {
       OPL_UnLockTable();
     }
-    /*TODO: timer
-        private static void OPLSetTimerHandler(OPL_TIMERHANDLER timer_handler)
-        {
-            OPL.timer_handler = timer_handler;
-        }
-        */
-
     private void OPLSetIRQHandler(OPL_IRQHANDLER IRQHandler)
     {
       OPL.IRQHandler = IRQHandler;
@@ -1258,8 +1303,6 @@ public sealed class YM3812 : IPortableTvcState
     {
       FM_KEYON(chan, 0, 4);
       FM_KEYON(chan, 1, 4);
-      FM_KEYOFF(chan, 0, 4);
-      FM_KEYOFF(chan, 1, 4);
     }
 
     private int OPLTimerOver(int c)
@@ -1274,20 +1317,11 @@ public sealed class YM3812 : IPortableTvcState
         if ((OPL.mode & 0x80) != 0)
         {
           int ch;
-          if (OPL.UpdateHandler != null)
-          {
-            //TODO: timer OPL.UpdateHandler(OPL.UpdateParam,0);
-          }
           for (ch = 0; ch < 9; ch++)
             CSMKeyControll(ch);
+          csm_key = true;
         }
       }
-      /* TODO: timer
-      if (OPL.timer_handler != null)
-      {
-          (OPL.timer_handler)(OPL.TimerParam,c,attotime_mul(OPL.TimerBase, OPL.T[c]));
-      }
-      */
       return OPL.status >> 7;
     }
 
@@ -1301,22 +1335,10 @@ public sealed class YM3812 : IPortableTvcState
       return OPLWrite(a, v);
     }
 
-    private byte ym3812_read(int a)
-    {
-      return (byte)(OPLRead(a) | 0x06);
-    }
-
     public int ym3812_timer_over(int c)
     {
       return OPLTimerOver(c);
     }
-    /*TODO: timer
-        public static void ym3812_set_timer_handler(OPL_TIMERHANDLER timer_handler)
-        {
-	        OPLSetTimerHandler(timer_handler);
-        }
-        */
-
     public void ym3812_set_irq_handler(OPL_IRQHANDLER IRQHandler)
     {
       OPLSetIRQHandler(IRQHandler);

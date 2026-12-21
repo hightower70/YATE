@@ -102,8 +102,15 @@ internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, IP
         // not needed
     }
 
+    /// <summary>The reset line does not reach the card; only its power supply restarts the Arduino.</summary>
     public void Reset()
     {
+    }
+
+    public void ColdReset()
+    {
+        SetMemoryPage(0);
+        _arduinoCpu.PowerOn();
     }
 
     public void SyncState(StateArchive archive)

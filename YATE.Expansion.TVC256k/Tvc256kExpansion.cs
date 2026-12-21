@@ -178,7 +178,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         _sound.Attach(core);
         core.CardSlots.InsertCard(_slotIndex, _card);
         core.Video.SetOverlaySource(_video);
-        _video.AttachInterrupt(core.Interrupt.SetExpansionInterrupt);
+        _video.AttachInterrupt(active => core.Interrupt.SetSlotInterrupt(_slotIndex, active));
         _video.AttachRasterLine(() => core.Video.OverlayRasterLine);
 
         // A write to the TVC border colour is also one to the border colour of the card; snoop port $00 like any other write

@@ -25,6 +25,7 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
     // TVC clock frequency for chips that need it
     private const uint SnClockFrequency = 3579545;
     private const uint YmClockFrequency = 3579545;
+    private const ulong YmTimerPeriod = 72ul * PortableTvcCore.CpuClock; // a sample of the chip, 1/(both clocks) seconds is the unit
 
     private PortableTvcCore? _core;
     private int _audioChannelIndex = -1;
@@ -47,6 +48,8 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
     private byte _lastSaaAddress;
     private byte _lastYmControl;
     private byte _lastYmData;
+    private ulong _ymTimerTStates; // the timers have run until this time
+    private ulong _ymTimerPhase;
 
     public string Id => ExpansionId;
     public string DisplayName => "SoundMagic Multi Chip Sound Card";
@@ -71,7 +74,8 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         uint sampleRate = (uint)core.Sound.SampleRate;
         _sn76489.Initialize(sampleRate, SnClockFrequency);
         _saa1099.Initialize(sampleRate);
-        _ym3812.Initialize((int)YmClockFrequency);
+        _ym3812.Initialize((int)YmClockFrequency, sampleRate);
+        _ymTimerTStates = core.TotalTStates;
 
         // Load ROM
         LoadRom();
@@ -93,6 +97,7 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         }
 
         core.CardSlots.RemoveCard(_slotIndex);
+        core.Interrupt.SetSlotInterrupt(_slotIndex, false);
 
         _audioChannelIndex = -1;
         _core = null;
@@ -103,6 +108,7 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         SetPageSelection(0xff);
         _sn76489.Reset();
         _ym3812.Reset();
+        UpdateInterrupt();
         _lastSnWrite = 0;
         _lastSaaControl = 0;
         _lastSaaAddress = 0;
@@ -124,6 +130,8 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         archive.Sync(ref _lastSaaAddress);
         archive.Sync(ref _lastYmControl);
         archive.Sync(ref _lastYmData);
+        archive.Sync(ref _ymTimerTStates);
+        archive.Sync(ref _ymTimerPhase);
         if (archive.IsLoading)
         {
             SetPageSelection(_pageRegister);
@@ -159,7 +167,13 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
 
     public void PortRead(ushort address, ref byte data)
     {
-        data = 0xff; // No port reads supported
+        // Only the YM3812 can be read
+        data = 0xff;
+        if ((address & 0x07) == 0x04 && _core is not null)
+        {
+            AdvanceYmTimers(_core.TotalTStates);
+            data = _ym3812.ReadStatus();
+        }
     }
 
     public void PortWrite(ushort address, byte data)
@@ -192,7 +206,7 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
 
     public void PeriodicCallback(ulong cpuTStates)
     {
-        // No periodic callback needed for this card
+        AdvanceYmTimers(cpuTStates);
     }
 
     private void PortWrite00H(ushort portAddress, byte data)
@@ -238,7 +252,9 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
     private void PortWrite05H(ushort portAddress, byte data)
     {
         AdvanceAudio();
+        AdvanceYmTimers(_core?.TotalTStates ?? 0);
         _ym3812.WriteDataRegister(data);
+        UpdateInterrupt();
         _lastYmData = data;
         PublishDebugState();
     }
@@ -260,6 +276,24 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         _pageAddress = _pageIndex * RomPageSize;
         PublishDebugState();
     }
+
+    private void AdvanceYmTimers(ulong tStates)
+    {
+        if (_ym3812.IsTimerPlaying)
+        {
+            AdvanceAudio();
+        }
+
+        // The clock starts again at 0 when the machine is switched on.
+        ulong elapsed = tStates >= _ymTimerTStates ? tStates - _ymTimerTStates : 0;
+        _ymTimerTStates = tStates;
+        _ymTimerPhase += elapsed * YmClockFrequency;
+        _ym3812.AdvanceTimers((int)(_ymTimerPhase / YmTimerPeriod));
+        _ymTimerPhase %= YmTimerPeriod;
+        UpdateInterrupt();
+    }
+
+    private void UpdateInterrupt() => _core?.Interrupt.SetSlotInterrupt(_slotIndex, _ym3812.IsInterruptRequested);
 
     private void AdvanceAudio()
     {

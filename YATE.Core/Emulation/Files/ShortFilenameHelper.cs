@@ -66,7 +66,7 @@ public static class ShortFilenameHelper
     /// </summary>
     public static string ToUniqueShortName(string longName, IEnumerable<string> existingNames)
     {
-        HashSet<string> existing = new(existingNames, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> existing = existingNames as HashSet<string> ?? new(existingNames, StringComparer.OrdinalIgnoreCase);
         string shortName = ToShortName(longName);
         if (!existing.Contains(shortName))
         {
@@ -94,6 +94,27 @@ public static class ShortFilenameHelper
         }
 
         throw new InvalidOperationException("Could not generate a unique 8.3 file name.");
+    }
+
+    /// <summary>
+    /// The short names of all entries of a folder, in the same order. Names that are short already are kept;
+    /// the others get different ones.
+    /// </summary>
+    public static string[] ToShortNames(IReadOnlyList<string> longNames)
+    {
+        string[] shortNames = longNames.Select(ToShortName).ToArray();
+        bool[] isShort = longNames.Select((name, i) => name.Equals(shortNames[i], StringComparison.OrdinalIgnoreCase)).ToArray();
+        HashSet<string> used = new(shortNames.Where((_, i) => isShort[i]), StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < shortNames.Length; i++)
+        {
+            if (!isShort[i])
+            {
+                shortNames[i] = ToUniqueShortName(longNames[i], used);
+                used.Add(shortNames[i]);
+            }
+        }
+
+        return shortNames;
     }
 
     private static void SplitShortName(string shortName, out string baseName, out string extension)

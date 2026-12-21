@@ -250,6 +250,12 @@ public sealed class Sid : IPortableTvcState
             voice.RatePeriod = RatePeriods[voice.Release];
         }
 
+        if (newGate != voice.Gate)
+        {
+            voice.RateCounter = 0;
+            voice.ExponentialCounter = 0;
+        }
+
         voice.Gate = newGate;
         voice.Control = value;
     }
@@ -414,14 +420,14 @@ public sealed class Sid : IPortableTvcState
     {
         foreach (Voice voice in _voices)
         {
-            if (++voice.RateCounter != voice.RatePeriod)
+            if (++voice.RateCounter < voice.RatePeriod) // a new, shorter period may already be over
             {
                 continue;
             }
 
             voice.RateCounter = 0;
 
-            if (voice.State != EnvelopeState.Attack && ++voice.ExponentialCounter != voice.ExponentialPeriod)
+            if (voice.State != EnvelopeState.Attack && ++voice.ExponentialCounter < voice.ExponentialPeriod)
             {
                 continue;
             }
@@ -445,7 +451,7 @@ public sealed class Sid : IPortableTvcState
                     break;
 
                 case EnvelopeState.DecaySustain:
-                    if (voice.Envelope != (byte)(voice.Sustain * 0x11))
+                    if (voice.Envelope > voice.Sustain * 0x11)
                     {
                         voice.Envelope--;
                     }

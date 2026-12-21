@@ -1627,6 +1627,10 @@ public partial class MainWindow : Window
         _languageModel.Shutdown();
         _session.Dispose();
         _tvcCore.Printer.StopLogging();
+        lock (_coreLock)
+        {
+            _tvcCore.Expansions.SetInstalledExpansions([]); // the cards write their unsaved disks and flash memories
+        }
     }
 
     private void OnRestoreMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
