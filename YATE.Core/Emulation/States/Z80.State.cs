@@ -4,6 +4,14 @@ namespace YATE.Emulator.Z80CPU;
 
 public sealed partial class Z80 : IPortableTvcState
 {
+    /// <summary>True while an instruction runs or an interrupt is accepted. <see cref="TotalTState"/> then is when it started.</summary>
+    internal bool IsExecuting => m_doing_opcode;
+
+    internal bool IsAcceptingInterrupt => m_int_vector_req != 0;
+
+    /// <summary>CB, DD, ED, FD or 0.</summary>
+    internal byte Prefix => m_prefix;
+
     public void SyncState(StateArchive archive)
     {
         archive.Sync(ref m_registers.AF);

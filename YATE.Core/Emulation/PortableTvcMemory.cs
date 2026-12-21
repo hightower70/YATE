@@ -45,6 +45,8 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
     private byte[] _page2VideoMemory;
     private byte _port02;
     private byte _port03;
+    private bool _isSecondWrite;
+    private ulong _lastVideoWriteStep = ulong.MaxValue;
     private byte _port0f;
     private PortableTvcHardwareVersion _hardwareVersion = PortableTvcHardwareVersion.Tvc64k;
     private UserMemoryReadDelegate _u2UserMemoryReader;
@@ -86,8 +88,11 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
     /// <summary>Counts the changes of the ROMs, the cartridge and the model.</summary>
     internal int ConfigurationChanges { get; private set; }
 
-    public event Action VideoMemoryChanged = delegate { };
-    public event Action VideoMemoryConfigurationChanged = delegate { };
+    /// <summary>Another picture will be visible: just before a byte of the visible page or the page itself changes.</summary>
+    internal event Action? PictureChanging;
+
+    /// <summary>True while an instruction writes its second byte to the video memory.</summary>
+    internal bool IsSecondWrite => _isSecondWrite && _lastVideoWriteStep == _cpu.TotalTState;
 
     public PortableTvcHardwareVersion HardwareVersion
     {
@@ -243,8 +248,7 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
                 GetUser3Writer()(offset, data);
                 return true;
             case >= TvcBank.Vid0 and <= TvcBank.Vid3:
-                _videoMemory[target.Bank.Value - TvcBank.Vid0][offset] = data;
-                VideoMemoryChanged();
+                WriteVideo(_videoMemory[target.Bank.Value - TvcBank.Vid0], offset, data);
                 return true;
             default:
                 return false;
@@ -600,6 +604,11 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
 
         if (_hardwareVersion == PortableTvcHardwareVersion.Tvc64kPlus)
         {
+            if (((oldPort0f ^ data) & 0x30) != 0)
+            {
+                PictureChanging?.Invoke();
+            }
+
             VisibleVideoMemory = _videoMemory[(data >> 4) & 0x03];
             _page1VideoMemory = _videoMemory[data & 0x03];
             _page2VideoMemory = _videoMemory[(data >> 2) & 0x03];
@@ -609,11 +618,6 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
             VisibleVideoMemory = _videoMemory[0];
             _page1VideoMemory = _videoMemory[0];
             _page2VideoMemory = _videoMemory[0];
-        }
-
-        if (oldPort0f != _port0f)
-        {
-            VideoMemoryConfigurationChanged();
         }
     }
 
@@ -785,19 +789,33 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
     private byte ReadVideoPage2(ushort pageAddress) => _page2VideoMemory[pageAddress];
     private void WriteVideoPage1(ushort pageAddress, byte data)
     {
-        if (_page1VideoMemory[pageAddress] != data)
-        {
-            _page1VideoMemory[pageAddress] = data;
-            VideoMemoryChanged();
-        }
+        NoteWrite();
+        WriteVideo(_page1VideoMemory, pageAddress, data);
     }
 
     private void WriteVideoPage2(ushort pageAddress, byte data)
     {
-        if (_page2VideoMemory[pageAddress] != data)
+        NoteWrite();
+        WriteVideo(_page2VideoMemory, pageAddress, data);
+    }
+
+    private void NoteWrite()
+    {
+        ulong step = _cpu.TotalTState; // stays the same during an instruction
+        _isSecondWrite = step == _lastVideoWriteStep;
+        _lastVideoWriteStep = step;
+    }
+
+    private void WriteVideo(byte[] page, int address, byte data)
+    {
+        if (page[address] != data)
         {
-            _page2VideoMemory[pageAddress] = data;
-            VideoMemoryChanged();
+            if (page == VisibleVideoMemory)
+            {
+                PictureChanging?.Invoke();
+            }
+
+            page[address] = data;
         }
     }
 }

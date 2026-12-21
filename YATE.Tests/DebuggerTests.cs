@@ -118,7 +118,7 @@ public sealed class DebuggerTests
     [Fact]
     public void Raster_lines_are_the_lines_of_the_picture()
     {
-        // A border colour changed at line 120 shows from the next line on.
+        // A border colour changed at line 120 shows in the rest of that line.
         using EmulatorSession session = BootedSession();
         PortableTvcCore core = session.Core;
         core.Video.InterruptMarkerMode = TvcInterruptMarkerMode.Off;
@@ -138,7 +138,7 @@ public sealed class DebuggerTests
         int[] after = core.Video.GetCompletedFrame().Int32Pixels.ToArray();
 
         int firstChange = Enumerable.Range(0, after.Length).First(i => after[i] != before[i]) / width;
-        Assert.Equal(pictureTop + 121, firstChange);
+        Assert.Equal(pictureTop + 120, firstChange);
     }
 
     [Fact]

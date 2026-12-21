@@ -30,6 +30,8 @@ public sealed class PortableTvcVideo : IPortableTvcState
     public const int PixelHSyncBackPorch = 130;
     private const int VideoMemoryAddressCount = 0x4000;
     private const int CrtcRasterAddressCount = 4;
+    private const int CharacterPixels = 8;
+    private const int LineCharacters = 100;
     private const int MaxInterruptMarkerCount = 16;
     private const int MaxScanlines = 320;
     private const int InterruptMarkerColor = unchecked((int)0xffffffff);
@@ -62,7 +64,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private readonly HostVideoFrame _completedFrame;
     private readonly int[] _stillPixels = new int[Width * Height];
     private readonly HostVideoFrame _stillFrame;
-    private bool _renderingStill;
     private bool _renderingEnabled = true;
 
     // Expansion graphics overlay (e.g. TVC256k++). When present, the TVC image in _framePixels is the
@@ -88,7 +89,10 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private int _cachedVisibleLineCount;
     private int _cachedFirstVisiblePixel;
     private int _cachedDisplayedCharacters;
-    private int _cachedRightBorderStartPixel;
+    private Line _line;
+    private bool _isLineActive;
+    private ulong _lineStart;
+    private readonly Func<ulong> _getWriteTime;
     private int _scanlineIndex;
     private int _overlayScanlineCursor; // next overlay line the raster hook still owes RenderScanline
     private const int OverlayRegisterLatency = 2; // scanlines a card register write lags the overlay raster
@@ -96,24 +100,21 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private int _ma;
     private uint _frameCounter;
     private bool _videoRegistersDirty = true;
-    private bool _videoMemoryDirty = true;
-    private bool _videoMemoryDirtyNextFrame;
     private bool _renderThisFrame = true;
     private bool _renderNextFrame;
     private bool _frameRenderStarted;
-    private bool _completedFrameRendered = true;
     private int _interruptMarkerCount;
     private TvcInterruptMarkerMode _interruptMarkerMode = TvcInterruptMarkerMode.LeftArrow;
 
-    public PortableTvcVideo(PortableTvcMemory memory, PortableTvcPorts ports, PortableTvcInterrupt interrupt)
+    public PortableTvcVideo(PortableTvcMemory memory, PortableTvcPorts ports, PortableTvcInterrupt interrupt, Func<ulong> getWriteTime)
     {
         _memory = memory;
+        _getWriteTime = getWriteTime;
         _interrupt = interrupt;
         _completedFrame = new HostVideoFrame(_framePixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
         _stillFrame = new HostVideoFrame(_stillPixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
         _finalFrame = new HostVideoFrame(_finalPixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
-        _memory.VideoMemoryChanged += MarkVideoMemoryDirty;
-        _memory.VideoMemoryConfigurationChanged += MarkVideoRegistersDirty;
+        _memory.PictureChanging += BeforeChange;
 
         RegisterPorts(ports);
         InitializeDefaultRegisters();
@@ -140,8 +141,8 @@ public sealed class PortableTvcVideo : IPortableTvcState
         {
             if (_interruptMarkerMode != value)
             {
+                BeforeChange();
                 _interruptMarkerMode = value;
-                MarkVideoRegistersDirty();
             }
         }
     }
@@ -151,13 +152,12 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _scanlineIndex = 0;
         _ra = 0;
         _ma = 0;
+        _isLineActive = false;
+        InterruptDue = ulong.MaxValue;
         _videoRegistersDirty = true;
-        _videoMemoryDirty = true;
-        _videoMemoryDirtyNextFrame = false;
         _renderThisFrame = true;
         _renderNextFrame = false;
         _frameRenderStarted = false;
-        _completedFrameRendered = true;
         _finalValid = false;
     }
 
@@ -186,8 +186,8 @@ public sealed class PortableTvcVideo : IPortableTvcState
         {
             if (_renderingEnabled != value)
             {
+                BeforeChange();
                 _renderingEnabled = value;
-                MarkVideoRegistersDirty();
             }
         }
     }
@@ -199,7 +199,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
     public HostVideoFrame RenderStill()
     {
         int[] framePixels = _framePixels;
-        var state = (_scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount);
+        var state = (_line, _scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount);
         int[] markers = (int[])_interruptMarkerScanlines.Clone();
         if (_videoRegistersDirty)
         {
@@ -208,13 +208,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
         Array.Clear(_stillPixels);
         _framePixels = _stillPixels;
-        _renderingStill = true;
         _renderThisFrame = true;
         _renderingEnabled = true;
         _interruptMarkerCount = 0;
-        for (_scanlineIndex = ScanlineVSyncBackPorch; _scanlineIndex < _cachedTotalVerticalLines; _scanlineIndex++)
+        for (_scanlineIndex = ScanlineVSyncBackPorch - 1; _scanlineIndex < _cachedTotalVerticalLines; _scanlineIndex++)
         {
-            RenderCurrentLine();
+            StartLine();
+            DrawTo(LineCharacters);
+            if (FindCursor() >= 0)
+            {
+                CollectInterruptMarker();
+            }
         }
 
         RenderInterruptMarkers();
@@ -224,8 +228,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
 
         _framePixels = framePixels;
-        _renderingStill = false;
-        (_scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount) = state;
+        (_line, _scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount) = state;
         markers.CopyTo(_interruptMarkerScanlines, 0);
 
         return _stillFrame;
@@ -263,6 +266,34 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
     }
 
+    /// <summary>After loading a state: finds the place in the line again, which is not part of the state.</summary>
+    /// <param name="lineStart">Null between two lines.</param>
+    internal void ResumeFrame(bool isFrameActive, ulong? lineStart, ulong now)
+    {
+        _frameRenderStarted = isFrameActive;
+        _isLineActive = lineStart is not null;
+        _lineStart = lineStart ?? 0;
+        InterruptDue = ulong.MaxValue;
+        if (!_isLineActive)
+        {
+            return;
+        }
+
+        // The addresses are already those of the next line.
+        int index = (_scanlineIndex == 0 ? _cachedTotalVerticalLines : _scanlineIndex) - 1;
+        bool hasPicture = HasPicture(index);
+        _line = new Line
+        {
+            Row = index - ScanlineVSyncBackPorch,
+            Ra = (_ra + CrtcRasterAddressCount - 1) % CrtcRasterAddressCount,
+            Ma = _ra == 0 ? (_ma - _cachedDisplayedCharacters) & (VideoMemoryAddressCount - 1) : _ma,
+            FirstPixel = _cachedFirstVisiblePixel,
+            PictureCharacters = hasPicture ? _cachedDisplayedCharacters : 0,
+            Beam = GetCharactersAt(now)
+        };
+        UpdateInterruptDue(now);
+    }
+
     /// <summary>Forgets every pixel and draws the screen again, without moving the raster.</summary>
     internal void RedrawAll()
     {
@@ -273,40 +304,31 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _stillPixels.CopyTo(_finalPixels, 0);
         _finalValid = false;
         _videoRegistersDirty = true;
-        _videoMemoryDirty = true;
-        _videoMemoryDirtyNextFrame = true;
         _renderThisFrame = true;
         _renderNextFrame = true;
-        _frameRenderStarted = _scanlineIndex > 0;
-        _completedFrameRendered = !_frameRenderStarted;
     }
 
-    public void MarkVideoMemoryDirty()
+    /// <summary>
+    /// To be called before anything that changes the picture: the beam draws what it has passed so far as it was, and the
+    /// rest of this frame and the next one are drawn again.
+    /// </summary>
+    private void BeforeChange()
     {
-        if (_frameRenderStarted)
+        if (_isLineActive)
         {
-            _videoMemoryDirtyNextFrame = true;
-        }
-        else
-        {
-            _videoMemoryDirty = true;
-            _renderThisFrame = true;
-        }
-    }
-
-    public void MarkVideoRegistersDirty()
-    {
-        _videoRegistersDirty = true;
-        if (_frameRenderStarted && !_renderThisFrame)
-        {
-            Array.Copy(_completedFramePixels, _framePixels, _framePixels.Length);
+            DrawTo(GetCharactersAt(_getWriteTime()));
         }
 
-        _renderThisFrame = true;
         if (_frameRenderStarted)
         {
             _renderNextFrame = true;
+            if (!_renderThisFrame && _renderingEnabled)
+            {
+                Array.Copy(_completedFramePixels, _framePixels, _framePixels.Length);
+            }
         }
+
+        _renderThisFrame = true;
     }
 
     private void RegisterPorts(PortableTvcPorts ports)
@@ -326,8 +348,13 @@ public sealed class PortableTvcVideo : IPortableTvcState
         {
             if (_registerAddress < _registers.Length && _registers[_registerAddress] != data)
             {
+                BeforeChange();
                 _registers[_registerAddress] = data;
-                MarkVideoRegistersDirty();
+                _videoRegistersDirty = true; // for the next line
+                if (_isLineActive && _registerAddress is MC6845_CURSORSTART or MC6845_CURSORHI or MC6845_CURSORLO)
+                {
+                    UpdateInterruptDue(_getWriteTime());
+                }
             }
         });
     }
@@ -347,9 +374,9 @@ public sealed class PortableTvcVideo : IPortableTvcState
     {
         if (_borderColorPort != data)
         {
+            BeforeChange();
             _borderColorPort = data;
             UpdateBorderColor();
-            MarkVideoRegistersDirty();
         }
     }
 
@@ -358,8 +385,8 @@ public sealed class PortableTvcVideo : IPortableTvcState
         byte mode = (byte)(data & 0x03);
         if (_graphicsModePort != mode)
         {
+            BeforeChange();
             _graphicsModePort = mode;
-            MarkVideoRegistersDirty();
         }
     }
 
@@ -393,20 +420,35 @@ public sealed class PortableTvcVideo : IPortableTvcState
     {
         if (_palettePorts[index] != data)
         {
+            BeforeChange();
             _palettePorts[index] = data;
-            MarkVideoRegistersDirty();
+            UpdatePalette();
         }
     }
 
-    public bool RenderScanline()
+    /// <summary>When the cursor of the 6845 will cause an interrupt in this line, if it does.</summary>
+    internal ulong InterruptDue { get; private set; } = ulong.MaxValue;
+
+    /// <summary>To be called as soon as <see cref="InterruptDue"/> is reached.</summary>
+    internal void RaiseInterrupt()
+    {
+        InterruptDue = ulong.MaxValue;
+        _interrupt.GenerateCursorSoundInterrupt();
+        CollectInterruptMarker();
+    }
+
+    /// <summary>
+    /// The beam starts a line. Its characters are drawn later, by <see cref="EndScanline"/> or just before something
+    /// changes.
+    /// </summary>
+    /// <returns>True for the last line of the frame.</returns>
+    internal bool BeginScanline(ulong lineStart)
     {
         if (_scanlineIndex == 0)
         {
-            _renderThisFrame = _renderThisFrame || _renderNextFrame || _videoRegistersDirty || _videoMemoryDirty;
+            _renderThisFrame |= _renderNextFrame;
             _renderNextFrame = false;
-            _videoMemoryDirtyNextFrame = false;
             _frameRenderStarted = true;
-            _completedFrameRendered = false;
             _interruptMarkerCount = 0;
             _overlayScanlineCursor = 0;
         }
@@ -421,31 +463,44 @@ public sealed class PortableTvcVideo : IPortableTvcState
         // register changes (raster mode splits, per-line scroll) render at the right line.
         AdvanceOverlayScanlines();
 
-        if (_scanlineIndex < ScanlineVSyncBackPorch)
-        {
-            _scanlineIndex++;
-            return false;
-        }
-
-        RenderCurrentLine();
-
+        _lineStart = lineStart;
+        _isLineActive = true;
+        StartLine();
+        UpdateInterruptDue(lineStart);
         _scanlineIndex++;
-
         if (_scanlineIndex < _cachedTotalVerticalLines)
         {
             return false;
         }
 
         _scanlineIndex = 0;
+
+        return true;
+    }
+
+    internal void EndScanline(bool isLastOfFrame)
+    {
+        if (InterruptDue != ulong.MaxValue)
+        {
+            RaiseInterrupt(); // the CPU did nothing since then
+        }
+
+        DrawTo(LineCharacters);
+        _isLineActive = false;
+        if (isLastOfFrame)
+        {
+            EndFrame();
+        }
+    }
+
+    private void EndFrame()
+    {
         _frameCounter++;
         if (_renderThisFrame)
         {
             RenderInterruptMarkers();
         }
 
-        _videoMemoryDirty = _videoMemoryDirtyNextFrame;
-        _videoMemoryDirtyNextFrame = false;
-        _completedFrameRendered = _renderThisFrame;
         if (_renderThisFrame)
         {
             Array.Copy(_framePixels, _completedFramePixels, _framePixels.Length);
@@ -458,23 +513,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
         _renderThisFrame = false;
         _frameRenderStarted = false;
-        return true;
-    }
-
-    private void RenderCurrentLine()
-    {
-        int frameLine = _scanlineIndex - ScanlineVSyncBackPorch;
-
-        if (_scanlineIndex == ScanlineVSyncBackPorch)
-        {
-            _ra = 0;
-            _ma = ((_registers[MC6845_STARTADDRHI] & 0x3f) << 8) + _registers[MC6845_STARTADDRLO];
-        }
-
-        if (frameLine < Height)
-        {
-            RenderVisibleLine(frameLine);
-        }
     }
 
     public HostVideoFrame GetCompletedFrame()
@@ -662,65 +700,88 @@ public sealed class PortableTvcVideo : IPortableTvcState
         return new M6845RegisterSnapshot(registers, _registerAddress);
     }
 
-    private void RenderVisibleLine(int frameLine)
+    /// <summary>Character n is fetched at T-state 2n + 1 of its line: the CPU and the picture use the video memory in turns.</summary>
+    private int GetCharactersAt(ulong time) => (int)Math.Min((time - _lineStart + 1) / 2, LineCharacters);
+
+    private bool HasPicture(int scanlineIndex)
     {
-        bool render = _renderThisFrame && _renderingEnabled;
-        int lineStartVideoMemoryAddress = _ma;
-        int frameBufferPosition = frameLine * Width;
+        int first = _cachedTotalVerticalLines - _cachedVsyncLinePosition;
 
-        if (_scanlineIndex < _cachedTotalVerticalLines - _cachedVsyncLinePosition || _scanlineIndex >= _cachedTotalVerticalLines - _cachedVsyncLinePosition + _cachedVisibleLineCount)
+        return scanlineIndex >= first && scanlineIndex < first + _cachedVisibleLineCount;
+    }
+
+    private void StartLine()
+    {
+        if (_scanlineIndex == _cachedTotalVerticalLines - _cachedVsyncLinePosition)
         {
-            if (render)
-            {
-                FillLine(frameBufferPosition, Width, _borderColor);
-            }
+            _ra = 0;
+            _ma = ((_registers[MC6845_STARTADDRHI] & 0x3f) << 8) + _registers[MC6845_STARTADDRLO];
+        }
 
+        int previousFirstPixel = _line.FirstPixel;
+        bool hasPicture = HasPicture(_scanlineIndex);
+        _line = new Line
+        {
+            Row = _scanlineIndex - ScanlineVSyncBackPorch,
+            Ra = _ra,
+            Ma = _ma,
+            FirstPixel = _cachedFirstVisiblePixel,
+            PictureCharacters = hasPicture ? _cachedDisplayedCharacters : 0
+        };
+        if (_line.FirstPixel > previousFirstPixel)
+        {
+            FillPixels(_line.Row, 0, _line.FirstPixel); // the picture has just moved to the right
+        }
+
+        if (!hasPicture)
+        {
             return;
         }
 
-        int pixelIndex = 0;
-        if (render)
+        _ra = (_ra + 1) % CrtcRasterAddressCount;
+        if (_ra == 0)
         {
-            FillLine(frameBufferPosition, _cachedFirstVisiblePixel, _borderColor);
-            frameBufferPosition += _cachedFirstVisiblePixel;
-            pixelIndex = _cachedFirstVisiblePixel;
-        }
-        else
-        {
-            frameBufferPosition += _cachedFirstVisiblePixel;
-        }
-
-        if (render)
-        {
-            RenderDisplayBytes(ref frameBufferPosition);
-        }
-        else
-        {
-            SkipDisplayBytes(_cachedDisplayedCharacters);
-            frameBufferPosition += _cachedDisplayedCharacters * 8;
-        }
-
-        pixelIndex = _cachedRightBorderStartPixel;
-        if (render)
-        {
-            FillLine(frameBufferPosition, Width - pixelIndex, _borderColor);
-        }
-
-        HandleCursorInterrupt(frameLine, lineStartVideoMemoryAddress);
-
-        _ra++;
-        if (_ra >= 4)
-        {
-            _ra = 0;
-        }
-        else
-        {
-            _ma = lineStartVideoMemoryAddress;
+            _ma = (_ma + _cachedDisplayedCharacters) & (VideoMemoryAddressCount - 1);
         }
     }
 
-    private void RenderDisplayBytes(ref int frameBufferPosition)
+    /// <summary>
+    /// Draws the characters of the line up to the given one. First comes the picture, then the right border, and after the
+    /// retrace the left border, which is already that of the next row.
+    /// </summary>
+    private void DrawTo(int end)
     {
+        int start = _line.Beam;
+        if (end <= start)
+        {
+            return;
+        }
+
+        _line.Beam = end;
+        int pictureEnd = Math.Min(end, _line.PictureCharacters);
+        if (start < pictureEnd)
+        {
+            DrawPicture(start, pictureEnd);
+        }
+
+        start = Math.Max(start, _line.PictureCharacters);
+        if (start < end)
+        {
+            FillPixels(_line.Row, _line.FirstPixel + start * CharacterPixels, _line.FirstPixel + end * CharacterPixels);
+            FillPixels(
+                _line.Row + 1, _line.FirstPixel + (start - LineCharacters) * CharacterPixels,
+                _line.FirstPixel + (end - LineCharacters) * CharacterPixels);
+        }
+    }
+
+    private void DrawPicture(int start, int end)
+    {
+        end = Math.Min(end, (Width - _line.FirstPixel) / CharacterPixels);
+        if (!_renderThisFrame || !_renderingEnabled || (uint)_line.Row >= Height || start >= end)
+        {
+            return;
+        }
+
         byte[] videoMemory = _memory.VisibleVideoMemory;
         (uint[] pixels, int[] colors) = _graphicsModePort switch
         {
@@ -729,66 +790,66 @@ public sealed class PortableTvcVideo : IPortableTvcState
             _ => (s_graphics16Pixels, _tvcColors)
         };
 
-        for (int characterIndex = 0; characterIndex < _cachedDisplayedCharacters; characterIndex++)
+        int position = _line.Row * Width + _line.FirstPixel + start * CharacterPixels;
+        int lookupOffset = _line.Ra << 14;
+        for (int character = start; character < end; character++)
         {
-            uint colorNumbers = pixels[videoMemory[GenerateAndIncrementVideoMemoryAddress() & 0x3fff]];
-            Span<int> line = _framePixels.AsSpan(frameBufferPosition, 8);
-            for (int i = 0; i < 8; i++)
+            int address = s_videoMemoryAddressLookup[lookupOffset | (_line.Ma + character) & (VideoMemoryAddressCount - 1)];
+            uint colorNumbers = pixels[videoMemory[address & 0x3fff]];
+            Span<int> target = _framePixels.AsSpan(position, CharacterPixels);
+            for (int i = 0; i < CharacterPixels; i++)
             {
-                line[i] = colors[(int)(colorNumbers >> (4 * i)) & 0x0f];
+                target[i] = colors[(int)(colorNumbers >> (4 * i)) & 0x0f];
             }
 
-            frameBufferPosition += 8;
+            position += CharacterPixels;
         }
     }
 
-    private void SkipDisplayBytes(int displayedCharacters)
+    private void FillPixels(int row, int left, int right)
     {
-        _ma = (_ma + displayedCharacters) & (VideoMemoryAddressCount - 1);
+        left = Math.Max(left, 0);
+        right = Math.Min(right, Width);
+        if (left < right && (uint)row < Height && _renderThisFrame && _renderingEnabled)
+        {
+            _framePixels.AsSpan(row * Width + left, right - left).Fill(_borderColor);
+        }
     }
 
-    private void HandleCursorInterrupt(int frameLine, int lineStartVideoMemoryAddress)
+    /// <summary>The character of the line at which the cursor causes an interrupt, or -1.</summary>
+    private int FindCursor()
     {
-        if ((_registers[MC6845_CURSORSTART] & 0x60) == 0x20)
+        if ((_registers[MC6845_CURSORSTART] & 0x60) == 0x20 || (_registers[MC6845_CURSORSTART] & 0x1f) != _line.Ra)
         {
-            return;
+            return -1;
         }
 
-        int cursorAddress = ((_registers[MC6845_CURSORHI] << 8) + _registers[MC6845_CURSORLO]) & 0x3fff;
-        int cursorStartAddress = _registers[MC6845_CURSORSTART] & 0x1f;
-        if (cursorStartAddress != _ra)
-        {
-            return;
-        }
+        int cursorAddress = ((_registers[MC6845_CURSORHI] << 8) + _registers[MC6845_CURSORLO]) & (VideoMemoryAddressCount - 1);
+        int character = (cursorAddress - _line.Ma) & (VideoMemoryAddressCount - 1);
 
-        if (!IsAddressInRenderedSpan(lineStartVideoMemoryAddress, _ma, cursorAddress))
-        {
-            return;
-        }
-
-        if (!_renderingStill)
-        {
-            _interrupt.GenerateCursorSoundInterrupt();
-        }
-
-        CollectInterruptMarker(frameLine);
+        return character < _line.PictureCharacters ? character : -1;
     }
 
-    private void CollectInterruptMarker(int frameLine)
+    private void UpdateInterruptDue(ulong now)
+    {
+        if (InterruptDue <= now)
+        {
+            return; // the beam has reached it within this instruction
+        }
+
+        int character = FindCursor();
+        ulong due = _lineStart + 2 * (ulong)character + 1;
+        InterruptDue = character >= 0 && due > now ? due : ulong.MaxValue;
+    }
+
+    private void CollectInterruptMarker()
     {
         if (_interruptMarkerMode == TvcInterruptMarkerMode.Off || _interruptMarkerCount >= MaxInterruptMarkerCount)
         {
             return;
         }
 
-        _interruptMarkerScanlines[_interruptMarkerCount++] = frameLine;
-    }
-
-    private static bool IsAddressInRenderedSpan(int startAddress, int endAddress, int address)
-    {
-        return startAddress <= endAddress
-            ? address >= startAddress && address < endAddress
-            : address >= startAddress || address < endAddress;
+        _interruptMarkerScanlines[_interruptMarkerCount++] = _line.Row;
     }
 
     private void RenderInterruptMarkers()
@@ -893,7 +954,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
 
         _cachedDisplayedCharacters = _registers[MC6845_HDISPLAYED];
-        _cachedRightBorderStartPixel = _cachedFirstVisiblePixel + _cachedDisplayedCharacters * 8;
     }
 
     private void UpdateBorderColor()
@@ -921,16 +981,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
 
         return table;
-    }
-
-    private void FillLine(int position, int pixelCount, int color) => _framePixels.AsSpan(position, pixelCount).Fill(color);
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private int GenerateAndIncrementVideoMemoryAddress()
-    {
-        int address = s_videoMemoryAddressLookup[((_ra & 0x03) << 14) | _ma];
-        _ma = (_ma + 1) & (VideoMemoryAddressCount - 1);
-        return address;
     }
 
     private static int[] BuildVideoMemoryAddressLookup()
@@ -982,6 +1032,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
         int green = ((((foreground >> 8) & 0x000000ff) * alpha) + (((background >> 8) & 0x000000ff) * inverseAlpha)) / 255;
         int red = ((((foreground >> 16) & 0x000000ff) * alpha) + (((background >> 16) & 0x000000ff) * inverseAlpha)) / 255;
         return unchecked((int)0xff000000) | blue | (green << 8) | (red << 16);
+    }
+
+    /// <summary>The line that the beam is drawing.</summary>
+    private struct Line
+    {
+        public int Row;
+        public int Ra;
+        public int Ma;
+        public int FirstPixel;
+        public int PictureCharacters; // 0 in the upper and lower border
+        public int Beam;              // the characters drawn so far
     }
 }
 

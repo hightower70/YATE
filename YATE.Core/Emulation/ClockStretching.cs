@@ -65,6 +65,9 @@ internal sealed class ClockStretching(PortableTvcMemory memory, Z80 cpu) : IZ80M
         _length = acknowledgeLength;
     }
 
+    /// <summary>The whole T-states lost so far in this instruction.</summary>
+    public ulong LostTStates => (ulong)(_oddHalfPeriod + _waited >> 1);
+
     /// <summary>The whole T-states lost since the last call. A half one is kept for the next.</summary>
     public ulong TakeLostTStates()
     {

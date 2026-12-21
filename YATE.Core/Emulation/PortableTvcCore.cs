@@ -45,7 +45,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Joystick1 = new PortableTvcJoystick();
         Joystick2 = new PortableTvcJoystick();
         Cpu = new Z80(Memory, Ports, new UndrivenBus(), true);
-        Video = new PortableTvcVideo(Memory, Ports, Interrupt);
+        Video = new PortableTvcVideo(Memory, Ports, Interrupt, GetWriteTime);
         Sound = new PortableTvcSound(Ports, Interrupt, () => Cpu.TotalTState);
         Printer = new PortableTvcPrinter(Ports, () => Cpu.TotalTState, MicrosecToCpuTicks);
         Tape = new PortableTvcTape(Ports, () => Cpu.TotalTState);
@@ -224,12 +224,13 @@ public sealed class PortableTvcCore : IPortableTvcState
 
         _scanlineActive = true;
         _nextScanlineTargetTState += ScanlineTStates;
-        _lastScanlineOfFrame = Video.RenderScanline();
+        _lastScanlineOfFrame = Video.BeginScanline(_nextScanlineTargetTState - ScanlineTStates);
     }
 
     private bool EndScanline()
     {
         _scanlineActive = false;
+        Video.EndScanline(_lastScanlineOfFrame);
         CardSlots.PeriodicCallback(Cpu.TotalTState);
         Expansions.PeriodicCallback(Cpu.TotalTState);
         if (!_lastScanlineOfFrame)
@@ -279,6 +280,11 @@ public sealed class PortableTvcCore : IPortableTvcState
             Sound.RaiseInterrupt();
         }
 
+        if (Cpu.TotalTState >= Video.InterruptDue)
+        {
+            Video.RaiseInterrupt();
+        }
+
         ServiceInterrupt();
     }
 
@@ -319,6 +325,21 @@ public sealed class PortableTvcCore : IPortableTvcState
     private sealed class UndrivenBus : IIRQRead
     {
         public byte Read(Z80 cpu) => 0xff;
+    }
+
+    /// <summary>When the byte that is being written arrives; now, if it does not come from the CPU.</summary>
+    private ulong GetWriteTime()
+    {
+        if (!Cpu.IsExecuting)
+        {
+            return Cpu.TotalTState;
+        }
+
+        int delay = Cpu.IsAcceptingInterrupt
+            ? WriteTiming.GetInterruptDelay(Memory.IsSecondWrite)
+            : WriteTiming.GetDelay(Cpu.Prefix, Memory.Peek((ushort)(_instructionPC + (Cpu.Prefix == 0 ? 0 : 1))), Memory.IsSecondWrite);
+
+        return Cpu.TotalTState + (ulong)delay + (_clockStretching?.LostTStates ?? 0);
     }
 
     private void ServiceInterrupt()
@@ -394,6 +415,7 @@ public sealed class PortableTvcCore : IPortableTvcState
 
         if (archive.IsLoading)
         {
+            Video.ResumeFrame(_frameActive, _scanlineActive ? _nextScanlineTargetTState - ScanlineTStates : null, Cpu.TotalTState);
             Video.RedrawAll(); // now that the cards have their part of the picture
             PublishDebugSnapshots(force: true);
         }
