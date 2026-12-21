@@ -26,6 +26,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `ListingFileTests` | Reading LST files and comparing them with the memory |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
+| `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
+| `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |

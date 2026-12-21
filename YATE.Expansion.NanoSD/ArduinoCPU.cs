@@ -535,8 +535,17 @@ internal sealed class ArduinoCPU : IPortableTvcState
 
         // create file
         m_current_changed_file = absolute_file_name;
-        m_file_write_stream = m_parent.FileSystem.OpenFile(absolute_file_name, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
-        m_file_write = new BinaryWriter(m_file_write_stream);
+        m_file_write = null;
+        try
+        {
+            m_file_write_stream = m_parent.FileSystem.OpenFile(absolute_file_name, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+            m_file_write = new BinaryWriter(m_file_write_stream);
+        }
+        catch (IOException)
+        {
+            // an impossible name, or a file that cannot be written
+        }
+
         m_current_changed_file = null;
         if (m_file_write != null)
         {

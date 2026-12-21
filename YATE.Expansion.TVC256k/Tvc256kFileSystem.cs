@@ -610,13 +610,16 @@ internal sealed class Tvc256kFileSystem : IPortableTvcState
         {
             case 0x80: // C string, NUL terminated
             {
-                int length = 1;
-                while (_memory.ReadMappedByte(bufAddress + length - 1) != 0)
+                const int lastAddress = 0xFFFF;
+                for (int end = bufAddress; end <= lastAddress; end++)
                 {
-                    length++;
+                    if (_memory.ReadMappedByte(end) == 0)
+                    {
+                        return end - bufAddress + 1;
+                    }
                 }
 
-                return length;
+                throw new InvalidDataException("The text of a chained call has no end.");
             }
 
             case 0x81: // TVC (Pascal) string: length byte + characters

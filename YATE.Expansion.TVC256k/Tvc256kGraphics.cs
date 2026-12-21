@@ -1151,7 +1151,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int outIndex = destBase;
         WriteFast(dest, outIndex++, ZxReadByte()); // first byte is always literal
 
-        while (true)
+        while (_zxSourceIndex <= source.Length) // damaged data may have no end marker
         {
             if (!ZxReadBit())
             {
@@ -1179,7 +1179,9 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private byte ZxReadByte()
     {
-        return (uint)_zxSourceIndex < (uint)_zxSource.Length ? _zxSource[_zxSourceIndex++] : (byte)0;
+        int index = _zxSourceIndex++; // goes past the end of the memory, which ends the decompression
+
+        return (uint)index < (uint)_zxSource.Length ? _zxSource[index] : (byte)0;
     }
 
     private bool ZxReadBit()

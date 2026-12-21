@@ -525,6 +525,7 @@ internal sealed class Cassette : IFunctionGroup, IPortableTvcState
                         // generate result file name
                         filename = Path.GetFileNameWithoutExtension(filename);
                         _filenameParam = TvcCharacterCodePage.UnicodeStringToTvcString(filename);
+                        _filenameLengthParam = _filenameParam.Length;
                         SetReadResult(CoProcessorReadFilename);
                     }
                     catch

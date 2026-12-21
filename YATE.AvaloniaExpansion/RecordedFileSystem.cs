@@ -9,9 +9,10 @@ namespace YATE.AvaloniaExpansion;
 /// same answers as before, and the files of the host are neither read nor written. Going back does not undo what was
 /// written to them, so a machine that runs on from a past moment finds the files as they are now.
 /// Every failure is an <see cref="IOException"/>, now as in the past.
+/// A program can put anything into a file name, such as "..\\" or "C:\\". Nothing outside the folder exists for it.
 /// </summary>
 /// <param name="files">The files of the host.</param>
-/// <param name="root">The folder. A file outside it is not opened again when a state is loaded.</param>
+/// <param name="root">The folder. Without one there are no files.</param>
 public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) : IExpansionFileSystem
 {
     private const byte Succeeded = 0;
@@ -30,14 +31,14 @@ public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) 
     public string GetExpansionDataDirectory(string expansionId) => files.GetExpansionDataDirectory(expansionId);
     public string ResolveConfiguredPath(string path) => files.ResolveConfiguredPath(path);
 
-    public bool FileExists(string path) => Exists(() => files.FileExists(path));
-    public bool DirectoryExists(string path) => Exists(() => files.DirectoryExists(path));
+    public bool FileExists(string path) => Exists(() => IsInFolder(path) && files.FileExists(path));
+    public bool DirectoryExists(string path) => Exists(() => IsInFolder(path) && files.DirectoryExists(path));
 
     public IReadOnlyList<ExpansionFileEntry> EnumerateFiles(string path)
     {
         ReadOnlySpan<byte> answer = Ask(() => Write(writer =>
         {
-            foreach (ExpansionFileEntry entry in files.EnumerateFiles(path))
+            foreach (ExpansionFileEntry entry in files.EnumerateFiles(Check(path)))
             {
                 writer.Write(entry.Name);
                 writer.Write(entry.Length);
@@ -51,7 +52,7 @@ public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) 
     {
         ReadOnlySpan<byte> answer = Ask(() => Write(writer =>
         {
-            foreach (ExpansionFileSystemEntry entry in files.EnumerateEntries(path))
+            foreach (ExpansionFileSystemEntry entry in files.EnumerateEntries(Check(path)))
             {
                 writer.Write(entry.Name);
                 writer.Write(entry.FullPath);
@@ -64,23 +65,23 @@ public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) 
             answer, reader => new ExpansionFileSystemEntry(reader.ReadString(), reader.ReadString(), reader.ReadBoolean(), reader.ReadInt64()));
     }
 
-    public void CreateDirectory(string path) => Do(() => files.CreateDirectory(path));
-    public void DeleteFile(string path) => Do(() => files.DeleteFile(path));
-    public void DeleteDirectory(string path) => Do(() => files.DeleteDirectory(path));
-    public byte[] ReadAllBytes(string path) => Ask(() => files.ReadAllBytes(path)).ToArray();
+    public void CreateDirectory(string path) => Do(() => files.CreateDirectory(Check(path)));
+    public void DeleteFile(string path) => Do(() => files.DeleteFile(Check(path)));
+    public void DeleteDirectory(string path) => Do(() => files.DeleteDirectory(Check(path)));
+    public byte[] ReadAllBytes(string path) => Ask(() => files.ReadAllBytes(Check(path))).ToArray();
 
     public void WriteAllBytes(string path, ReadOnlySpan<byte> data)
     {
         byte[] copy = data.ToArray();
-        Do(() => files.WriteAllBytes(path, copy));
+        Do(() => files.WriteAllBytes(Check(path), copy));
     }
 
     /// <summary>Renames a file or a directory.</summary>
     /// <returns>False if there is none.</returns>
     public bool Move(string from, string to) => Exists(() =>
     {
-        string source = files.ResolveConfiguredPath(from);
-        string target = files.ResolveConfiguredPath(to);
+        string source = files.ResolveConfiguredPath(Check(from));
+        string target = files.ResolveConfiguredPath(Check(to));
         if (File.Exists(source))
         {
             File.Move(source, target);
@@ -101,7 +102,7 @@ public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) 
         Stream? opened = null;
         long length = BitConverter.ToInt64(Ask(() =>
         {
-            opened = files.OpenFile(path, mode, access, share);
+            opened = files.OpenFile(Check(path), mode, access, share);
 
             return BitConverter.GetBytes(opened.Length);
         }));
@@ -157,20 +158,43 @@ public sealed class RecordedFileSystem(IExpansionFileSystem files, string root) 
     /// <summary>Saves or loads a path within the folder, wherever the folder is. Other paths get lost: they become empty.</summary>
     public string SyncPath(StateArchive archive, string path)
     {
-        string folder = files.ResolveConfiguredPath(root);
-        string relative = path.Length > 0 && folder.Length > 0
-            ? Path.GetRelativePath(folder, files.ResolveConfiguredPath(path)).Replace('\\', '/')
-            : "";
-        relative = archive.Sync(IsInside(relative) ? relative : "");
+        string relative = archive.Sync(GetRelativePath(path)?.Replace('\\', '/') ?? "");
         if (!archive.IsLoading)
         {
             return path;
         }
 
-        return folder.Length > 0 && IsInside(relative) ? Path.Combine(folder, relative) : "";
+        string folder = files.ResolveConfiguredPath(root);
+        string loaded = relative.Length > 0 ? Path.Combine(folder, relative) : "";
 
-        static bool IsInside(string relative) =>
-            relative.Length > 0 && !Path.IsPathRooted(relative) && !relative.Split('/', '\\').Contains("..");
+        return IsInFolder(loaded) ? loaded : "";
+    }
+
+    private bool IsInFolder(string path) => GetRelativePath(path) is not null;
+
+    private string Check(string path) =>
+        IsInFolder(path) ? path : throw new IOException("The file is not in the folder of the card.");
+
+    /// <summary>The path within the folder, or null if it leads out of it or is no path at all.</summary>
+    private string? GetRelativePath(string path)
+    {
+        try
+        {
+            string folder = files.ResolveConfiguredPath(root);
+            string file = files.ResolveConfiguredPath(path);
+            if (folder.Length == 0 || file.Length == 0)
+            {
+                return null;
+            }
+
+            string relative = Path.GetRelativePath(folder, file);
+
+            return Path.IsPathRooted(relative) || relative.Split('/', '\\').Contains("..") ? null : relative;
+        }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException)
+        {
+            return null;
+        }
     }
 
     /// <summary>Saves or loads a directory that has been read, without the full paths.</summary>
