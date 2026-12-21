@@ -130,7 +130,6 @@ public partial class MainWindow : Window
         InitializeComponent();
         LoadWindowPlacement();
         _displayPane = new DisplayPaneViewModel();
-        _displayPane.KeyInput += OnDisplayKeyInput;
         _displayPane.MouseInput += OnDisplayMouseInput;
         _timingPane = new TimingPaneViewModel();
         _registerPane = new RegisterPaneViewModel();
@@ -196,6 +195,7 @@ public partial class MainWindow : Window
         InitializeLoading();
         InitializeToolbars();
         InitializeEverydayControls();
+        LoadKeyMap();
         ShowRunState(isRunning: false);
         Opened += (_, _) =>
         {
@@ -1640,7 +1640,6 @@ public partial class MainWindow : Window
 
     private void OnClosed(object? sender, EventArgs e)
     {
-        _displayPane.KeyInput -= OnDisplayKeyInput;
         _displayPane.MouseInput -= OnDisplayMouseInput;
         _languageModel.Shutdown();
         _session.Dispose();
@@ -1719,6 +1718,7 @@ public partial class MainWindow : Window
                 bool requiresColdRestart = dialog.RestartRequired;
                 _session.FastBootEnabled = newTvcSettings.FastBoot;
                 _tvcCore.ClockStretchingEnabled = newTvcSettings.ClockStretching;
+                LoadKeyMap();
 
                 if (requiresColdRestart)
                 {
@@ -3325,98 +3325,6 @@ public partial class MainWindow : Window
     private void OnResizeSouthWest(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.SouthWest, e);
     private void OnResizeSouthEast(object? sender, PointerPressedEventArgs e) => BeginResizeDrag(WindowEdge.SouthEast, e);
 
-    private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
-    {
-        HandleDebugKey(this, e);
-        if (!e.Handled)
-        {
-            HandleDisplayDocumentKeyInput(isDown: true, e);
-        }
-    }
-
-    private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
-    {
-        HandleDisplayDocumentKeyInput(isDown: false, e);
-    }
-
-    /// <summary>Another window gets the messages that these keys go up.</summary>
-    private void ReleaseKeysInTvc()
-    {
-        lock (_coreLock)
-        {
-            foreach (Key key in _keysDownInTvc)
-            {
-                _tvcCore.Keyboard.KeyUp(IsPauseBreakKey(key) ? HostKey.Escape : AvaloniaHostKeyMapper.ToHostKey(key), HostKeyModifiers.None);
-            }
-        }
-
-        _keysDownInTvc.Clear();
-    }
-
-    private void HandleDisplayDocumentKeyInput(bool isDown, KeyEventArgs e)
-    {
-        // A key that went down in the TVC also goes up there, even if a breakpoint has shown another window meanwhile.
-        bool wasDown = !isDown && _keysDownInTvc.Remove(e.Key);
-        if (!wasDown && (!IsDisplayDocumentActive() || IsKeyboardFocusInEditableControl()))
-        {
-            return;
-        }
-
-        HostKey hostKey = AvaloniaHostKeyMapper.ToHostKey(e.Key);
-        HostKeyModifiers modifiers = AvaloniaHostKeyMapper.ToHostKeyModifiers(e.KeyModifiers);
-        if (IsPauseBreakKey(e.Key))
-        {
-            hostKey = HostKey.Escape;
-            modifiers = HostKeyModifiers.Control;
-        }
-
-        var args = new DisplayKeyInputEventArgs(isDown, hostKey, modifiers);
-        OnDisplayKeyInput(_displayPane, args);
-        if (args.Handled)
-        {
-            e.Handled = true;
-            if (isDown)
-            {
-                _keysDownInTvc.Add(e.Key);
-            }
-        }
-    }
-
-    private void OnDisplayKeyInput(object? sender, DisplayKeyInputEventArgs e)
-    {
-        string direction = e.IsDown ? "Down" : "Up";
-        HostKey hostKey = e.Key;
-        HostKeyModifiers modifiers = e.Modifiers;
-
-        bool isMapped;
-
-        lock (_coreLock)
-        {
-            isMapped = _tvcCore.Keyboard.IsMapped(hostKey, modifiers);
-
-            if (e.IsDown)
-            {
-                _tvcCore.Keyboard.KeyDown(hostKey, modifiers);
-            }
-            else
-            {
-                _tvcCore.Keyboard.KeyUp(hostKey, modifiers);
-            }
-        }
-
-        _timingPane.LastKey = $"{direction}: {hostKey} ({modifiers})";
-        _timingPane.Status = hostKey == HostKey.None
-            ? "Unmapped host key"
-            : isMapped
-                ? "Keyboard matrix updated"
-                : "Host key has no TVC mapping";
-
-        if (hostKey != HostKey.None)
-        {
-            e.Handled = true;
-        }
-    }
-
     private void OnDisplayMouseInput(object? sender, DisplayMouseInputEventArgs e)
     {
         bool captureEnabled;
@@ -3454,11 +3362,6 @@ public partial class MainWindow : Window
         IInputElement? focusedElement = FocusManager?.GetFocusedElement();
         return focusedElement is TextBox or ComboBox ||
             (focusedElement as Visual)?.FindAncestorOfType<DebugPaneView>(includeSelf: true) is not null;
-    }
-
-    private static bool IsPauseBreakKey(Key key)
-    {
-        return string.Equals(key.ToString(), "Pause", StringComparison.OrdinalIgnoreCase);
     }
 
     private void ConfigureJoysticks()

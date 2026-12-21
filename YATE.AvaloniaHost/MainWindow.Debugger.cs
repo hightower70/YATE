@@ -24,7 +24,6 @@ public partial class MainWindow : IDebuggerHost
     private readonly Dictionary<string, Tool> _debugTools = new(StringComparer.Ordinal);
     private readonly Dictionary<string, MenuItem> _debugToolMenuItems = new(StringComparer.Ordinal);
     private readonly DebuggerController _debugger;
-    private readonly HashSet<Key> _keysDownInTvc = new();
     private ToolDock? _debugDock;
 
     /// <summary>All windows in the dock of the debugger.</summary>
@@ -252,6 +251,7 @@ public partial class MainWindow : IDebuggerHost
             (Key.F6, KeyModifiers.None) => SaveGame,
             (Key.F6, KeyModifiers.Shift) => LoadNewestGame,
             (Key.F7, KeyModifiers.None) => () => ChangeVolume(-VolumeStep),
+            (Key.F7, KeyModifiers.Shift) => SwitchKeyMap,
             (Key.F8, KeyModifiers.None) => () => ChangeVolume(VolumeStep),
             (Key.F8, KeyModifiers.Shift) => SwitchMute,
             (Key.F9, KeyModifiers.Control) => Rewind,
@@ -270,16 +270,6 @@ public partial class MainWindow : IDebuggerHost
 
         command();
         e.Handled = true;
-    }
-
-    /// <summary>The user's key map can give a function key to the TVC.</summary>
-    private bool IsKeyOfTvc(KeyEventArgs e)
-    {
-        lock (_coreLock)
-        {
-            return IsDisplayDocumentActive() && !IsKeyboardFocusInEditableControl() &&
-                   _tvcCore.Keyboard.IsMapped(AvaloniaHostKeyMapper.ToHostKey(e.Key), AvaloniaHostKeyMapper.ToHostKeyModifiers(e.KeyModifiers));
-        }
     }
 
     /// <summary>Whoever works in the disassembly or a listing steps by instruction, not by source line.</summary>

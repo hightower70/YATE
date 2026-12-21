@@ -68,6 +68,36 @@ internal static class AvaloniaHostKeyMapper
         };
     }
 
+    /// <summary>The place of a key, with the name it has on a US keyboard.</summary>
+    public static HostKey ToHostKey(PhysicalKey key) => key switch
+    {
+        >= PhysicalKey.A and <= PhysicalKey.Z => HostKey.A + (key - PhysicalKey.A),
+        >= PhysicalKey.Digit0 and <= PhysicalKey.Digit9 => HostKey.D0 + (key - PhysicalKey.Digit0),
+        >= PhysicalKey.NumPad0 and <= PhysicalKey.NumPad9 => HostKey.NumPad0 + (key - PhysicalKey.NumPad0),
+        >= PhysicalKey.F1 and <= PhysicalKey.F12 => HostKey.F1 + (key - PhysicalKey.F1),
+        PhysicalKey.BracketLeft => HostKey.LeftBracket,
+        PhysicalKey.BracketRight => HostKey.RightBracket,
+        PhysicalKey.ShiftLeft => HostKey.LeftShift,
+        PhysicalKey.ShiftRight => HostKey.RightShift,
+        PhysicalKey.ControlLeft => HostKey.LeftCtrl,
+        PhysicalKey.ControlRight => HostKey.RightCtrl,
+        PhysicalKey.AltLeft => HostKey.LeftAlt,
+        PhysicalKey.AltRight => HostKey.RightAlt,
+        PhysicalKey.CapsLock => HostKey.Capital,
+        PhysicalKey.Enter or PhysicalKey.NumPadEnter => HostKey.Return,
+        PhysicalKey.Backspace => HostKey.Back,
+        PhysicalKey.ArrowUp => HostKey.Up,
+        PhysicalKey.ArrowDown => HostKey.Down,
+        PhysicalKey.ArrowLeft => HostKey.Left,
+        PhysicalKey.ArrowRight => HostKey.Right,
+        PhysicalKey.NumPadAdd => HostKey.Add,
+        PhysicalKey.NumPadSubtract => HostKey.Subtract,
+        PhysicalKey.NumPadMultiply => HostKey.Multiply,
+        PhysicalKey.NumPadDivide => HostKey.Divide,
+        PhysicalKey.NumPadDecimal => HostKey.Decimal,
+        _ => Enum.TryParse(key.ToString(), out HostKey hostKey) ? hostKey : HostKey.None
+    };
+
     public static HostKeyModifiers ToHostKeyModifiers(KeyModifiers modifiers)
     {
         string modifierNames = modifiers.ToString();

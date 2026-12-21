@@ -426,6 +426,16 @@ internal sealed class AvaloniaWindowPlacementSettings
         document.Save(_configFileName);
     }
 
+    internal void SaveKeyboardMapping(string keyboardMapping)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement emulator = GetOrCreateElement(GetOrCreateElement(document, RootElementName), EmulatorElementName);
+        SetElementValue(GetOrCreateElement(emulator, "Input"), "KeyboardMapping", keyboardMapping);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
     /// <returns>0 to 100.</returns>
     internal double LoadVolume()
     {

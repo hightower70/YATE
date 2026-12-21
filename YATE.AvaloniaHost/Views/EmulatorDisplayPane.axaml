@@ -10,9 +10,7 @@
              PointerWheelChanged="OnPointerWheelChanged"
              PointerEntered="OnPointerEntered"
              PointerExited="OnPointerExited"
-             PointerCaptureLost="OnPointerCaptureLost"
-             KeyDown="OnKeyDown"
-             KeyUp="OnKeyUp">
+             PointerCaptureLost="OnPointerCaptureLost">
     <Border x:Name="Frame"
             Margin="12"
             Background="{DynamicResource YateDisplayOuterBackgroundBrush}"

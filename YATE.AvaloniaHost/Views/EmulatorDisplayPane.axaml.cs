@@ -1,7 +1,6 @@
 using Avalonia.Input;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
-using YATE.AvaloniaHost.Platform;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Platform;
 using System.ComponentModel;
@@ -216,31 +215,5 @@ public partial class EmulatorDisplayPane : Avalonia.Controls.UserControl
         }
 
         return buttons;
-    }
-
-    private void OnKeyDown(object? sender, KeyEventArgs e)
-    {
-        HandleKeyInput(isDown: true, e);
-    }
-
-    private void OnKeyUp(object? sender, KeyEventArgs e)
-    {
-        HandleKeyInput(isDown: false, e);
-    }
-
-    private void HandleKeyInput(bool isDown, KeyEventArgs e)
-    {
-        if (_viewModel is null)
-        {
-            return;
-        }
-
-        HostKey hostKey = AvaloniaHostKeyMapper.ToHostKey(e.Key);
-        HostKeyModifiers modifiers = AvaloniaHostKeyMapper.ToHostKeyModifiers(e.KeyModifiers);
-        bool handled = _viewModel.SendKeyInput(isDown, hostKey, modifiers);
-        if (handled)
-        {
-            e.Handled = true;
-        }
     }
 }

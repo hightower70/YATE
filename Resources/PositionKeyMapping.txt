@@ -1,0 +1,124 @@
+; The keys of the TVC where they are on a Hungarian PC keyboard, whatever the language of the host's keyboard is.
+; For games: every key works alone, so any of them can be held together with Shift, Ctrl, Alt and the others.
+; After hungarian.keys of FreeTVC (GPL-3.0-or-later).
+;
+; Host key | Host modifiers | Row | Column | TVC modifiers
+;
+; Host modifiers: None, Shift, Control, Alt or several with commas. Any = whatever is held, unless another line says more.
+; TVC modifiers:  AddShift, RemoveShift: the TVC sees Shift pressed or not, whatever the host's Shift does. The same for
+;                 Ctrl and Alt. KeepShift: the line counts with the host's Shift as well (Any makes it needless).
+;
+; TVC keyboard matrix, unshifted:
+; Row  b7 b6 b5 b4 b3 b2 b1 b0
+; 0.   4  1  I' 6  0  2  3  5
+; 1.   7  O: O' *  U: 9  8  ^
+; 2.   R  Q  @  Z  ;  W  E  T
+; 3.   U  P  U' [  O" O  I  ]
+; 4.   F  A  <  H  \  S  D  G
+; 5.   J  E' U" Re A' L  K  De
+; 6.   V  Y  Lo N  Sh X  C  B
+; 7.   M  -  Sp Ct Es .  ,  Al
+; 8.      Le Ri Ac Fi Do Up In   (joystick 1 and Insert)
+; 9.      Le Ri Ac Fi Do Up      (joystick 2)
+
+; The host keys below are places: the names are those of the US keyboard, Backquote is the key left of 1. Without this
+; line they are the keys as the host's own keyboard layout calls them.
+HostKeys | Positions
+
+; digits
+Backquote     | Any | 0 | 3 | None      ; 0
+D1            | Any | 0 | 6 | None      ; 1
+D2            | Any | 0 | 2 | None      ; 2
+D3            | Any | 0 | 1 | None      ; 3
+D4            | Any | 0 | 7 | None      ; 4
+D5            | Any | 0 | 0 | None      ; 5
+D6            | Any | 0 | 4 | None      ; 6
+D7            | Any | 1 | 7 | None      ; 7
+D8            | Any | 1 | 1 | None      ; 8
+D9            | Any | 1 | 2 | None      ; 9
+D0            | Any | 1 | 6 | None      ; Ö
+Minus         | Any | 1 | 3 | None      ; Ü
+Equal         | Any | 1 | 5 | None      ; Ó
+Back          | Any | 5 | 0 | None      ; DEL
+
+; QWERTZ row
+Q             | Any | 2 | 6 | None      ; Q
+W             | Any | 2 | 2 | None      ; W
+E             | Any | 2 | 1 | None      ; E
+R             | Any | 2 | 7 | None      ; R
+T             | Any | 2 | 0 | None      ; T
+Y             | Any | 2 | 4 | None      ; Z
+U             | Any | 3 | 7 | None      ; U
+I             | Any | 3 | 1 | None      ; I
+O             | Any | 3 | 2 | None      ; O
+P             | Any | 3 | 6 | None      ; P
+LeftBracket   | Any | 3 | 3 | None      ; Ő
+RightBracket  | Any | 3 | 5 | None      ; Ú
+Return        | Any | 5 | 4 | None      ; RETURN
+
+; ASDF row
+Capital       | Any | 6 | 5 | None      ; LOCK
+A             | Any | 4 | 6 | None      ; A
+S             | Any | 4 | 2 | None      ; S
+D             | Any | 4 | 1 | None      ; D
+F             | Any | 4 | 7 | None      ; F
+G             | Any | 4 | 0 | None      ; G
+H             | Any | 4 | 4 | None      ; H
+J             | Any | 5 | 7 | None      ; J
+K             | Any | 5 | 1 | None      ; K
+L             | Any | 5 | 2 | None      ; L
+Semicolon     | Any | 5 | 6 | None      ; É
+Quote         | Any | 5 | 3 | None      ; Á
+Backslash     | Any | 5 | 5 | None      ; Ű
+
+; YXCV row
+LeftShift     | Any | 6 | 3 | None      ; SHIFT
+RightShift    | Any | 6 | 3 | None      ; SHIFT
+IntlBackslash | Any | 0 | 5 | None      ; Í
+Z             | Any | 6 | 6 | None      ; Y
+X             | Any | 6 | 2 | None      ; X
+C             | Any | 6 | 1 | None      ; C
+V             | Any | 6 | 7 | None      ; V
+B             | Any | 6 | 0 | None      ; B
+N             | Any | 6 | 4 | None      ; N
+M             | Any | 7 | 7 | None      ; M
+Comma         | Any | 7 | 1 | None      ; ,
+Period        | Any | 7 | 2 | None      ; .
+Slash         | Any | 7 | 6 | None      ; -
+
+; the rest
+LeftCtrl      | Any | 7 | 4 | None      ; CTRL
+LeftAlt       | Any | 7 | 0 | None      ; ALT
+RightAlt      | Any | 7 | 0 | None      ; ALT
+Space         | Any | 7 | 5 | None      ; SPACE
+Escape        | Any | 7 | 3 | None      ; ESC
+Home          | Any | 7 | 3 | None      ; ESC
+Pause         | Any | 7 | 3 | AddCtrl   ; CTRL+ESC
+Insert        | Any | 8 | 0 | None      ; INS
+Delete        | Any | 5 | 0 | AddShift  ; SHIFT+DEL
+
+; keys of the TVC that a PC does not have; F5 to F12 are commands of YATE
+F1            | Any | 2 | 5 | None      ; @
+F2            | Any | 2 | 3 | None      ; ;
+F3            | Any | 4 | 5 | None      ; <
+F4            | Any | 4 | 3 | None      ; \
+PageUp        | Any | 3 | 4 | None      ; [
+PageDown      | Any | 3 | 0 | None      ; ]
+End           | Any | 1 | 0 | None      ; ^
+Multiply      | Any | 1 | 4 | None      ; *
+
+; joystick 1
+Up            | Any | 8 | 1 | None
+Down          | Any | 8 | 2 | None
+Left          | Any | 8 | 6 | None
+Right         | Any | 8 | 5 | None
+Tab           | Any | 8 | 3 | None      ; fire
+RightCtrl     | Any | 8 | 3 | None      ; fire
+
+; joystick 2, on the number pad
+NumPad8       | Any | 9 | 1 | None      ; up
+NumPad2       | Any | 9 | 2 | None      ; down
+NumPad4       | Any | 9 | 6 | None      ; left
+NumPad6       | Any | 9 | 5 | None      ; right
+NumPad0       | Any | 9 | 3 | None      ; fire
+Decimal       | Any | 9 | 4 | None      ; acceleration

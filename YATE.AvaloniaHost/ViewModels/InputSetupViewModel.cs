@@ -9,7 +9,7 @@ namespace YATE.AvaloniaHost.ViewModels;
 
 public sealed class InputSetupViewModel : INotifyPropertyChanged
 {
-    private string _keyboardMapping = "default";
+    private KeyMapChoice? _keyboardMapping;
     private bool _captureCtrlEsc;
     private JoystickDeviceInfo? _joystick1Controller;
     private HostJoystickChannel _joystick1LeftChannel;
@@ -55,7 +55,7 @@ public sealed class InputSetupViewModel : INotifyPropertyChanged
 
     public event PropertyChangedEventHandler? PropertyChanged;
 
-    public List<string> KeyboardMappings { get; } = new() { "default" };
+    public IReadOnlyList<KeyMapChoice> KeyboardMappings { get; init; } = [];
     public IReadOnlyList<HostJoystickChannel> JoystickChannels { get; } =
         Enum.GetValues<HostJoystickChannel>();
 
@@ -259,7 +259,7 @@ public sealed class InputSetupViewModel : INotifyPropertyChanged
         set => SetField(ref _joystick2Acceleration, value);
     }
 
-    public string KeyboardMapping
+    public KeyMapChoice? KeyboardMapping
     {
         get => _keyboardMapping;
         set => SetField(ref _keyboardMapping, value);
@@ -287,14 +287,6 @@ public sealed class InputSetupViewModel : INotifyPropertyChanged
     {
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
-
-    public static InputSetupViewModel FromSettings(string keyboardMapping)
-    {
-        return new InputSetupViewModel
-        {
-            KeyboardMapping = keyboardMapping
-        };
-    }
 }
 
 /// <summary>
@@ -306,5 +298,11 @@ public sealed class JoystickDeviceInfo
     public required string Name { get; init; }
     public required int DeviceIndex { get; init; }
 
+    public override string ToString() => Name;
+}
+
+/// <summary>A key map in the list of the setup page.</summary>
+public sealed record KeyMapChoice(string Id, string Name)
+{
     public override string ToString() => Name;
 }

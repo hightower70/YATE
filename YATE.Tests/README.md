@@ -26,6 +26,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 | `SoundTests` | Pitch, loudness and silence, and that the TVC and the sound chips make no false tones |
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
+| `KeyboardTests` | Key maps by character, by position and of the user; held keys that make a fourth one appear |
 | `SavedGameTests` | Named saves of each game, any name as a file name, the volume |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |

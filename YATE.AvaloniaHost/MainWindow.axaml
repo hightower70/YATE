@@ -147,6 +147,13 @@
                             <MenuItem Header="_Load State..." Click="OnLoadStateMenuItemClick" />
                             <MenuItem Header="Go _Back 5 Seconds" InputGesture="Ctrl+F9" Click="OnRewindMenuItemClick" />
                             <Separator />
+                            <MenuItem x:Name="KeyboardMenuItem" Header="_Keyboard" SubmenuOpened="OnKeyboardMenuOpened">
+                                <MenuItem x:Name="KeyMapsMenuItem" Header="_Layout">
+                                    <MenuItem Header="By character" />
+                                </MenuItem>
+                                <MenuItem Header="_Switch Typing / Games" InputGesture="Shift+F7" Click="OnSwitchKeyMapClick" />
+                                <MenuItem Header="_Own Layouts: Open the Folder" Click="OnKeyMapsFolderClick" />
+                            </MenuItem>
                             <MenuItem Header="So_und">
                                 <MenuItem x:Name="MuteMenuItem" Header="Sound _Off" InputGesture="Shift+F8" Click="OnMuteClick" />
                                 <MenuItem Header="_Louder" InputGesture="F8" Click="OnLouderClick" />

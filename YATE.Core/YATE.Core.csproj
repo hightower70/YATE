@@ -20,6 +20,7 @@
     <EmbeddedResource Include="..\Resources\ext_2_1.bin" Link="Resources\ext_2_1.bin" />
     <EmbeddedResource Include="..\Resources\ext_2_2.bin" Link="Resources\ext_2_2.bin" />
     <EmbeddedResource Include="..\Resources\DefaultKeyMapping.txt" Link="Resources\DefaultKeyMapping.txt" />
+    <EmbeddedResource Include="..\Resources\PositionKeyMapping.txt" Link="Resources\PositionKeyMapping.txt" />
     <EmbeddedResource Include="Resources\RomSymbols\*.sym" />
   </ItemGroup>
 

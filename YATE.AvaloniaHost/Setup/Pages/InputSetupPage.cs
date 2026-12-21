@@ -80,7 +80,7 @@ public sealed partial class InputSetupPage : AvaloniaSetupPageBase
                 viewModel.Joystick2AccelerationChannel, viewModel.Joystick2AccelerationThreshold);
 
             _settings.SaveInputConfiguration(
-                viewModel.KeyboardMapping,
+                viewModel.KeyboardMapping?.Id ?? KeyMapStore.CharactersId,
                 joystick1Settings,
                 joystick2Settings);
         }
@@ -97,9 +97,11 @@ public sealed partial class InputSetupPage : AvaloniaSetupPageBase
             })
             .ToList();
 
+        KeyMapChoice[] keyMaps = new KeyMapStore().GetIds().Select(id => new KeyMapChoice(id, KeyMapStore.GetName(id))).ToArray();
         var viewModel = new InputSetupViewModel
         {
-            KeyboardMapping = config.KeyboardMapping,
+            KeyboardMappings = keyMaps,
+            KeyboardMapping = keyMaps.FirstOrDefault(map => map.Id == config.KeyboardMapping) ?? keyMaps[0],
             InstalledJoysticks = availableJoysticks
         };
 
