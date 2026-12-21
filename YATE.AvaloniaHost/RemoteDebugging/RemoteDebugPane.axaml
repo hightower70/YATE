@@ -1,0 +1,29 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:r="using:YATE.AvaloniaHost.RemoteDebugging"
+             x:Class="YATE.AvaloniaHost.RemoteDebugging.RemoteDebugPane"
+             x:DataType="r:RemoteDebugPaneViewModel">
+    <ScrollViewer Background="{DynamicResource YatePanelBackgroundBrush}">
+        <StackPanel Margin="8,6" Spacing="8">
+            <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateMutedTextBrush}"
+                       Text="Debuggers outside the emulator can use the TVC in this window. They need no password: any program on this computer can connect, and through the monitor read and write your files. Only connections from this computer are taken." />
+            <ItemsControl ItemsSource="{Binding Servers}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="r:RemoteServerItem">
+                        <StackPanel Spacing="2" Margin="0,0,0,8">
+                            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                                <CheckBox Content="{Binding Name}" IsChecked="{Binding IsOn, Mode=OneWay}" IsEnabled="{Binding CanSwitch}"
+                                          Click="OnSwitchClick" VerticalAlignment="Center" MinWidth="300" />
+                                <TextBlock Text="Port" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding PortText}" Width="70" IsEnabled="{Binding CanEdit}" />
+                            </WrapPanel>
+                            <SelectableTextBlock Text="{Binding StatusText}" TextWrapping="Wrap" Margin="28,0,0,0"
+                                                 Foreground="{DynamicResource YateMutedTextBrush}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</d:DebugPaneView>

@@ -49,11 +49,13 @@ public partial class MainWindow : IMachineHost
         }
     });
 
-    void IMachineHost.OnMachineChanged(bool hasMoved)
+    void IMachineHost.OnMachineChanged(bool hasMoved) => OnMachineChanged(hasMoved, "Used by the language model");
+
+    private void OnMachineChanged(bool hasMoved, string stoppedText)
     {
         if (hasMoved && !_session.IsRunning)
         {
-            ((IDebuggerHost)this).ShowStopped("Used by the language model");
+            ((IDebuggerHost)this).ShowStopped(stoppedText);
             _debugger.OnPaused();
         }
         else

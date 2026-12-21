@@ -178,7 +178,7 @@ Each phase ends with a working emulator and a check that proves it.
 - **Fixed on the way:** the clock rate shown after a reset was nonsense.
 - **Left open:** a timed run takes real time, so long tests are quicker with `yate mcp`; the token is stored as plain text in the user's settings file; a build started by a model does not see unsaved text in the editor.
 
-### Phase 6: Advanced features (done 2026-12-21, except DeZog)
+### Phase 6: Advanced features (done 2026-12-21)
 - Save states first, then rewind and reverse stepping, profiler, video RAM clock stretching, real tape signal; optionally DeZog.
 - Save states need every chip and card to store its state, so they start with the base machine and grow card by card.
 - **States:** `.tvcstate` files hold the base machine and all cards: HBM, KiloCart, MegaCart, MultiCart, HBE, HBF, HBS, NanoSD, SDCart, GameCard, SoundMagic, SoundQuartet, SAA1099 and TVC256k. A new card without state support is refused by name, and going back is not possible while it is in use. A state holds only a checksum of the ROMs, a cartridge's flash and the tape, not their content. A card has to be in the same slot.
@@ -197,7 +197,7 @@ Each phase ends with a working emulator and a check that proves it.
   - *SID*: a 6581 at E0h-F8h. The 8580 is not emulated.
   - *2dfx*: a C# version of the author's own emulator (MIT), without the built-in demos (C0h-DFh); the firmware page (8Eh) shows only the logo. Not compared with a real card or, pixel by pixel, with the original emulator.
 - **Fast start with a cartridge:** if the cartridge only sets itself up and lets BASIC start, the fast start goes on to the prompt.
-- **Left out:** DeZog.
+- **Remote debugging:** the text monitor (VICE's commands), a GDB stub and a DZRP server for DeZog, as in FreeTVC, in the window (Windows > Debugger > Remote Debugging) and in `yate debug`. They share one hold state with the window and the language model; a command first stops the machine. Tried with test clients over TCP, not yet with a real gdb for the Z80, DeZog, Ghidra or IDA. Left out: DeZog's TVC banks, which need FreeTVC's patch of DeZog.
 
 ## 7. Risks and open points
 

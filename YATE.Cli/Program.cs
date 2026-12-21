@@ -5,6 +5,7 @@ using YATE.Automation.Building;
 using YATE.Automation.Capture;
 using YATE.Automation.Debugging;
 using YATE.Automation.Mcp;
+using YATE.Automation.Remote;
 using YATE.Cli;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
@@ -27,6 +28,8 @@ const string Usage =
     yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file, a tape (.wav, .ttp) or a saved
                                     state (.tvcstate) without a window.
     yate mcp [options]              Offers the emulator to a language model (Model Context Protocol on stdin and stdout).
+    yate debug [file] [options]     Runs the machine in real time, without a window, for debuggers: gdb, DeZog in VS Code,
+                                    or the text monitor over telnet or netcat. Takes the files and options of run.
 
     Options for all:
       --sjasmplus <path>    The assembler. Default: the environment variable YATE_SJASMPLUS, else sjasmplus on the PATH.
@@ -47,6 +50,16 @@ const string Usage =
       --wav <wav>           Save the sound.
       --text                Print the text screen at the end.
       --notes               Print the notes that were heard.
+
+    debug:
+      --monitor             The text monitor on 127.0.0.1:6580 (VICE's commands; help lists them).
+      --gdb                 The GDB stub on 127.0.0.1:6583, for gdb, DeZog's gdb remote, Ghidra or IDA.
+      --dezog               The DZRP server on 127.0.0.1:6582, for DeZog's dzrp remote.
+      --monitor-port <n>, --gdb-port <n>, --dezog-port <n>
+                            Another port; 0 takes a free one. The servers take connections from this computer only.
+      --commands <file>     Monitor commands to run first, one per line. A command that runs the machine waits for its stop.
+      --console             Monitor commands from stdin.
+      A program (.asm, .yateproj, .bin) waits at its first instruction; anything else runs. quit ends the program.
 
     mcp:
       --folder <path>       A folder the model may use, can be given several times. Default: the current folder.
@@ -76,6 +89,8 @@ try
             return await RunAsync(rest);
         case "mcp":
             return await ServeAsync(rest);
+        case "debug":
+            return await DebugAsync(rest);
         case null or "help" or "--help" or "-h":
             Console.WriteLine(Usage);
             return args.Length == 0 ? WrongUsage : Ok;
@@ -114,66 +129,11 @@ async Task<int> RunAsync(string[] arguments)
         arguments,
         ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette"],
         ["--text", "--notes", "--clock-stretching", "--profile"]);
-    string file = options.RequiredFile;
-    string extension = Path.GetExtension(file).ToLowerInvariant();
     int frames = options.GetNumber("--frames", 250);
-    BuildResult? build = null;
-    if (extension is ".asm" or AsmProject.FileExtension)
+    using TvcMachine? machine = await CreateMachineAsync(options, options.RequiredFile);
+    if (machine is null)
     {
-        build = await BuildFileAsync(options);
-        if (!build.Success)
-        {
-            return BuildFailed;
-        }
-    }
-
-    using var machine = new TvcMachine(
-        options.Get("--rom") is { } rom ? TvcMachine.ParseRom(rom) : PortableTvcRomVersion.Basic22,
-        options.Get("--model") is { } model ? TvcMachine.ParseModel(model) : PortableTvcHardwareVersion.Tvc64k);
-    machine.Core.ClockStretchingEnabled = options.Has("--clock-stretching");
-    machine.Core.Cassette.Message += Console.Error.WriteLine;
-    if (options.Get("--cassette") is { } folder)
-    {
-        machine.Core.Cassette.Folder = Directory.Exists(folder)
-            ? Path.GetFullPath(folder)
-            : throw new DirectoryNotFoundException($"The folder {folder} does not exist.");
-    }
-
-    if (build is not null || extension == ".bin")
-    {
-        IReadOnlyList<LoadSegment> segments = build?.Segments ??
-            [new LoadSegment(machine.ParseAddress(options.Get("--address") ?? throw new UsageException("A .bin file needs --address.")).Address, File.ReadAllBytes(file))];
-        if (segments.Count == 0)
-        {
-            throw new InvalidOperationException("The program has no code.");
-        }
-
-        machine.LoadProgram(segments, build?.DebugInfo);
-        ushort entry = options.Get("--entry") is { } text ? machine.ParseAddress(text).Address : (ushort)segments[0].LoadAddress;
-        if (machine.StartProgram(entry, cancellation.Token).Reason != DebugStopReason.AddressReached)
-        {
-            throw new InvalidOperationException($"The program did not start at {entry:X4}.");
-        }
-    }
-    else if (extension == ".rom")
-    {
-        machine.SetCartridge(File.ReadAllBytes(file));
-    }
-    else if (extension == MachineStateFile.Extension)
-    {
-        machine.Session.LoadState(File.ReadAllBytes(file));
-    }
-    else if (extension is ".wav" or ".ttp")
-    {
-        if (!machine.LoadTape(PortableTvcTapeFile.Load(file), cancellation.Token))
-        {
-            machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
-        }
-    }
-    else
-    {
-        machine.LoadBasic(file);
-        machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+        return BuildFailed;
     }
 
     machine.Debugger.IsProfiling = options.Has("--profile");
@@ -223,6 +183,198 @@ async Task<int> RunAsync(string[] arguments)
     }
 
     return Ok;
+}
+
+async Task<int> DebugAsync(string[] arguments)
+{
+    var options = new CommandLine(
+        arguments,
+        ["--sjasmplus", "--address", "--entry", "--rom", "--model", "--cassette", "--monitor-port", "--gdb-port", "--dezog-port", "--commands"],
+        ["--clock-stretching", "--monitor", "--gdb", "--dezog", "--console"]);
+    var ports = new List<(RemoteProtocol Protocol, int Port)>();
+    foreach ((RemoteProtocol protocol, string name) in (ReadOnlySpan<(RemoteProtocol, string)>)[(RemoteProtocol.Monitor, "--monitor"), (RemoteProtocol.Gdb, "--gdb"), (RemoteProtocol.Dzrp, "--dezog")])
+    {
+        if (options.Has(name) || options.Has(name + "-port"))
+        {
+            int port = options.GetNumber(name + "-port", RemoteDebugServer.DefaultPort(protocol));
+            ports.Add((protocol, port <= ushort.MaxValue ? port : throw new UsageException($"{name}-port must be at most 65535.")));
+        }
+    }
+
+    if (ports.Count == 0 && !options.Has("--console") && !options.Has("--commands"))
+    {
+        throw new UsageException("Choose at least one of --monitor, --gdb, --dezog, --console or --commands.");
+    }
+
+    using TvcMachine? machine = await CreateMachineAsync(options, options.File);
+    if (machine is null)
+    {
+        return BuildFailed;
+    }
+
+    machine.Session.History.IsEnabled = true;
+    using var remote = new RemoteMachine(machine, null);
+    var quit = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+    remote.QuitRequested += code => quit.TrySetResult(code);
+    await using var cancelled = cancellation.Token.Register(() => quit.TrySetResult(Ok));
+    var servers = new List<RemoteDebugServer>();
+    try
+    {
+        foreach ((RemoteProtocol protocol, int port) in ports)
+        {
+            servers.Add(new RemoteDebugServer(protocol, port, remote));
+            Console.Error.WriteLine($"The {RemoteDebugServer.Name(protocol)} listens on 127.0.0.1:{servers[^1].Port}.");
+        }
+
+        if (machine.Program.DebugInfo is null && Path.GetExtension(options.File ?? string.Empty).ToLowerInvariant() != ".bin")
+        {
+            machine.Session.Start();
+        }
+        else
+        {
+            Console.Error.WriteLine($"The program waits at {machine.Core.Cpu.Registers.PC:X4}.");
+        }
+
+        var monitor = new RemoteMonitor(remote);
+        if (options.Get("--commands") is { } script)
+        {
+            await RunScriptAsync(monitor, File.ReadAllLines(script), quit.Task);
+        }
+
+        if (options.Has("--console") && !quit.Task.IsCompleted)
+        {
+            Console.Write(await monitor.ExecuteAsync(string.Empty));
+            await RunConsoleAsync(monitor, quit.Task);
+        }
+
+        return ports.Count == 0 ? Ok : await quit.Task;
+    }
+    finally
+    {
+        foreach (RemoteDebugServer server in servers)
+        {
+            await server.DisposeAsync();
+        }
+
+        machine.Session.Stop();
+    }
+}
+
+/// <summary>Runs monitor commands one after the other; one that lets the machine run waits for its stop.</summary>
+static async Task RunScriptAsync(RemoteMonitor monitor, IEnumerable<string> lines, Task quit)
+{
+    foreach (string line in lines)
+    {
+        Console.WriteLine(line);
+        Console.Write(await monitor.ExecuteAsync(line));
+        while (monitor.IsWaiting && !quit.IsCompleted)
+        {
+            await Task.WhenAny(quit, Task.Delay(20));
+            Console.Write(await monitor.PollAsync());
+        }
+
+        if (monitor.HasQuit || quit.IsCompleted)
+        {
+            return;
+        }
+    }
+}
+
+/// <summary>Monitor commands from stdin. A command while the machine runs stops it, as in VICE.</summary>
+static async Task RunConsoleAsync(RemoteMonitor monitor, Task quit)
+{
+    Task<string?> reading = Task.Run(Console.In.ReadLine);
+    while (!quit.IsCompleted && !monitor.HasQuit)
+    {
+        if (await Task.WhenAny(reading, quit, Task.Delay(20)) == reading)
+        {
+            if (await reading is not { } line)
+            {
+                return;
+            }
+
+            Console.Write(await monitor.ExecuteAsync(line));
+            reading = Task.Run(Console.In.ReadLine);
+        }
+        else
+        {
+            Console.Write(await monitor.PollAsync());
+        }
+    }
+}
+
+/// <summary>A machine with the file loaded, or null if the program could not be built.</summary>
+async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
+{
+    string extension = Path.GetExtension(file ?? string.Empty).ToLowerInvariant();
+    BuildResult? build = null;
+    if (extension is ".asm" or AsmProject.FileExtension)
+    {
+        build = await BuildFileAsync(options);
+        if (!build.Success)
+        {
+            return null;
+        }
+    }
+
+    var machine = new TvcMachine(
+        options.Get("--rom") is { } rom ? TvcMachine.ParseRom(rom) : PortableTvcRomVersion.Basic22,
+        options.Get("--model") is { } model ? TvcMachine.ParseModel(model) : PortableTvcHardwareVersion.Tvc64k);
+    try
+    {
+        machine.Core.ClockStretchingEnabled = options.Has("--clock-stretching");
+        machine.Core.Cassette.Message += Console.Error.WriteLine;
+        if (options.Get("--cassette") is { } folder)
+        {
+            machine.Core.Cassette.Folder = Directory.Exists(folder)
+                ? Path.GetFullPath(folder)
+                : throw new DirectoryNotFoundException($"The folder {folder} does not exist.");
+        }
+
+        if (build is not null || extension == ".bin")
+        {
+            IReadOnlyList<LoadSegment> segments = build?.Segments ??
+                [new LoadSegment(machine.ParseAddress(options.Get("--address") ?? throw new UsageException("A .bin file needs --address.")).Address, File.ReadAllBytes(file!))];
+            if (segments.Count == 0)
+            {
+                throw new InvalidOperationException("The program has no code.");
+            }
+
+            machine.LoadProgram(segments, build?.DebugInfo);
+            ushort entry = options.Get("--entry") is { } text ? machine.ParseAddress(text).Address : (ushort)segments[0].LoadAddress;
+            if (machine.StartProgram(entry, cancellation.Token).Reason != DebugStopReason.AddressReached)
+            {
+                throw new InvalidOperationException($"The program did not start at {entry:X4}.");
+            }
+        }
+        else if (extension == ".rom")
+        {
+            machine.SetCartridge(File.ReadAllBytes(file!));
+        }
+        else if (extension == MachineStateFile.Extension)
+        {
+            machine.Session.LoadState(File.ReadAllBytes(file!));
+        }
+        else if (extension is ".wav" or ".ttp")
+        {
+            if (!machine.LoadTape(PortableTvcTapeFile.Load(file!), cancellation.Token))
+            {
+                machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+            }
+        }
+        else if (file is not null)
+        {
+            machine.LoadBasic(file);
+            machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+        }
+    }
+    catch
+    {
+        machine.Dispose();
+        throw;
+    }
+
+    return machine;
 }
 
 async Task<int> ServeAsync(string[] arguments)

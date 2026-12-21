@@ -9,6 +9,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Dock.Model.Core;
 using YATE.AvaloniaHost.LanguageModel;
+using YATE.AvaloniaHost.RemoteDebugging;
+using YATE.Automation.Remote;
 using YATE.Core.Emulation.Files;
 
 namespace YATE.AvaloniaHost.Configuration;
@@ -30,6 +32,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string BasicEditorElementName = "BasicEditor";
     private const string DebuggerElementName = "Debugger";
     private const string LanguageModelElementName = "LanguageModel";
+    private const string RemoteDebuggingElementName = "RemoteDebugging";
     private const string LoadingElementName = "Loading";
     private const string ToolbarsElementName = "Toolbars";
     private const string VolumeElementName = "Volume";
@@ -385,6 +388,51 @@ internal sealed class AvaloniaWindowPlacementSettings
         SetElementValue(model, "Token", settings.Token);
         SetElementValue(model, "Folder", settings.Folder);
         SetElementValue(model, "AllowCommands", settings.AllowCommands.ToString(CultureInfo.InvariantCulture));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    internal IReadOnlyList<RemoteServerSettings> LoadRemoteDebugSettings()
+    {
+        RemoteProtocol[] protocols = Enum.GetValues<RemoteProtocol>();
+        try
+        {
+            XElement? servers = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(RemoteDebuggingElementName);
+
+            return [.. protocols.Select(protocol =>
+            {
+                RemoteServerSettings defaults = RemoteServerSettings.Default(protocol);
+                XElement? server = servers?.Element(protocol.ToString());
+
+                return new RemoteServerSettings(
+                    protocol,
+                    ReadBool(server?.Element("Enabled")?.Value, defaults.IsEnabled),
+                    int.TryParse(server?.Element("Port")?.Value, CultureInfo.InvariantCulture, out int port) ? port : defaults.Port);
+            })];
+        }
+        catch
+        {
+            return [.. protocols.Select(RemoteServerSettings.Default)];
+        }
+    }
+
+    internal void SaveRemoteDebugSettings(IReadOnlyList<RemoteServerSettings> settings)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        XElement servers = GetOrCreateElement(general, RemoteDebuggingElementName);
+        foreach (RemoteServerSettings server in settings)
+        {
+            XElement element = GetOrCreateElement(servers, server.Protocol.ToString());
+            SetElementValue(element, "Enabled", server.IsEnabled.ToString(CultureInfo.InvariantCulture));
+            SetElementValue(element, "Port", server.Port.ToString(CultureInfo.InvariantCulture));
+        }
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);

@@ -26,6 +26,7 @@ using YATE.AvaloniaHost.Configuration;
 using YATE.AvaloniaHost.Dialogs;
 using YATE.AvaloniaHost.Ide;
 using YATE.AvaloniaHost.LanguageModel;
+using YATE.AvaloniaHost.RemoteDebugging;
 using YATE.AvaloniaHost.Platform;
 using YATE.AvaloniaHost.Setup;
 using YATE.AvaloniaHost.ViewModels;
@@ -170,6 +171,7 @@ public partial class MainWindow : Window
         _dockFactory.HideToolsOnClose = true;
         _debugger = new DebuggerController(_session, _ideController, this);
         _languageModel = new LanguageModelPaneViewModel(_debugger, this, _windowPlacementSettings);
+        _remoteDebug = new RemoteDebugPaneViewModel(_debugger, new RemoteDebugHost(this), _windowPlacementSettings);
         InitializeDockLayout();
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
@@ -191,6 +193,7 @@ public partial class MainWindow : Window
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Portable core ready");
         ConnectLanguageModel();
+        _remoteDebug.Restore();
         InitializeLoading();
         InitializeToolbars();
         InitializeEverydayControls();
@@ -1641,6 +1644,7 @@ public partial class MainWindow : Window
     {
         _displayPane.MouseInput -= OnDisplayMouseInput;
         _languageModel.Shutdown();
+        _remoteDebug.Shutdown();
         _session.Dispose();
         _tvcCore.Printer.StopLogging();
         lock (_coreLock)
