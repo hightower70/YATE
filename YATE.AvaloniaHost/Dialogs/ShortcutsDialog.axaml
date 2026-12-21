@@ -1,0 +1,42 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.ShortcutsDialog"
+        Width="640"
+        Height="600"
+        MinWidth="560"
+        MinHeight="380"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="Keyboard Shortcuts">
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="16" RowSpacing="10">
+        <TextBox x:Name="FilterBox" PlaceholderText="Find a command or a key…" TextChanged="OnFilterChanged" />
+        <ListBox x:Name="CommandList" Grid.Row="1" SelectionChanged="OnSelectionChanged">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="dialogs:ShortcutRow">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Keys}" FontWeight="{Binding KeysWeight}" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Grid Grid.Row="2" ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Text="New key:" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+            <TextBox x:Name="KeyBox" Grid.Column="1" IsReadOnly="True" PlaceholderText="Click here and press it" />
+            <Button x:Name="SetButton" Grid.Column="2" Classes="emulator-command" Content="Set" Click="OnSetClick"
+                    ToolTip.Tip="The command has only this key" />
+            <Button x:Name="AddButton" Grid.Column="3" Classes="emulator-command" Content="Add" Click="OnAddClick"
+                    ToolTip.Tip="The command keeps its other keys" />
+            <Button x:Name="RemoveButton" Grid.Column="4" Classes="emulator-command" Content="Remove" Click="OnRemoveClick"
+                    ToolTip.Tip="The command has no key" />
+            <Button x:Name="DefaultButton" Grid.Column="5" Classes="emulator-command" Content="Default" Click="OnDefaultClick" />
+        </Grid>
+        <TextBlock x:Name="MessageText" Grid.Row="3" MinHeight="36" TextWrapping="Wrap" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Grid Grid.Row="4" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
+            <Button Classes="emulator-command" Content="All to Default" Click="OnAllToDefaultClick" />
+            <Button Grid.Column="2" Classes="emulator-command" MinWidth="76" Content="OK" Click="OnOkClick" />
+            <Button Grid.Column="3" Classes="emulator-command" MinWidth="76" Content="Cancel" Click="OnCancelClick" />
+        </Grid>
+    </Grid>
+</Window>

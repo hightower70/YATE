@@ -97,7 +97,8 @@ Pause         | Any | 7 | 3 | AddCtrl   ; CTRL+ESC
 Insert        | Any | 8 | 0 | None      ; INS
 Delete        | Any | 5 | 0 | AddShift  ; SHIFT+DEL
 
-; keys of the TVC that a PC does not have; F5 to F12 are commands of YATE
+; keys of the TVC that a PC does not have; a shortcut of YATE never reaches the TVC
+; (Config > Keyboard Shortcuts can free its key)
 F1            | Any | 2 | 5 | None      ; @
 F2            | Any | 2 | 3 | None      ; ;
 F3            | Any | 4 | 5 | None      ; <

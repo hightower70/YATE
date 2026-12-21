@@ -381,7 +381,7 @@ public sealed class HexEditorControl : Control
                     }
                 }
 
-                if (_activeColumn == HexEditorColumn.Hex && TryGetHexDigit(e.Key, out int digit))
+                if (_activeColumn == HexEditorColumn.Hex && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Alt)) == 0 && TryGetHexDigit(e.Key, out int digit))
                 {
                     EditHexDigit(buffer, digit);
                     e.Handled = true;

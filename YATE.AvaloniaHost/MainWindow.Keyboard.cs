@@ -113,7 +113,7 @@ public partial class MainWindow
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        HandleDebugKey(this, e);
+        HandleShortcut(this, e);
         if (!e.Handled)
         {
             HandleKeyForTvc(isDown: true, e);
@@ -198,14 +198,6 @@ public partial class MainWindow
         return _keyMap.UsesPositions ? (AvaloniaHostKeyMapper.ToHostKey(e.PhysicalKey), modifiers)
             : e.Key == Key.Pause ? (HostKey.Escape, HostKeyModifiers.Control)
             : (AvaloniaHostKeyMapper.ToHostKey(e.Key), modifiers);
-    }
-
-    /// <summary>The user's key map can give a function key to the TVC.</summary>
-    private bool IsKeyOfTvc(KeyEventArgs e)
-    {
-        (HostKey key, HostKeyModifiers modifiers) = ToKeyOfMap(e);
-
-        return IsTvcInFront() && !IsKeyboardFocusInEditableControl() && _keyMap.IsMapped(key, modifiers);
     }
 
     private bool IsTvcInFront() =>

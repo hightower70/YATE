@@ -29,6 +29,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\YATE.AvaloniaHost\Commands\ShortcutMap.cs" Link="ShortcutMap.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Include="TestData\*.bin" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

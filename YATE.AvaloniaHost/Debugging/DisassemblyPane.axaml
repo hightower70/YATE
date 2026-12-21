@@ -1,6 +1,7 @@
 <d:CodePaneView xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:c="using:YATE.AvaloniaHost.Commands"
              x:Class="YATE.AvaloniaHost.Debugging.DisassemblyPane"
              x:DataType="d:DisassemblyPaneViewModel">
     <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
@@ -9,7 +10,7 @@
                 <d:MemorySelector DataContext="{Binding Memory}" />
                 <TextBox x:Name="GoToBox" Width="130" PlaceholderText="Go to…"
                          Text="{Binding GoToText}" KeyDown="OnGoToKeyDown"
-                         ToolTip.Tip="Address, name, source line, register or expression, then Enter (Ctrl+G)" />
+                         c:Shortcuts.Command="Pane.GoTo" c:Shortcuts.Tip="Address, name, source line, register or expression, then Enter" />
                 <Button Classes="emulator-command" Content="PC" Click="OnProgramCounterClick" ToolTip.Tip="Go to the instruction that is executed next" />
                 <CheckBox Content="Follow" IsChecked="{Binding IsFollowing}" ToolTip.Tip="Show PC whenever the machine stops" />
             </WrapPanel>
@@ -17,12 +18,12 @@
         <d:CodeView x:Name="Code" Grid.Row="1">
             <d:CodeView.ContextMenu>
                 <ContextMenu>
-                    <MenuItem Header="Toggle breakpoint" InputGesture="F9" Click="OnToggleBreakpointClick" />
-                    <MenuItem Header="Run to here" InputGesture="Ctrl+F10" Click="OnRunToClick" />
+                    <MenuItem Header="Toggle breakpoint" c:Shortcuts.Command="Code.ToggleBreakpoint" Click="OnToggleBreakpointClick" />
+                    <MenuItem Header="Run to here" c:Shortcuts.Command="Code.RunToCaret" Click="OnRunToClick" />
                     <MenuItem Header="Set PC here" Click="OnSetNextInstructionClick" />
                     <Separator />
-                    <MenuItem Header="Go to address in instruction" InputGesture="Enter" Click="OnActivateClick" />
-                    <MenuItem Header="Go back" InputGesture="Back" Click="OnGoBackClick" />
+                    <MenuItem Header="Go to address in instruction" c:Shortcuts.Command="Rows.FollowAddress" Click="OnActivateClick" />
+                    <MenuItem Header="Go back" c:Shortcuts.Command="Rows.GoBack" Click="OnGoBackClick" />
                     <Separator />
                     <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopyClick" />
                 </ContextMenu>

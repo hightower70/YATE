@@ -10,6 +10,7 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Core;
 using Dock.Model.Mvvm.Controls;
+using YATE.AvaloniaHost.Commands;
 using YATE.AvaloniaHost.Configuration;
 using YATE.AvaloniaHost.Debugging;
 using YATE.AvaloniaHost.Platform;
@@ -77,7 +78,7 @@ public partial class MainWindow : IDebuggerHost
         _isRunning = isRunning;
         RunIcon.IsVisible = !isRunning;
         PauseIcon.IsVisible = isRunning;
-        ToolTip.SetTip(RunButton, isRunning ? "Pause (Shift+F5)" : "Start");
+        ToolTip.SetTip(RunButton, isRunning ? Shortcuts.AddKey("Pause", "Debug.Stop") : Shortcuts.AddKey("Start", "Emulation.StartStop"));
     }
 
     /// <summary>Called by the emulation thread.</summary>
@@ -125,6 +126,7 @@ public partial class MainWindow : IDebuggerHost
 
             var menuItem = new MenuItem { Header = pane.Title };
             menuItem.Click += (_, _) => ToggleDockable(tool);
+            Shortcuts.SetCommand(menuItem, "Window." + pane.Id);
             _debugToolMenuItems.Add(pane.Id, menuItem);
             DebuggerWindowsMenuItem.Items.Add(menuItem);
         }
@@ -202,12 +204,12 @@ public partial class MainWindow : IDebuggerHost
     private void OnDebugContinueClick(object? sender, RoutedEventArgs e) => _ = _debugger.ContinueAsync();
     private void OnDebugBuildAndRunClick(object? sender, RoutedEventArgs e) => _ = _debugger.BuildAndRunAsync();
     private void OnDebugPauseClick(object? sender, RoutedEventArgs e) => PauseByUser();
-    private void OnStepClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Into, IsCodeViewFocused(this));
-    private void OnStepOverClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Over, IsCodeViewFocused(this));
-    private void OnStepOutClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Out, IsCodeViewFocused(this));
+    private void OnStepClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Into, IsCodeViewFocused(CommandWindow));
+    private void OnStepOverClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Over, IsCodeViewFocused(CommandWindow));
+    private void OnStepOutClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Out, IsCodeViewFocused(CommandWindow));
 
-    private void OnStepBackClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: false, IsCodeViewFocused(this));
-    private void OnStepBackOverClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: true, IsCodeViewFocused(this));
+    private void OnStepBackClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: false, IsCodeViewFocused(CommandWindow));
+    private void OnStepBackOverClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: true, IsCodeViewFocused(CommandWindow));
     private void OnRunBackClick(object? sender, RoutedEventArgs e) => _debugger.RunBack();
 
     private void OnRunClick(object? sender, RoutedEventArgs e)
@@ -230,46 +232,6 @@ public partial class MainWindow : IDebuggerHost
             ((IDebuggerHost)this).ShowStopped("Stopped");
             _debugger.OnPaused();
         }
-    }
-
-    /// <summary>Handles the keys for commands, in the main window and in floating ones.</summary>
-    private void HandleDebugKey(TopLevel window, KeyEventArgs e)
-    {
-        if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.Alt }) // not for the TVC, which knows both keys
-        {
-            SwitchFullScreen();
-            e.Handled = true;
-            return;
-        }
-
-        Action? command = (e.Key, e.KeyModifiers) switch
-        {
-            (Key.F5, KeyModifiers.None) => () => _ = _debugger.ContinueAsync(),
-            (Key.F5, KeyModifiers.Control) => () => _ = _debugger.BuildAndRunAsync(),
-            (Key.F5, KeyModifiers.Shift) => PauseByUser,
-            (Key.F5, KeyModifiers.Control | KeyModifiers.Shift) => _debugger.RunBack,
-            (Key.F6, KeyModifiers.None) => SaveGame,
-            (Key.F6, KeyModifiers.Shift) => LoadNewestGame,
-            (Key.F7, KeyModifiers.None) => () => ChangeVolume(-VolumeStep),
-            (Key.F7, KeyModifiers.Shift) => SwitchKeyMap,
-            (Key.F8, KeyModifiers.None) => () => ChangeVolume(VolumeStep),
-            (Key.F8, KeyModifiers.Shift) => SwitchMute,
-            (Key.F9, KeyModifiers.Control) => Rewind,
-            (Key.F10, KeyModifiers.Control | KeyModifiers.Shift) => () => _debugger.StepBack(over: true, IsCodeViewFocused(window)),
-            (Key.F11, KeyModifiers.Control) => () => _debugger.StepBack(over: false, IsCodeViewFocused(window)),
-            (Key.F10, KeyModifiers.None) => () => _debugger.Step(StepKind.Over, IsCodeViewFocused(window)),
-            (Key.F11, KeyModifiers.None) => () => _debugger.Step(StepKind.Into, IsCodeViewFocused(window)),
-            (Key.F11, KeyModifiers.Shift) => () => _debugger.Step(StepKind.Out, IsCodeViewFocused(window)),
-            (Key.F12, KeyModifiers.None) => TakeScreenshot,
-            _ => null
-        };
-        if (command is null || (ReferenceEquals(window, this) && IsKeyOfTvc(e)))
-        {
-            return;
-        }
-
-        command();
-        e.Handled = true;
     }
 
     /// <summary>Whoever works in the disassembly or a listing steps by instruction, not by source line.</summary>

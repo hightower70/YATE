@@ -4,6 +4,7 @@
         xmlns:dockModels="clr-namespace:Dock.Model.Mvvm.Controls;assembly=Dock.Model.Mvvm"
         xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
         xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+        xmlns:c="clr-namespace:YATE.AvaloniaHost.Commands"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
@@ -111,7 +112,7 @@
                 </Border>
 
                 <DockPanel Background="{DynamicResource YateAppBackgroundBrush}">
-                    <Menu DockPanel.Dock="Top"
+                    <Menu x:Name="MainMenu" DockPanel.Dock="Top"
                           Background="{DynamicResource YatePanelBackgroundBrush}"
                           Foreground="{DynamicResource YateStatusTextBrush}">
                         <MenuItem Header="_File">
@@ -119,136 +120,137 @@
                                 <MenuItem Header="None yet" IsEnabled="False" />
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="Cartridge _Load..." Click="OnCartridgeLoadMenuItemClick" />
-                            <MenuItem Header="Cartridge _Remove" Click="OnCartridgeRemoveMenuItemClick" />
+                            <MenuItem Header="Cartridge _Load..." c:Shortcuts.Command="File.LoadCartridge" Click="OnCartridgeLoadMenuItemClick" />
+                            <MenuItem Header="Cartridge _Remove" c:Shortcuts.Command="File.RemoveCartridge" Click="OnCartridgeRemoveMenuItemClick" />
                             <Separator />
-                            <MenuItem Header="Memory _Load..." Click="OnProgramLoadMenuItemClick" />
-                            <MenuItem Header="Load from _GameBase..." Click="OnLoadFromGamebaseMenuItemClick" />
+                            <MenuItem Header="Memory _Load..." c:Shortcuts.Command="File.LoadMemory" Click="OnProgramLoadMenuItemClick" />
+                            <MenuItem Header="Load from _GameBase..." c:Shortcuts.Command="File.LoadFromGamebase" Click="OnLoadFromGamebaseMenuItemClick" />
                             <Separator />
-                            <MenuItem Header="Load _BASIC Program..." Click="OnLoadBasicProgramMenuItemClick" />
-                            <MenuItem Header="Save BASIC _Program As..." Click="OnSaveBasicProgramMenuItemClick" />
+                            <MenuItem Header="Load _BASIC Program..." c:Shortcuts.Command="File.LoadBasic" Click="OnLoadBasicProgramMenuItemClick" />
+                            <MenuItem Header="Save BASIC _Program As..." c:Shortcuts.Command="File.SaveBasic" Click="OnSaveBasicProgramMenuItemClick" />
                             <Separator />
-                            <MenuItem Header="_Log Printer..." Click="OnLogPrinterMenuItemClick" />
-                            <MenuItem Header="_Stop Printer Log" Click="OnStopPrinterLogMenuItemClick" />
+                            <MenuItem Header="_Log Printer..." c:Shortcuts.Command="File.LogPrinter" Click="OnLogPrinterMenuItemClick" />
+                            <MenuItem Header="_Stop Printer Log" c:Shortcuts.Command="File.StopPrinterLog" Click="OnStopPrinterLogMenuItemClick" />
                             <Separator />
-                            <MenuItem Header="E_xit" Click="OnCloseMenuItemClick" />
+                            <MenuItem Header="E_xit" c:Shortcuts.Command="File.Exit" Click="OnCloseMenuItemClick" />
                         </MenuItem>
                         <MenuItem Header="_Emulation">
-                            <MenuItem Header="_Start / Stop" Click="OnRunClick" />
-                            <MenuItem Header="_Reset" Click="OnResetClick" />
+                            <MenuItem Header="_Start / Stop" c:Shortcuts.Command="Emulation.StartStop" Click="OnRunClick" />
+                            <MenuItem Header="_Reset" c:Shortcuts.Command="Emulation.Reset" Click="OnResetClick" />
                             <Separator />
-                            <MenuItem Header="Save _Game..." InputGesture="F6" Click="OnSaveGameClick" />
-                            <MenuItem Header="Load _Newest Save" InputGesture="Shift+F6" Click="OnLoadNewestGameClick" />
+                            <MenuItem Header="Save _Game..." c:Shortcuts.Command="Emulation.SaveGame" Click="OnSaveGameClick" />
+                            <MenuItem Header="Load _Newest Save" c:Shortcuts.Command="Emulation.LoadNewestSave" Click="OnLoadNewestGameClick" />
                             <MenuItem x:Name="SavedGamesMenuItem" Header="Sa_ved Games" SubmenuOpened="OnSavedGamesMenuOpened">
                                 <MenuItem Header="None yet" IsEnabled="False" />
                             </MenuItem>
                             <Separator />
-                            <MenuItem Header="S_ave State..." Click="OnSaveStateMenuItemClick" />
-                            <MenuItem Header="_Load State..." Click="OnLoadStateMenuItemClick" />
-                            <MenuItem Header="Go _Back 5 Seconds" InputGesture="Ctrl+F9" Click="OnRewindMenuItemClick" />
+                            <MenuItem Header="S_ave State..." c:Shortcuts.Command="Emulation.SaveState" Click="OnSaveStateMenuItemClick" />
+                            <MenuItem Header="_Load State..." c:Shortcuts.Command="Emulation.LoadState" Click="OnLoadStateMenuItemClick" />
+                            <MenuItem Header="Go _Back 5 Seconds" c:Shortcuts.Command="Emulation.Rewind" Click="OnRewindMenuItemClick" />
                             <Separator />
                             <MenuItem x:Name="KeyboardMenuItem" Header="_Keyboard" SubmenuOpened="OnKeyboardMenuOpened">
                                 <MenuItem x:Name="KeyMapsMenuItem" Header="_Layout">
                                     <MenuItem Header="By character" />
                                 </MenuItem>
-                                <MenuItem Header="_Switch Typing / Games" InputGesture="Shift+F7" Click="OnSwitchKeyMapClick" />
-                                <MenuItem Header="_Own Layouts: Open the Folder" Click="OnKeyMapsFolderClick" />
+                                <MenuItem Header="_Switch Typing / Games" c:Shortcuts.Command="Emulation.SwitchKeyboard" Click="OnSwitchKeyMapClick" />
+                                <MenuItem Header="_Own Layouts: Open the Folder" c:Shortcuts.Command="Emulation.KeyboardFolder" Click="OnKeyMapsFolderClick" />
                             </MenuItem>
                             <MenuItem Header="So_und">
-                                <MenuItem x:Name="MuteMenuItem" Header="Sound _Off" InputGesture="Shift+F8" Click="OnMuteClick" />
-                                <MenuItem Header="_Louder" InputGesture="F8" Click="OnLouderClick" />
-                                <MenuItem Header="_Quieter" InputGesture="F7" Click="OnQuieterClick" />
+                                <MenuItem x:Name="MuteMenuItem" Header="Sound _Off" c:Shortcuts.Command="Sound.Mute" Click="OnMuteClick" />
+                                <MenuItem Header="_Louder" c:Shortcuts.Command="Sound.Louder" Click="OnLouderClick" />
+                                <MenuItem Header="_Quieter" c:Shortcuts.Command="Sound.Quieter" Click="OnQuieterClick" />
                             </MenuItem>
                             <MenuItem Header="_Tape" SubmenuOpened="OnTapeMenuOpened">
                                 <MenuItem x:Name="TapeStatusMenuItem" Header="No tape" IsEnabled="False" />
                                 <Separator />
-                                <MenuItem Header="_Insert..." Click="OnTapeInsertClick" />
-                                <MenuItem x:Name="TapePlayMenuItem" Header="_Play" Click="OnTapePlayClick" />
-                                <MenuItem x:Name="TapeStopMenuItem" Header="_Stop" Click="OnTapeStopClick" />
-                                <MenuItem x:Name="TapeRewindMenuItem" Header="_Rewind" Click="OnTapeRewindClick" />
-                                <MenuItem x:Name="TapeEjectMenuItem" Header="_Eject" Click="OnTapeEjectClick" />
+                                <MenuItem Header="_Insert..." c:Shortcuts.Command="Tape.Insert" Click="OnTapeInsertClick" />
+                                <MenuItem x:Name="TapePlayMenuItem" Header="_Play" c:Shortcuts.Command="Tape.Play" Click="OnTapePlayClick" />
+                                <MenuItem x:Name="TapeStopMenuItem" Header="_Stop" c:Shortcuts.Command="Tape.Stop" Click="OnTapeStopClick" />
+                                <MenuItem x:Name="TapeRewindMenuItem" Header="_Rewind" c:Shortcuts.Command="Tape.Rewind" Click="OnTapeRewindClick" />
+                                <MenuItem x:Name="TapeEjectMenuItem" Header="_Eject" c:Shortcuts.Command="Tape.Eject" Click="OnTapeEjectClick" />
                                 <Separator />
-                                <MenuItem Header="Re_cord on an Empty Tape" Click="OnTapeRecordClick" />
-                                <MenuItem x:Name="TapeSaveMenuItem" Header="Sa_ve Recording..." Click="OnTapeSaveClick" />
+                                <MenuItem Header="Re_cord on an Empty Tape" c:Shortcuts.Command="Tape.Record" Click="OnTapeRecordClick" />
+                                <MenuItem x:Name="TapeSaveMenuItem" Header="Sa_ve Recording..." c:Shortcuts.Command="Tape.Save" Click="OnTapeSaveClick" />
                                 <Separator />
-                                <MenuItem x:Name="CassetteFolderMenuItem" Header="Use a _Folder for LOAD and SAVE..." Click="OnCassetteFolderClick" />
-                                <MenuItem x:Name="CassetteFolderOffMenuItem" Header="Stop _Using the Folder" Click="OnCassetteFolderOffClick" />
+                                <MenuItem x:Name="CassetteFolderMenuItem" Header="Use a _Folder for LOAD and SAVE..." c:Shortcuts.Command="Tape.UseFolder" Click="OnCassetteFolderClick" />
+                                <MenuItem x:Name="CassetteFolderOffMenuItem" Header="Stop _Using the Folder" c:Shortcuts.Command="Tape.StopUsingFolder" Click="OnCassetteFolderOffClick" />
                                 <Separator />
-                                <MenuItem x:Name="FastLoadingMenuItem" Header="Full Speed _While Loading" Click="OnFastLoadingClick" />
+                                <MenuItem x:Name="FastLoadingMenuItem" Header="Full Speed _While Loading" c:Shortcuts.Command="Tape.FastLoading" Click="OnFastLoadingClick" />
                             </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Debug">
-                            <MenuItem Header="_Continue, or build and run" InputGesture="F5" Click="OnDebugContinueClick" />
-                            <MenuItem Header="_Build and Run" InputGesture="Ctrl+F5" Click="OnDebugBuildAndRunClick" />
-                            <MenuItem Header="_Stop" InputGesture="Shift+F5" Click="OnDebugPauseClick" />
+                            <MenuItem Header="_Continue, or build and run" c:Shortcuts.Command="Debug.Continue" Click="OnDebugContinueClick" />
+                            <MenuItem Header="_Build and Run" c:Shortcuts.Command="Debug.BuildAndRun" Click="OnDebugBuildAndRunClick" />
+                            <MenuItem Header="_Stop" c:Shortcuts.Command="Debug.Stop" Click="OnDebugPauseClick" />
                             <Separator />
-                            <MenuItem Header="Step _Into" InputGesture="F11" Click="OnStepClick" />
-                            <MenuItem Header="Step _Over" InputGesture="F10" Click="OnStepOverClick" />
-                            <MenuItem Header="Step O_ut" InputGesture="Shift+F11" Click="OnStepOutClick" />
+                            <MenuItem Header="Step _Into" c:Shortcuts.Command="Debug.StepInto" Click="OnStepClick" />
+                            <MenuItem Header="Step _Over" c:Shortcuts.Command="Debug.StepOver" Click="OnStepOverClick" />
+                            <MenuItem Header="Step O_ut" c:Shortcuts.Command="Debug.StepOut" Click="OnStepOutClick" />
                             <Separator />
-                            <MenuItem Header="Step Bac_k" InputGesture="Ctrl+F11" Click="OnStepBackClick" />
-                            <MenuItem Header="Step Back O_ver" InputGesture="Ctrl+Shift+F10" Click="OnStepBackOverClick" />
-                            <MenuItem Header="_Run Back to a Breakpoint" InputGesture="Ctrl+Shift+F5" Click="OnRunBackClick" />
+                            <MenuItem Header="Step Bac_k" c:Shortcuts.Command="Debug.StepBack" Click="OnStepBackClick" />
+                            <MenuItem Header="Step Back O_ver" c:Shortcuts.Command="Debug.StepBackOver" Click="OnStepBackOverClick" />
+                            <MenuItem Header="_Run Back to a Breakpoint" c:Shortcuts.Command="Debug.RunBack" Click="OnRunBackClick" />
                         </MenuItem>
                         <MenuItem x:Name="ConfigMenuItem" Header="_Config">
-                            <MenuItem Header="TVC _Setup..." Click="OnSetupMenuItemClick" />
-                            <MenuItem Header="_Plug-in Configuration..." Click="OnPluginConfigMenuItemClick" />
+                            <MenuItem Header="TVC _Setup..." c:Shortcuts.Command="Config.Setup" Click="OnSetupMenuItemClick" />
+                            <MenuItem Header="_Keyboard Shortcuts..." c:Shortcuts.Command="Config.Shortcuts" Click="OnShortcutsMenuItemClick" />
+                            <MenuItem Header="_Plug-in Configuration..." c:Shortcuts.Command="Config.Plugins" Click="OnPluginConfigMenuItemClick" />
                             <Separator x:Name="ConfigExpansionSeparator" IsVisible="False" />
                         </MenuItem>
                         <MenuItem Header="_View">
-                            <MenuItem Header="_Full Screen" InputGesture="Alt+Enter" Click="OnFullScreenClick" />
-                            <MenuItem Header="Save _Screenshot" InputGesture="F12" Click="OnScreenshotClick" />
-                            <MenuItem Header="_Open the Screenshots Folder" Click="OnScreenshotFolderClick" />
+                            <MenuItem Header="_Full Screen" c:Shortcuts.Command="View.FullScreen" Click="OnFullScreenClick" />
+                            <MenuItem Header="Save _Screenshot" c:Shortcuts.Command="View.Screenshot" Click="OnScreenshotClick" />
+                            <MenuItem Header="_Open the Screenshots Folder" c:Shortcuts.Command="View.ScreenshotFolder" Click="OnScreenshotFolderClick" />
                             <Separator />
                             <MenuItem Header="Tool_bars">
-                                <MenuItem x:Name="EmulationToolbarMenuItem" Header="_Emulation" />
-                                <MenuItem x:Name="DebugToolbarMenuItem" Header="_Debug" />
-                                <MenuItem x:Name="EverydayToolbarMenuItem" Header="_Saves, Picture and Sound" />
+                                <MenuItem x:Name="EmulationToolbarMenuItem" Header="_Emulation" c:Shortcuts.Command="Toolbar.Emulation" />
+                                <MenuItem x:Name="DebugToolbarMenuItem" Header="_Debug" c:Shortcuts.Command="Toolbar.Debug" />
+                                <MenuItem x:Name="EverydayToolbarMenuItem" Header="_Saves, Picture and Sound" c:Shortcuts.Command="Toolbar.Everyday" />
                             </MenuItem>
                             <MenuItem Header="_Theme">
-                                <MenuItem x:Name="DarkThemeMenuItem" Header="_Dark" Click="OnDarkThemeMenuItemClick" />
-                                <MenuItem x:Name="LightThemeMenuItem" Header="_Light" Click="OnLightThemeMenuItemClick" />
+                                <MenuItem x:Name="DarkThemeMenuItem" Header="_Dark" c:Shortcuts.Command="View.DarkTheme" Click="OnDarkThemeMenuItemClick" />
+                                <MenuItem x:Name="LightThemeMenuItem" Header="_Light" c:Shortcuts.Command="View.LightTheme" Click="OnLightThemeMenuItemClick" />
                             </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Windows">
                             <MenuItem Header="_TVC Core">
-                                <MenuItem x:Name="TimingPaneMenuItem" Header="_Timing" Click="OnTimingPaneMenuItemClick" />
-                                <MenuItem x:Name="RegisterPaneMenuItem" Header="_Registers" Click="OnRegisterPaneMenuItemClick" />
-                                <MenuItem x:Name="M6845PaneMenuItem" Header="_M6845" Click="OnM6845PaneMenuItemClick" />
-                                <MenuItem x:Name="AudioPaneMenuItem" Header="_Audio" Click="OnAudioPaneMenuItemClick" />
-                                <MenuItem x:Name="MemoryStatusPaneMenuItem" Header="_Memory Status" Click="OnMemoryStatusPaneMenuItemClick" />
-                                <MenuItem x:Name="ExecutionHistoryPaneMenuItem" Header="_Execution History" Click="OnExecutionHistoryPaneMenuItemClick" />
+                                <MenuItem x:Name="TimingPaneMenuItem" Header="_Timing" c:Shortcuts.Command="Window.Timing" Click="OnTimingPaneMenuItemClick" />
+                                <MenuItem x:Name="RegisterPaneMenuItem" Header="_Registers" c:Shortcuts.Command="Window.Registers" Click="OnRegisterPaneMenuItemClick" />
+                                <MenuItem x:Name="M6845PaneMenuItem" Header="_M6845" c:Shortcuts.Command="Window.M6845" Click="OnM6845PaneMenuItemClick" />
+                                <MenuItem x:Name="AudioPaneMenuItem" Header="_Audio" c:Shortcuts.Command="Window.Audio" Click="OnAudioPaneMenuItemClick" />
+                                <MenuItem x:Name="MemoryStatusPaneMenuItem" Header="_Memory Status" c:Shortcuts.Command="Window.MemoryStatus" Click="OnMemoryStatusPaneMenuItemClick" />
+                                <MenuItem x:Name="ExecutionHistoryPaneMenuItem" Header="_Execution History" c:Shortcuts.Command="Window.ExecutionHistory" Click="OnExecutionHistoryPaneMenuItemClick" />
                             </MenuItem>
                             <MenuItem x:Name="DebuggerWindowsMenuItem" Header="_Debugger" />
                             <Separator />
                             <MenuItem Header="_Tools">
-                                <MenuItem x:Name="BasicEditorPaneMenuItem" Header="_BASIC Editor" Click="OnBasicEditorMenuItemClick" />
-                                <MenuItem x:Name="CpmDiskImageEditorPaneMenuItem" Header="_CP/M Disk Image Editor" Click="OnCpmDiskImageEditorMenuItemClick" />
-                                <MenuItem x:Name="Fat12DiskImageEditorPaneMenuItem" Header="_FAT12 Disk Image Editor" Click="OnFat12DiskImageEditorMenuItemClick" />
+                                <MenuItem x:Name="BasicEditorPaneMenuItem" Header="_BASIC Editor" c:Shortcuts.Command="Window.BasicEditor" Click="OnBasicEditorMenuItemClick" />
+                                <MenuItem x:Name="CpmDiskImageEditorPaneMenuItem" Header="_CP/M Disk Image Editor" c:Shortcuts.Command="Window.CpmDiskImages" Click="OnCpmDiskImageEditorMenuItemClick" />
+                                <MenuItem x:Name="Fat12DiskImageEditorPaneMenuItem" Header="_FAT12 Disk Image Editor" c:Shortcuts.Command="Window.Fat12DiskImages" Click="OnFat12DiskImageEditorMenuItemClick" />
                                 <MenuItem Header="_Assembly IDE">
-                                    <MenuItem x:Name="AsmEditorPaneMenuItem" Header="_Editor" Click="OnAsmEditorMenuItemClick" />
-                                    <MenuItem x:Name="ProjectManagerPaneMenuItem" Header="_Project Manager" Click="OnProjectManagerMenuItemClick" />
-                                    <MenuItem x:Name="ErrorListPaneMenuItem" Header="Error _List" Click="OnErrorListMenuItemClick" />
+                                    <MenuItem x:Name="AsmEditorPaneMenuItem" Header="_Editor" c:Shortcuts.Command="Window.AssemblyEditor" Click="OnAsmEditorMenuItemClick" />
+                                    <MenuItem x:Name="ProjectManagerPaneMenuItem" Header="_Project Manager" c:Shortcuts.Command="Window.ProjectManager" Click="OnProjectManagerMenuItemClick" />
+                                    <MenuItem x:Name="ErrorListPaneMenuItem" Header="Error _List" c:Shortcuts.Command="Window.ErrorList" Click="OnErrorListMenuItemClick" />
                                     <Separator />
-                                    <MenuItem Header="_New Project…" Click="OnIdeNewProjectClick" />
-                                    <MenuItem Header="_Open Project…" Click="OnIdeOpenProjectClick" />
-                                    <MenuItem Header="_Save Project" Click="OnIdeSaveProjectClick" />
+                                    <MenuItem Header="_New Project…" c:Shortcuts.Command="Project.New" Click="OnIdeNewProjectClick" />
+                                    <MenuItem Header="_Open Project…" c:Shortcuts.Command="Project.Open" Click="OnIdeOpenProjectClick" />
+                                    <MenuItem Header="_Save Project" c:Shortcuts.Command="Project.Save" Click="OnIdeSaveProjectClick" />
                                     <Separator />
-                                    <MenuItem Header="_Build" Click="OnIdeBuildClick" />
+                                    <MenuItem Header="_Build" c:Shortcuts.Command="Project.Build" Click="OnIdeBuildClick" />
                                 </MenuItem>
                             </MenuItem>
                             <Separator />
                             <MenuItem x:Name="ExpansionWindowsMenuItem" Header="_Expansions" />
                             <Separator />
                             <MenuItem Header="_Interrupt marker">
-                                <MenuItem x:Name="InterruptMarkerOffMenuItem" Header="_Off" Click="OnInterruptMarkerOffMenuItemClick" />
-                                <MenuItem x:Name="InterruptMarkerLeftArrowMenuItem" Header="_Left arrow" Click="OnInterruptMarkerLeftArrowMenuItemClick" />
-                                <MenuItem x:Name="InterruptMarkerRightArrowMenuItem" Header="_Right arrow" Click="OnInterruptMarkerRightArrowMenuItemClick" />
-                                <MenuItem x:Name="InterruptMarkerHorizontalLineMenuItem" Header="_Horizontal line" Click="OnInterruptMarkerHorizontalLineMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerOffMenuItem" Header="_Off" c:Shortcuts.Command="InterruptMarker.Off" Click="OnInterruptMarkerOffMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerLeftArrowMenuItem" Header="_Left arrow" c:Shortcuts.Command="InterruptMarker.LeftArrow" Click="OnInterruptMarkerLeftArrowMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerRightArrowMenuItem" Header="_Right arrow" c:Shortcuts.Command="InterruptMarker.RightArrow" Click="OnInterruptMarkerRightArrowMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerHorizontalLineMenuItem" Header="_Horizontal line" c:Shortcuts.Command="InterruptMarker.HorizontalLine" Click="OnInterruptMarkerHorizontalLineMenuItemClick" />
                             </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Help">
-                            <MenuItem Header="_About" Click="OnAboutMenuItemClick" />
+                            <MenuItem Header="_About" c:Shortcuts.Command="Help.About" Click="OnAboutMenuItemClick" />
                         </MenuItem>
                     </Menu>
 
@@ -268,7 +270,7 @@
                                     </Viewbox>
                                 </Panel>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnResetClick" ToolTip.Tip="Reset">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnResetClick" c:Shortcuts.Command="Emulation.Reset" c:Shortcuts.Tip="Reset">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource ResetIcon}" Canvas.Left="3" Canvas.Top="3" Width="10" Height="10" Stretch="Uniform" />
@@ -281,7 +283,7 @@
                             </LayoutTransformControl>
                         </views:Toolbar>
                         <views:Toolbar x:Name="DebugToolbar">
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepClick" ToolTip.Tip="Step into (F11): a source line, or an instruction in the disassembly">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepClick" c:Shortcuts.Command="Debug.StepInto" c:Shortcuts.Tip="Step into: a source line, or an instruction in the disassembly">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource StepIntoIcon}" />
@@ -289,7 +291,7 @@
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOverClick" ToolTip.Tip="Step over calls (F10)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOverClick" c:Shortcuts.Command="Debug.StepOver" c:Shortcuts.Tip="Step over calls">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource StepOverIcon}" />
@@ -297,7 +299,7 @@
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOutClick" ToolTip.Tip="Run until the current routine returns (Shift+F11)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOutClick" c:Shortcuts.Command="Debug.StepOut" c:Shortcuts.Tip="Run until the current routine returns">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource StepOutIcon}" />
@@ -307,35 +309,35 @@
                             </Button>
                         </views:Toolbar>
                         <views:Toolbar x:Name="EverydayToolbar">
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnSaveGameClick" ToolTip.Tip="Save the game under a name (F6)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnSaveGameClick" c:Shortcuts.Command="Emulation.SaveGame" c:Shortcuts.Tip="Save the game under a name">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource SaveGameIcon}" />
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnLoadNewestGameClick" ToolTip.Tip="Load the newest save of this game (Shift+F6)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnLoadNewestGameClick" c:Shortcuts.Command="Emulation.LoadNewestSave" c:Shortcuts.Tip="Load the newest save of this game">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource LoadGameIcon}" />
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnScreenshotClick" ToolTip.Tip="Save a picture of the screen (F12)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnScreenshotClick" c:Shortcuts.Command="View.Screenshot" c:Shortcuts.Tip="Save a picture of the screen">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource ScreenshotIcon}" />
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnFullScreenClick" ToolTip.Tip="Full screen (Alt+Enter)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnFullScreenClick" c:Shortcuts.Command="View.FullScreen" c:Shortcuts.Tip="Full screen">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path Classes="toolbar-icon" Data="{StaticResource FullScreenIcon}" />
                                     </Canvas>
                                 </Viewbox>
                             </Button>
-                            <Button Classes="toolbar-button" Focusable="False" Click="OnMuteClick" ToolTip.Tip="Sound on or off (Shift+F8)">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnMuteClick" c:Shortcuts.Command="Sound.Mute" c:Shortcuts.Tip="Sound on or off">
                                 <Viewbox Width="24" Height="24">
                                     <Canvas Width="16" Height="16">
                                         <Path x:Name="SpeakerIcon" Classes="toolbar-icon" Data="{StaticResource SpeakerIcon}" />

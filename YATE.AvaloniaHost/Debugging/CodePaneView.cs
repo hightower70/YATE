@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using YATE.AvaloniaHost.Commands;
 
 namespace YATE.AvaloniaHost.Debugging;
 
@@ -17,7 +18,7 @@ public abstract class CodePaneView : DebugPaneView
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        if (e.Key == Key.G && e.KeyModifiers == KeyModifiers.Control)
+        if (Shortcuts.Current.FindCommand(e) == ShortcutMap.GoTo)
         {
             GoToInput.Focus();
             GoToInput.SelectAll();

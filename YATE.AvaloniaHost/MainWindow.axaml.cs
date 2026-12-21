@@ -17,6 +17,7 @@ using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using YATE.AvaloniaHost.Commands;
 using YATE.AvaloniaHost.Debugging;
 using YATE.AvaloniaHost.Docking;
 using Dock.Model.Mvvm;
@@ -173,7 +174,7 @@ public partial class MainWindow : Window
         InitializeDockLayout();
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
-        KeyDownEvent.AddClassHandler<HostWindow>(HandleDebugKey, RoutingStrategies.Tunnel);
+        KeyDownEvent.AddClassHandler<HostWindow>(HandleShortcut, RoutingStrategies.Tunnel);
         _videoPresenter = new AvaloniaVideoPresenter(_displayPane);
         ApplyTvcConfigurationToCore(_windowPlacementSettings.LoadTvcConfiguration());
         ApplyExpansionSettingsToCore(_windowPlacementSettings.LoadExpansionSettings());
@@ -196,7 +197,7 @@ public partial class MainWindow : Window
         InitializeToolbars();
         InitializeEverydayControls();
         LoadKeyMap();
-        ShowRunState(isRunning: false);
+        LoadShortcuts();
         Opened += (_, _) =>
         {
             if (!_isRunning)
@@ -2850,6 +2851,7 @@ public partial class MainWindow : Window
             {
                 menuItem = new MenuItem();
                 menuItem.Click += (_, _) => ToggleToolPane(tool);
+                Shortcuts.SetCommand(menuItem, "Card." + toolWindow.UniqueId);
                 EnsureExpansionMenuItemsCollection().Add(menuItem);
                 _expansionToolMenuItems[toolWindow.UniqueId] = menuItem;
             }

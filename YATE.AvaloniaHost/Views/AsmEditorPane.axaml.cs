@@ -9,6 +9,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using AvaloniaEdit.Highlighting;
 using AvaloniaEdit.Highlighting.Xshd;
+using YATE.AvaloniaHost.Commands;
 using YATE.AvaloniaHost.Debugging;
 using YATE.AvaloniaHost.Ide;
 using YATE.AvaloniaHost.ViewModels;
@@ -89,12 +90,13 @@ public partial class AsmEditorPane : UserControl
     private void OnEditorKeyDown(object? sender, KeyEventArgs e)
     {
         int line = Editor.TextArea.Caret.Line;
-        if (e is { Key: Key.F9, KeyModifiers: KeyModifiers.None })
+        string? command = Shortcuts.Current.FindCommand(e);
+        if (command == ShortcutMap.ToggleBreakpoint)
         {
             ViewModel?.ToggleBreakpoint(line);
             e.Handled = true;
         }
-        else if (e is { Key: Key.F10, KeyModifiers: KeyModifiers.Control })
+        else if (command == ShortcutMap.RunToCaret)
         {
             ViewModel?.RunToLine(line);
             e.Handled = true;

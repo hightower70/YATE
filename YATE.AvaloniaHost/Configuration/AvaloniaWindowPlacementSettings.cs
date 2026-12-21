@@ -436,6 +436,45 @@ internal sealed class AvaloniaWindowPlacementSettings
         document.Save(_configFileName);
     }
 
+    /// <returns>The keys of each command that the user has changed.</returns>
+    internal IReadOnlyDictionary<string, string> LoadShortcuts()
+    {
+        var shortcuts = new Dictionary<string, string>();
+        try
+        {
+            IEnumerable<XElement> elements = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element("Shortcuts")?
+                .Elements("Shortcut") ?? [];
+            foreach (XElement element in elements)
+            {
+                if (element.Attribute("Command")?.Value is { Length: > 0 } command)
+                {
+                    shortcuts[command] = element.Attribute("Keys")?.Value ?? string.Empty;
+                }
+            }
+        }
+        catch
+        {
+            // Then the default ones are used.
+        }
+
+        return shortcuts;
+    }
+
+    internal void SaveShortcuts(IReadOnlyDictionary<string, string> shortcuts)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement emulator = GetOrCreateElement(GetOrCreateElement(document, RootElementName), EmulatorElementName);
+        GetOrCreateElement(emulator, "Shortcuts").ReplaceNodes(shortcuts
+            .OrderBy(entry => entry.Key, StringComparer.Ordinal)
+            .Select(entry => new XElement("Shortcut", new XAttribute("Command", entry.Key), new XAttribute("Keys", entry.Value))));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
     /// <returns>0 to 100.</returns>
     internal double LoadVolume()
     {

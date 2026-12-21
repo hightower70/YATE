@@ -164,7 +164,7 @@ Each phase ends with a working emulator and a check that proves it.
 - Windows > Debugger: two disassemblies, three memory views, breakpoints, call stack, watches, symbols, and an LST listing (as in the WPF version, now for sjasmplus and sjasm). They share a dock below the display, can float, and keep their state.
 - Disassembly, listing and memory show what the CPU sees, any bank, or any page of a cartridge or card, paged in or not. A breakpoint can belong to one page.
 - Editor: breakpoints in the margin that move with the text, and the line that is executed next.
-- Keys: F5 continue (or build and run), Ctrl+F5 build and run, Shift+F5 stop, F9 breakpoint, F10 over, F11 into, Shift+F11 out, Ctrl+F10 run to the caret. Steps go by source line, or by instruction while the disassembly or listing has the focus.
+- Keys: F5 continue (or build and run), Ctrl+F5 build and run, Shift+F5 stop, F9 breakpoint, F10 over, F11 into, Shift+F11 out, Ctrl+F10 run to the caret; Config > Keyboard Shortcuts changes them. Steps go by source line, or by instruction while the disassembly or listing has the focus.
 - **Done when:** an assembly project can be debugged at source level entirely in the GUI.
 - **Fixed on the way:** keys typed in a tool window went to the TVC while the display was in front; a key held while another window came up stayed pressed in the TVC; closing the main window did not end the program while a window floated.
 - **Left open:** the call stack is a guess from return addresses on the stack; breakpoints are not saved with the project; source level needs sjasmplus (other compilers have the LST view).

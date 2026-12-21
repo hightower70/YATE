@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using YATE.AvaloniaHost.Commands;
 using YATE.AvaloniaHost.Views;
 
 namespace YATE.AvaloniaHost.Debugging;
@@ -30,10 +31,12 @@ public partial class MemoryPane : DebugPaneView
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
-        TextBox? box = e.KeyModifiers != KeyModifiers.Control ? null
-            : e.Key == Key.G ? GoToBox
-            : e.Key == Key.F ? FindBox
-            : null;
+        TextBox? box = Shortcuts.Current.FindCommand(e) switch
+        {
+            ShortcutMap.GoTo => GoToBox,
+            ShortcutMap.Find => FindBox,
+            _ => null
+        };
         if (box is not null)
         {
             box.Focus();

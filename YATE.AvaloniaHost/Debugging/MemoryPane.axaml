@@ -1,6 +1,7 @@
 <d:DebugPaneView xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:c="using:YATE.AvaloniaHost.Commands"
              xmlns:views="using:YATE.AvaloniaHost.Views"
              x:Class="YATE.AvaloniaHost.Debugging.MemoryPane"
              x:DataType="d:MemoryPaneViewModel">
@@ -9,9 +10,9 @@
             <WrapPanel ItemSpacing="4" LineSpacing="4">
                 <d:MemorySelector DataContext="{Binding Memory}" />
                 <TextBox x:Name="GoToBox" Width="130" PlaceholderText="Go to…" KeyDown="OnGoToKeyDown"
-                         ToolTip.Tip="Address, name, register or expression, then Enter (Ctrl+G)" />
+                         c:Shortcuts.Command="Pane.GoTo" c:Shortcuts.Tip="Address, name, register or expression, then Enter" />
                 <TextBox x:Name="FindBox" Width="150" PlaceholderText="Find…" KeyDown="OnFindKeyDown"
-                         ToolTip.Tip="Hex bytes, or text in quotes, then Enter (Ctrl+F). Shift+Enter looks backwards" />
+                         c:Shortcuts.Command="Pane.Find" c:Shortcuts.Tip="Hex bytes, or text in quotes, then Enter. Shift+Enter looks backwards" />
             </WrapPanel>
         </Border>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto">

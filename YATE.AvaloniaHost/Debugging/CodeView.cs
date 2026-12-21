@@ -8,6 +8,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
+using YATE.AvaloniaHost.Commands;
 
 namespace YATE.AvaloniaHost.Debugging;
 
@@ -361,6 +362,22 @@ public sealed class CodeView : Grid
             bool control = e.KeyModifiers.HasFlag(KeyModifiers.Control);
             int caret = _view._caret;
             e.Handled = true;
+            switch (Shortcuts.Current.FindCommand(e))
+            {
+                case ShortcutMap.ToggleBreakpoint when caret >= 0:
+                    rows.ToggleBreakpoint(caret);
+                    return;
+                case ShortcutMap.RunToCaret when caret >= 0:
+                    rows.RunTo(caret);
+                    return;
+                case ShortcutMap.FollowAddress when caret >= 0:
+                    rows.Activate(caret);
+                    return;
+                case ShortcutMap.GoBack:
+                    rows.GoBack();
+                    return;
+            }
+
             switch (e.Key)
             {
                 case Key.Up:
@@ -386,18 +403,6 @@ public sealed class CodeView : Grid
                     break;
                 case Key.Right:
                     _view.ScrollSideways(SidewaysColumns);
-                    break;
-                case Key.F9 when caret >= 0:
-                    rows.ToggleBreakpoint(caret);
-                    break;
-                case Key.F10 when control && caret >= 0:
-                    rows.RunTo(caret);
-                    break;
-                case Key.Enter when caret >= 0:
-                    rows.Activate(caret);
-                    break;
-                case Key.Back:
-                    rows.GoBack();
                     break;
                 case Key.C when control:
                     _view.CopySelection();

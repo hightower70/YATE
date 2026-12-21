@@ -11,6 +11,7 @@ using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using YATE.AvaloniaHost.Commands;
 using YATE.AvaloniaHost.Configuration;
 using YATE.AvaloniaHost.Dialogs;
 using YATE.AvaloniaHost.ViewModels;
@@ -359,35 +360,31 @@ public partial class Fat12DiskImageEditorPane : UserControl
             return;
         }
 
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.F)
+        switch (Shortcuts.Current.FindCommand(e))
         {
-            HexSearchTextBox.Focus();
-            HexSearchTextBox.SelectAll();
-            e.Handled = true;
-            return;
-        }
-
-        if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.G)
-        {
-            GoToOffsetTextBox.Focus();
-            GoToOffsetTextBox.SelectAll();
-            e.Handled = true;
-            return;
-        }
-
-        if (e.Key == Key.F3)
-        {
-            if (e.KeyModifiers.HasFlag(KeyModifiers.Shift))
-            {
+            case ShortcutMap.Find:
+                HexSearchTextBox.Focus();
+                HexSearchTextBox.SelectAll();
+                break;
+            case ShortcutMap.GoTo:
+                GoToOffsetTextBox.Focus();
+                GoToOffsetTextBox.SelectAll();
+                break;
+            case ShortcutMap.FindPrevious:
                 OnFindPreviousClick(sender, e);
-            }
-            else if (_lastSearchPattern is not null)
-            {
-                FindPattern(_lastSearchPattern, forward: true);
-            }
+                break;
+            case ShortcutMap.FindNext:
+                if (_lastSearchPattern is not null)
+                {
+                    FindPattern(_lastSearchPattern, forward: true);
+                }
 
-            e.Handled = true;
+                break;
+            default:
+                return;
         }
+
+        e.Handled = true;
     }
 
     private void ReportPasteResult(HexEditorPasteResult result)
