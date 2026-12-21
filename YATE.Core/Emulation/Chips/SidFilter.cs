@@ -4,9 +4,9 @@ using YATE.Core.Emulation.States;
 namespace YATE.Core.Emulation.Chips;
 
 /// <summary>
-/// The MOS 6581 SID analog filter, ported from reSID 0.16 (Dag Lem, GPL). A state-variable filter
+/// The SID analog filter, ported from reSID 0.16 (Dag Lem, GPL). A state-variable filter
 /// (low-/band-/high-pass) with resonance and per-voice routing, driven by the 6581's characteristic
-/// non-linear cutoff curve (including the famous FC=1023/1024 discontinuity). It is clocked once per
+/// non-linear cutoff curve (including the famous FC=1023/1024 discontinuity), or the 8580's nearly straight one. It is clocked once per
 /// SID cycle alongside the oscillators and envelopes.
 /// <para>
 /// The real TVC256k++ vSID is documented as filter-less; this is an optional enhancement for
@@ -29,7 +29,18 @@ internal sealed class SidFilter : IPortableTvcState
         { 2047, 18000 }, { 2047, 18000 }
     };
 
-    private readonly int[] _f0 = new int[TableSize]; // cutoff frequency (Hz) per 11-bit FC
+    // The 8580's {FC, Hz}, both ends repeated
+    private static readonly int[,] Points8580 =
+    {
+        { 0, 0 }, { 0, 0 }, { 128, 800 }, { 256, 1600 }, { 384, 2500 }, { 512, 3300 }, { 640, 4100 }, { 768, 4800 },
+        { 896, 5600 }, { 1024, 6500 }, { 1152, 7500 }, { 1280, 8400 }, { 1408, 9200 }, { 1536, 9800 }, { 1664, 10500 },
+        { 1792, 11000 }, { 1920, 11700 }, { 2047, 12500 }, { 2047, 12500 }
+    };
+
+    private static readonly int[] Cutoffs6581 = BuildCutoffTable(Points6581);
+    private static readonly int[] Cutoffs8580 = BuildCutoffTable(Points8580);
+
+    private int[] _f0 = Cutoffs6581; // cutoff frequency (Hz) per 11-bit FC
 
     private uint _clock = 985337;
 
@@ -45,9 +56,14 @@ internal sealed class SidFilter : IPortableTvcState
 
     public SidFilter()
     {
-        BuildCutoffTable();
         SetW0();
         SetQ();
+    }
+
+    public void SetModel(bool is8580)
+    {
+        _f0 = is8580 ? Cutoffs8580 : Cutoffs6581;
+        SetW0();
     }
 
     public void SetClock(uint clock)
@@ -164,25 +180,28 @@ internal sealed class SidFilter : IPortableTvcState
         _1024DivQ = (int)(1024.0 / (0.707 + (1.0 * _res / 0x0F)));
     }
 
-    // --- 6581 cutoff table (reSID cubic spline through Points6581) ---
+    // --- cutoff tables (reSID cubic spline through the points) ---
 
-    private void BuildCutoffTable()
+    private static int[] BuildCutoffTable(int[,] points)
     {
-        int count = Points6581.GetLength(0);
+        var table = new int[TableSize];
+        int count = points.GetLength(0);
         // reSID iterates p0..p3 over the points, plotting each p1->p2 segment, stopping when p2 hits
         // the final (repeated) endpoint.
         for (int i = 0; i <= count - 4; i++)
         {
-            InterpolateSegment(i);
+            InterpolateSegment(points, i, table);
         }
+
+        return table;
     }
 
-    private void InterpolateSegment(int i)
+    private static void InterpolateSegment(int[,] points, int i, int[] table)
     {
-        double x0 = Points6581[i, 0], y0 = Points6581[i, 1];
-        double x1 = Points6581[i + 1, 0], y1 = Points6581[i + 1, 1];
-        double x2 = Points6581[i + 2, 0], y2 = Points6581[i + 2, 1];
-        double x3 = Points6581[i + 3, 0], y3 = Points6581[i + 3, 1];
+        double x0 = points[i, 0], y0 = points[i, 1];
+        double x1 = points[i + 1, 0], y1 = points[i + 1, 1];
+        double x2 = points[i + 2, 0], y2 = points[i + 2, 1];
+        double x3 = points[i + 3, 0], y3 = points[i + 3, 1];
 
         if (x1 == x2)
         {
@@ -210,10 +229,10 @@ internal sealed class SidFilter : IPortableTvcState
             k2 = (y3 - y1) / (x3 - x1);
         }
 
-        PlotCubic(x1, y1, x2, y2, k1, k2);
+        PlotCubic(x1, y1, x2, y2, k1, k2, table);
     }
 
-    private void PlotCubic(double x1, double y1, double x2, double y2, double k1, double k2)
+    private static void PlotCubic(double x1, double y1, double x2, double y2, double k1, double k2, int[] table)
     {
         double dx = x2 - x1;
         double dy = y2 - y1;
@@ -228,7 +247,7 @@ internal sealed class SidFilter : IPortableTvcState
             int index = (int)x;
             if ((uint)index < TableSize)
             {
-                _f0[index] = y < 0 ? 0 : (int)y;
+                table[index] = y < 0 ? 0 : (int)y;
             }
         }
     }

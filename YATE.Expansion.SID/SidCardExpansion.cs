@@ -5,10 +5,12 @@ using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SID;
 
-/// <summary>A SID (MOS 6581) with its filter at the ports from E0h on, without a slot.</summary>
+/// <summary>A SID (MOS 6581 or 8580) with its filter at the ports from E0h on, without a slot.</summary>
 public sealed class SidCardExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "SID";
+    public const string ModelSettingName = "Model";
+    public const string ClockSettingName = "Clock";
 
     private const ushort FirstPort = 0xe0;
     private const int WritableRegisters = 25;
@@ -19,6 +21,36 @@ public sealed class SidCardExpansion : IPortableTvcExpansion, IPortableTvcState
     private PortableTvcCore? _core;
     private int _audioChannel = -1;
     private byte _bus;
+    private ulong _busTime; // when the bus got its value, in T-states
+
+    /// <param name="model">The chip: a 6581 (as in WinTVC) or an 8580.</param>
+    /// <param name="clock">Its clock in Hz; a PAL Commodore 64's by default, as in WinTVC.</param>
+    public SidCardExpansion(SidModel model = SidModel.Mos6581, uint clock = Sid.PalC64Clock)
+    {
+        if (model == SidModel.Vsid)
+        {
+            throw new ArgumentOutOfRangeException(nameof(model), "The card has a 6581 or an 8580.");
+        }
+
+        _chip.Model = model;
+        _chip.Clock = clock;
+    }
+
+    /// <summary>The chip of a setting: "8580" or else the 6581.</summary>
+    public static SidModel ParseModel(string? setting) => setting?.Trim() == "8580" ? SidModel.Mos8580 : SidModel.Mos6581;
+
+    /// <summary>The clock of a setting in Hz, or a PAL Commodore 64's if it is missing or out of range.</summary>
+    public static uint ParseClock(string? setting) =>
+        uint.TryParse(setting, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out uint clock) &&
+        clock is >= Sid.MinimumClock and <= Sid.MaximumClock ? clock : Sid.PalC64Clock;
+
+    public static string FormatModel(SidModel model) => model == SidModel.Mos8580 ? "8580" : "6581";
+
+    public SidModel Model => _chip.Model;
+    public uint Clock => _chip.Clock;
+
+    // How long the bus keeps a value, in chip clocks (reSID's databus_ttl)
+    private uint BusLifetime => Model == SidModel.Mos8580 ? 0xa2000u : 0x1d00u;
 
     public string Id => ExpansionId;
     public string DisplayName => "SID Sound Card";
@@ -61,8 +93,18 @@ public sealed class SidCardExpansion : IPortableTvcExpansion, IPortableTvcState
 
     public void SyncState(StateArchive archive)
     {
+        if (archive.Format >= 4)
+        {
+            archive.Expect((int)Model, $"The saved state was made with the SID card's other chip.");
+            archive.Expect(Clock, "The saved state was made with the SID card at another clock.");
+        }
+
         _chip.SyncState(archive);
         archive.Sync(ref _bus);
+        if (archive.Format >= 4)
+        {
+            archive.Sync(ref _busTime);
+        }
     }
 
     private void Reset()
@@ -80,7 +122,7 @@ public sealed class SidCardExpansion : IPortableTvcExpansion, IPortableTvcState
         }
 
         AdvanceAudio();
-        _bus = data;
+        SetBus(data);
         _chip.WriteRegister(GetRegister(address), data);
     }
 
@@ -96,10 +138,20 @@ public sealed class SidCardExpansion : IPortableTvcExpansion, IPortableTvcState
         int register = GetRegister(address);
         if (register >= FirstPaddle)
         {
-            _bus = register < FirstPaddle + 2 ? (byte)0xff : _chip.ReadRegister(register);
+            SetBus(register < FirstPaddle + 2 ? (byte)0xff : _chip.ReadRegister(register));
+        }
+        else if (_core is { } core && (core.TotalTStates - _busTime) * Clock / PortableTvcCore.CpuClock > BusLifetime)
+        {
+            _bus = 0; // the value faded away
         }
 
         data = _bus;
+    }
+
+    private void SetBus(byte value)
+    {
+        _bus = value;
+        _busTime = _core?.TotalTStates ?? 0;
     }
 
     /// <summary>The 2dfx has two of the same ports.</summary>

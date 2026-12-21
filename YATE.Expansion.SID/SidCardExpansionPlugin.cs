@@ -14,11 +14,14 @@ public sealed class SidCardExpansionPlugin : IAvaloniaTvcExpansionPlugin
         IReadOnlyDictionary<string, string> settings,
         IExpansionHostServices hostServices)
     {
-        return new SidCardExpansion();
+        settings.TryGetValue(SidCardExpansion.ModelSettingName, out string? model);
+        settings.TryGetValue(SidCardExpansion.ClockSettingName, out string? clock);
+        return new SidCardExpansion(SidCardExpansion.ParseModel(model), SidCardExpansion.ParseClock(clock));
     }
 
     public IEnumerable<AvaloniaSetupPageInfo> GetSetupPages() =>
     [
+        new AvaloniaSetupPageInfo("Config", typeof(SidCardConfigPage)),
         new AvaloniaSetupPageInfo("Information", typeof(SidCardInformationPage)),
         new AvaloniaSetupPageInfo("About", typeof(SidCardAboutPage))
     ];

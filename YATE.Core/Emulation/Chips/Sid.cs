@@ -2,6 +2,19 @@ using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
+/// <summary>Which SID a <see cref="Sid"/> is.</summary>
+public enum SidModel
+{
+    /// <summary>The TVC256k++'s vSID: centred voices, no output stage.</summary>
+    Vsid,
+
+    /// <summary>The first SID: its voices and mixer have a DC level, so volume writes click (and play samples).</summary>
+    Mos6581,
+
+    /// <summary>The later SID: centred voices and a nearly straight filter curve up to 12.5 kHz.</summary>
+    Mos8580
+}
+
 /// <summary>
 /// Compact emulation of the MOS 6581/8580 SID sound chip (the TVC256k++ "vSID").
 ///
@@ -16,6 +29,11 @@ public sealed class Sid : IPortableTvcState
     public const int RegisterCount = 32;
     private const int VoiceCount = 3;
     private const uint DefaultClock = 985337; // vSID clock in Hz (per the card documentation)
+
+    /// <summary>A PAL Commodore 64's SID clock, as WinTVC and FreeTVC give their SID cards.</summary>
+    public const uint PalC64Clock = 985_248;
+    public const uint MinimumClock = 100_000;
+    public const uint MaximumClock = 4_000_000;
     private const uint AccumulatorMask = 0x00FFFFFF;
 
     // reSID envelope rate-counter periods, indexed by the 4-bit attack/decay/release value.
@@ -69,6 +87,51 @@ public sealed class Sid : IPortableTvcState
     private byte _volume;          // master volume 0..15
     private bool _voice3Off;       // MODE/VOL bit 7
     private bool _filterEnabled;   // config: engage the (otherwise absent) analog filter
+    private SidModel _model;
+
+    // The voice outputs' zero and DC, and the mixer's DC, as reSID 0.16 has them
+    private int _waveZero = 0x800;
+    private int _voiceDc;
+    private int _mixerDc;
+
+    // The output stage of the real chips (reSID's external filter): a 16 kHz low-pass and a 16 Hz high-pass
+    private int _outputLowPass;
+    private int _outputHighPass;
+    private int _outputLowPassW0;
+    private int _outputHighPassW0;
+
+    /// <summary>The chip; the vSID by default. The model is a setting, not part of the state.</summary>
+    public SidModel Model
+    {
+        get => _model;
+        set
+        {
+            _model = value;
+            _filter.SetModel(value == SidModel.Mos8580);
+            (_waveZero, _voiceDc, _mixerDc) = value == SidModel.Mos6581 ? (0x380, 0x800 * 0xff, -0xfff * 0xff / 18) : (0x800, 0, 0);
+        }
+    }
+
+    /// <summary>The chip's clock in Hz, from <see cref="MinimumClock"/> to <see cref="MaximumClock"/>. Every pitch follows it.</summary>
+    public uint Clock
+    {
+        get => _clock;
+        set
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(value, MinimumClock);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(value, MaximumClock);
+            _clock = value;
+            _filter.SetClock(value);
+            SetOutputStage();
+        }
+    }
+
+    // reSID's w0 = 1/RC scaled by 2^20 per chip clock: 100 000 for the low-pass, 100 for the high-pass
+    private void SetOutputStage()
+    {
+        _outputLowPassW0 = (int)Math.Round(100_000.0 * (1 << 20) / _clock);
+        _outputHighPassW0 = (int)Math.Round(100.0 * (1 << 20) / _clock);
+    }
 
     /// <summary>
     /// Enables the 6581 analog filter. The real vSID is filter-less, so this is off by default and
@@ -92,6 +155,7 @@ public sealed class Sid : IPortableTvcState
     {
         _sampleRate = sampleRate == 0 ? 44_100 : sampleRate;
         _filter.SetClock(_clock);
+        SetOutputStage();
         Reset();
     }
 
@@ -101,6 +165,7 @@ public sealed class Sid : IPortableTvcState
         _cycleAccumulator = 0;
         _volume = 0;
         _voice3Off = false;
+        _outputLowPass = _outputHighPass = 0;
         _filter.Reset();
         foreach (Voice voice in _voices)
         {
@@ -156,6 +221,11 @@ public sealed class Sid : IPortableTvcState
         }
 
         _synthesizer.SyncState(archive);
+        if (archive.Format >= 4)
+        {
+            archive.Sync(ref _outputLowPass);
+            archive.Sync(ref _outputHighPass);
+        }
     }
 
     /// <summary>Writes a SID register (0..24). vSID keeps all registers, so writes are stored.</summary>
@@ -285,9 +355,9 @@ public sealed class Sid : IPortableTvcState
     private int MixVoices()
     {
         // The per-cycle voice outputs, centred and with their envelopes.
-        int voice1 = (_voices[0].WaveformOutput - 2048) * _voices[0].Envelope;
-        int voice2 = (_voices[1].WaveformOutput - 2048) * _voices[1].Envelope;
-        int voice3 = (_voices[2].WaveformOutput - 2048) * _voices[2].Envelope;
+        int voice1 = (_voices[0].WaveformOutput - _waveZero) * _voices[0].Envelope + _voiceDc;
+        int voice2 = (_voices[1].WaveformOutput - _waveZero) * _voices[1].Envelope + _voiceDc;
+        int voice3 = (_voices[2].WaveformOutput - _waveZero) * _voices[2].Envelope + _voiceDc;
         int sample;
         if (_filterEnabled)
         {
@@ -302,7 +372,19 @@ public sealed class Sid : IPortableTvcState
 
         // sample range: 3 voices * 2048 * 255 ~= ±1.56M; scale down and apply master volume. The
         // filter path uses the same 20-bit scale so switching the filter on/off keeps the level.
-        return sample * _volume / (15 * 48);
+        if (_model == SidModel.Vsid)
+        {
+            return sample * _volume / (15 * 48);
+        }
+
+        // A real chip: the volume scales the DC too, and the output stage takes the DC away again. Like reSID, it
+        // leaves half of the range for the DC and the resonance, so a click on top of three loud voices does not clip.
+        int input = (sample + _mixerDc) * _volume;
+        int output = _outputLowPass - _outputHighPass;
+        int lowPass = _outputLowPass;
+        _outputLowPass += (int)(((long)_outputLowPassW0 * (input - lowPass)) >> 20);
+        _outputHighPass += (int)(((long)_outputHighPassW0 * (lowPass - _outputHighPass)) >> 20);
+        return output / (15 * 96);
     }
 
     private void ClockOscillators()
