@@ -1,5 +1,6 @@
 using System.IO;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
 
 namespace YATE.Expansion.NanoSD;
@@ -8,11 +9,12 @@ namespace YATE.Expansion.NanoSD;
 /// NanoSD card emulation class. Presents a banked ROM at the card memory window and forwards
 /// port access to the emulated Arduino co-processor.
 /// </summary>
-internal sealed class NanoSDCard : IPortableTvcCard, IDisposable
+internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, IDisposable
 {
     #region · Constants ·
 
     private const int RomPageSize = 8192;
+    private const int FirstRomAddress = 0xc000;
     private const int MaxRomSize = 64 * 1024;
     private const string RomResourceName = "YATE.Expansion.NanoSD.Resources.NanoSDROM-v0.33.bin";
 
@@ -68,6 +70,11 @@ internal sealed class NanoSDCard : IPortableTvcCard, IDisposable
     }
 
     #region · IPortableTvcCard implementation ·
+
+    public int PageCount => (MaxRomSize - FirstRomAddress) / RomPageSize;
+    public int PageIndex => (_memoryHighAddress - FirstRomAddress) / RomPageSize;
+
+    public byte PeekPage(int page, ushort pageAddress) => _rom[pageAddress | (FirstRomAddress + page * RomPageSize)];
 
     public byte MemoryRead(ushort pageAddress)
     {

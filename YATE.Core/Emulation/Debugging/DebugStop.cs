@@ -2,6 +2,13 @@
 
 namespace YATE.Core.Emulation.Debugging;
 
+public enum StepKind
+{
+    Into,
+    Over,
+    Out
+}
+
 public enum DebugStopReason
 {
     Breakpoint,

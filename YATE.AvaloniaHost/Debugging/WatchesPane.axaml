@@ -1,0 +1,42 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.WatchesPane"
+             x:DataType="d:WatchesPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectionMode="Multiple" Background="Transparent" KeyDown="OnListKeyDown">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:WatchItem">
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="10">
+                        <TextBlock Text="{Binding Expression}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" Classes.changed="{Binding IsChanged}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="6,4">
+            <TextBox Text="{Binding NewExpression}" PlaceholderText="HL, [score], w[1A00h]…" KeyDown="OnInputKeyDown"
+                     ToolTip.Tip="A register, a name, [address] for a byte, w[address] for a word, or a calculation with them" />
+            <Button Grid.Column="1" Classes="emulator-command" Content="Add" Click="OnAddClick" />
+            <Button Grid.Column="2" Classes="emulator-command" Content="Remove" Click="OnRemoveClick" />
+        </Grid>
+    </Grid>
+</d:DebugPaneView>

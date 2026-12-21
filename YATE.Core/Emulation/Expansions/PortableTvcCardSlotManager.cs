@@ -44,6 +44,8 @@ public sealed class PortableTvcCardSlotManager
         _cards[slotIndex] = null;
     }
 
+    public IPortableTvcCard GetCard(int slotIndex) => IsValidSlot(slotIndex) ? _cards[slotIndex] : null;
+
     public byte MemoryRead(int slotIndex, ushort pageAddress)
     {
         return IsValidSlot(slotIndex) && _cards[slotIndex] is { } card

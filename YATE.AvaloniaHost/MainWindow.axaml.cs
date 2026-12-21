@@ -13,9 +13,11 @@ using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
 using Dock.Model.Controls;
 using Dock.Model.Core;
+using YATE.AvaloniaHost.Debugging;
 using YATE.AvaloniaHost.Docking;
 using Dock.Model.Mvvm;
 using Dock.Model.Mvvm.Controls;
@@ -162,13 +164,16 @@ public partial class MainWindow : Window
         // collapse -> close-window teardown, which throws a NullReferenceException when a floated tool
         // window is closed with the X (Dock 12.0.0.2, FactoryBase.CloseDockable).
         _dockFactory.HideToolsOnClose = true;
+        _debugger = new DebuggerController(_session, _ideController, this);
         InitializeDockLayout();
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
+        KeyDownEvent.AddClassHandler<HostWindow>(HandleDebugKey, RoutingStrategies.Tunnel);
         _videoPresenter = new AvaloniaVideoPresenter(_displayPane);
         ApplyTvcConfigurationToCore(_windowPlacementSettings.LoadTvcConfiguration());
         ApplyExpansionSettingsToCore(_windowPlacementSettings.LoadExpansionSettings());
         _session.ColdReset();
+        RestoreDebugPanes();
         RefreshDisplayMouseCaptureState();
         Activated += OnActivated;
         Deactivated += OnDeactivated;
@@ -557,6 +562,8 @@ public partial class MainWindow : Window
             }
         }
 
+        DebuggerSettings debuggerSettings = _windowPlacementSettings.LoadDebuggerSettings();
+        CreateDebugDock(debuggerSettings);
         var mainDock = new ProportionalDock
         {
             Id = "MainDock",
@@ -702,6 +709,7 @@ public partial class MainWindow : Window
             _dockFactory.HideDockable(errorListTool);
         }
 
+        HideClosedDebugTools(debuggerSettings);
         _mainDockControl = new DockControl
         {
             AutoCreateDataTemplates = true,
@@ -742,7 +750,7 @@ public partial class MainWindow : Window
 
     private IDockable CreateVerticalDock(DocumentDock documentDock, ToolDock? topDock, ToolDock? bottomDock)
     {
-        if (topDock is null && bottomDock is null)
+        if (topDock is null && bottomDock is null && _debugDock is null)
         {
             return documentDock;
         }
@@ -767,8 +775,10 @@ public partial class MainWindow : Window
                 canDrag: true,
                 canDrop: true),
             VisibleDockables = CreateVerticalDockables(documentDock, topDock, bottomDock),
-            ActiveDockable = documentDock
+            ActiveDockable = documentDock,
+            Proportion = documentDock.Proportion // its width; the docks above and below share the height
         };
+        documentDock.Proportion = _debugDock is { Proportion: < 1 } dock ? 1 - dock.Proportion : double.NaN;
 
         return verticalDock;
     }
@@ -788,6 +798,12 @@ public partial class MainWindow : Window
         {
             dockables.Add(_dockFactory.CreateProportionalDockSplitter());
             dockables.Add(bottomDock);
+        }
+
+        if (_debugDock is not null)
+        {
+            dockables.Add(_dockFactory.CreateProportionalDockSplitter());
+            dockables.Add(_debugDock);
         }
 
         return dockables;
@@ -945,7 +961,7 @@ public partial class MainWindow : Window
     {
         ToolDock? currentTimingDock = GetTimingToolDock();
         double displayProportion = NormalizeDockProportion(
-            _documentDock?.Proportion,
+            _documentDock?.Owner is ProportionalDock { Orientation: Orientation.Vertical } vertical ? vertical.Proportion : _documentDock?.Proportion,
             AvaloniaDockLayoutSettings.Default.DisplayProportion);
         double timingProportion = NormalizeDockProportion(
             currentTimingDock?.Proportion,
@@ -974,6 +990,7 @@ public partial class MainWindow : Window
             IsDockableVisible(_errorListTool)));
         SaveCpmDiskImageEditorWindowPlacement();
         SaveFat12DiskImageEditorWindowPlacement();
+        SaveDebugPanes();
         _windowPlacementSettings.SaveBasicEditorSettings(new AvaloniaBasicEditorSettings(_basicEditorPane.IsAutoSyncEnabled));
     }
 
@@ -1173,44 +1190,6 @@ public partial class MainWindow : Window
         Close();
     }
 
-    private void OnRunClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        _isRunning = !_isRunning;
-        RunButton.Content = _isRunning ? "Stop" : "Start";
-
-        if (_isRunning)
-        {
-            StartEmulation();
-            UpdateDiagnosticsPanel("Running");
-        }
-        else
-        {
-            StopEmulation();
-            UpdateDiagnosticsPanel("Stopped");
-        }
-    }
-
-    private void OnDebugStopped(DebugStop stop)
-    {
-        if (_session.IsRunning)
-        {
-            return; // started again in the meantime
-        }
-
-        _isRunning = false;
-        RunButton.Content = "Start";
-        RenderVideoFrame();
-        UpdateDiagnosticsPanel($"{stop.Reason} at {stop.ProgramCounter:X4} {stop.Breakpoint}");
-    }
-
-    private void OnStepClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
-    {
-        uint elapsedTStates = _session.StepInstruction();
-
-        RenderVideoFrame();
-        UpdateDiagnosticsPanel($"Step: +{elapsedTStates} T");
-    }
-
     private void OnResetClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         bool wasRunning = _isRunning;
@@ -1225,6 +1204,10 @@ public partial class MainWindow : Window
 
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Core reset");
+        if (!wasRunning)
+        {
+            _debugger.OnPaused();
+        }
     }
 
     private async void OnCartridgeLoadMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -1267,6 +1250,7 @@ public partial class MainWindow : Window
             {
                 _tvcCore.Memory.LoadCartridge(memoryStream.ToArray());
                 _session.ColdReset();
+                _debugger.OnColdReset();
             }
 
             _audioQueue.Clear();
@@ -1291,6 +1275,7 @@ public partial class MainWindow : Window
         {
             _tvcCore.Memory.ClearCartridge();
             _session.ColdReset();
+            _debugger.OnColdReset();
         }
 
         _audioQueue.Clear();
@@ -1723,6 +1708,7 @@ public partial class MainWindow : Window
                     ApplyTvcConfigurationToCore(newTvcSettings);
                     ApplyExpansionSettingsToCore(newExpansionSettings);
                     _session.ColdReset();
+                    _debugger.OnColdReset();
                     RefreshDisplayMouseCaptureState();
                     _audioQueue.Clear();
                     RenderVideoFrame();
@@ -2554,6 +2540,7 @@ public partial class MainWindow : Window
         ProjectManagerPaneMenuItem.Icon = IsDockableVisible(_projectManagerTool) ? "●" : null;
         ErrorListPaneMenuItem.Icon = IsDockableVisible(_errorListTool) ? "●" : null;
 
+        UpdateDebugMenuState();
         bool hasExpansionWindows = _expansionToolMenuItems.Count > 0;
         ExpansionWindowsMenuItem.IsVisible = true;
         ExpansionWindowsMenuItem.IsEnabled = hasExpansionWindows;
@@ -3316,7 +3303,11 @@ public partial class MainWindow : Window
 
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        HandleDisplayDocumentKeyInput(isDown: true, e);
+        HandleDebugKey(this, e);
+        if (!e.Handled)
+        {
+            HandleDisplayDocumentKeyInput(isDown: true, e);
+        }
     }
 
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
@@ -3326,7 +3317,9 @@ public partial class MainWindow : Window
 
     private void HandleDisplayDocumentKeyInput(bool isDown, KeyEventArgs e)
     {
-        if (!IsDisplayDocumentActive() || IsKeyboardFocusInEditableControl())
+        // A key that went down in the TVC also goes up there, even if a breakpoint has shown another window meanwhile.
+        bool wasDown = !isDown && _keysDownInTvc.Remove(e.Key);
+        if (!wasDown && (!IsDisplayDocumentActive() || IsKeyboardFocusInEditableControl()))
         {
             return;
         }
@@ -3344,6 +3337,10 @@ public partial class MainWindow : Window
         if (args.Handled)
         {
             e.Handled = true;
+            if (isDown)
+            {
+                _keysDownInTvc.Add(e.Key);
+            }
         }
     }
 
@@ -3416,7 +3413,8 @@ public partial class MainWindow : Window
     private bool IsKeyboardFocusInEditableControl()
     {
         IInputElement? focusedElement = FocusManager?.GetFocusedElement();
-        return focusedElement is TextBox or ComboBox;
+        return focusedElement is TextBox or ComboBox ||
+            (focusedElement as Visual)?.FindAncestorOfType<DebugPaneView>(includeSelf: true) is not null;
     }
 
     private static bool IsPauseBreakKey(Key key)

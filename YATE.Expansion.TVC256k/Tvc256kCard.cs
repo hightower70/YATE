@@ -1,5 +1,6 @@
 using System;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
 
 namespace YATE.Expansion.TVC256k;
@@ -17,7 +18,7 @@ namespace YATE.Expansion.TVC256k;
 ///  - 0x1800..0x1FFF (2 KB): IO RAM used by the firmware for its variables and for the MSC_CMD
 ///    parameter passing ($D900 input / $DA00 output).
 /// </remarks>
-internal sealed class Tvc256kCard : IPortableTvcCard
+internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory
 {
     private const int WindowSize = 8 * 1024;
     private const int RomBankSize = 6 * 1024;   // 0x1800
@@ -53,7 +54,12 @@ internal sealed class Tvc256kCard : IPortableTvcCard
     /// </summary>
     public Action? OnReset { get; set; }
 
-    public byte MemoryRead(ushort pageAddress)
+    public int PageCount => _rom.Length / RomBankSize;
+    public int PageIndex => _romBank;
+
+    public byte MemoryRead(ushort pageAddress) => PeekPage(_romBank, pageAddress);
+
+    public byte PeekPage(int page, ushort pageAddress)
     {
         if (pageAddress >= IoRamBase && pageAddress < WindowSize)
         {
@@ -62,7 +68,7 @@ internal sealed class Tvc256kCard : IPortableTvcCard
 
         // pageAddress is in the ROM region (0x0000..0x17FF) here; RomBankSize (6 KB) is not a
         // power of two, so it must be added, not masked.
-        int offset = (_romBank * RomBankSize) + pageAddress;
+        int offset = (page * RomBankSize) + pageAddress;
         return offset < _rom.Length ? _rom[offset] : (byte)0xff;
     }
 

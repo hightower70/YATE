@@ -20,6 +20,9 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control |
 | `DebuggerTests` | Every breakpoint type, stepping, limits, trace; debugging changes nothing in the machine |
 | `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
+| `MemoryViewTests` | Banks and card pages, disassembly listings, the call stack, editing memory |
+| `ProgramDebuggerTests` | Stepping by source line, breakpoints on source lines through edits and builds |
+| `ListingFileTests` | Reading LST files and comparing them with the memory |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |

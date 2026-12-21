@@ -1,0 +1,50 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:views="using:YATE.AvaloniaHost.Views"
+             x:Class="YATE.AvaloniaHost.Debugging.MemoryPane"
+             x:DataType="d:MemoryPaneViewModel">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="4" LineSpacing="4">
+                <d:MemorySelector DataContext="{Binding Memory}" />
+                <TextBox x:Name="GoToBox" Width="130" PlaceholderText="Go to…" KeyDown="OnGoToKeyDown"
+                         ToolTip.Tip="Address, name, register or expression, then Enter (Ctrl+G)" />
+                <TextBox x:Name="FindBox" Width="150" PlaceholderText="Find…" KeyDown="OnFindKeyDown"
+                         ToolTip.Tip="Hex bytes, or text in quotes, then Enter (Ctrl+F). Shift+Enter looks backwards" />
+            </WrapPanel>
+        </Border>
+        <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+            <views:HexEditorControl x:Name="HexEditor"
+                                    ClipToBounds="True"
+                                    BaseAddress="{Binding BaseAddress}"
+                                    AddressDigits="4"
+                                    Buffer="{Binding Buffer}"
+                                    ForegroundBrush="{DynamicResource YatePrimaryTextBrush}"
+                                    MutedBrush="{DynamicResource YateMutedTextBrush}"
+                                    AccentBrush="{DynamicResource YateRegisterNameBrush}"
+                                    SelectionBrush="{DynamicResource YateDockAccentBrush}"
+                                    BackgroundBrush="{DynamicResource YatePanelBackgroundBrush}"
+                                    ChangedBrush="{DynamicResource YateHexEditorChangedByteBrush}"
+                                    ByteChanged="OnByteChanged"
+                                    WriteRefused="OnWriteRefused"
+                                    ScrollChanged="OnScrollChanged"
+                                    CaretChanged="OnCaretChanged">
+                <views:HexEditorControl.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Undo" InputGesture="Ctrl+Z" Click="OnUndoClick" />
+                        <MenuItem Header="Redo" InputGesture="Ctrl+Y" Click="OnRedoClick" />
+                        <Separator />
+                        <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopyClick" />
+                        <MenuItem Header="Paste" InputGesture="Ctrl+V" Click="OnPasteClick" />
+                        <MenuItem Header="Switch hex/text" InputGesture="Tab" Click="OnSwitchColumnClick" />
+                    </ContextMenu>
+                </views:HexEditorControl.ContextMenu>
+            </views:HexEditorControl>
+            <ScrollBar x:Name="VerticalBar" Grid.Column="1" Orientation="Vertical" Width="16" SmallChange="1" ValueChanged="OnScrollBarChanged" />
+        </Grid>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="8,3">
+            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource YateStatusTextBrush}" TextTrimming="CharacterEllipsis" />
+        </Border>
+    </Grid>
+</d:DebugPaneView>

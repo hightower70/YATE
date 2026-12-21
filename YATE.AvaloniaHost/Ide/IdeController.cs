@@ -59,6 +59,9 @@ public sealed class IdeController
 
     public AsmProject? Project => _project;
 
+    /// <summary>A file of the project was renamed or moved: old and new path.</summary>
+    public event Action<string, string>? FileMoved;
+
     /// <summary>Raised when the open project or build status changes (host can update a title/status line).</summary>
     public event Action<string>? StatusChanged;
 
@@ -80,6 +83,7 @@ public sealed class IdeController
             foreach ((string oldAbsolute, string newAbsolute) in moved)
             {
                 EditorViewModel.NotifyFileMoved(oldAbsolute, newAbsolute);
+                FileMoved?.Invoke(oldAbsolute, newAbsolute);
             }
         };
         ProjectManagerViewModel.PathsDeleted += deleted =>
@@ -267,18 +271,39 @@ public sealed class IdeController
 
         try
         {
-            if (!string.Equals(EditorViewModel.CurrentFile, file, StringComparison.OrdinalIgnoreCase))
-            {
-                await EditorViewModel.LoadFileAsync(file);
-            }
-
             EditorActivationRequested?.Invoke();
-            EditorViewModel.GoToLine(diagnostic.Line, Math.Max(1, diagnostic.Column));
+            await ShowFileAsync(file, diagnostic.Line, Math.Max(1, diagnostic.Column));
         }
         catch (Exception ex)
         {
             ErrorsViewModel.Add($"Could not navigate: {ex.Message}", DiagnosticSeverity.Error);
         }
+    }
+
+    /// <summary>
+    /// Opens a file at a line. Changes in the file that was open are saved first, as a build does. A new text without a
+    /// file name is not replaced.
+    /// </summary>
+    public async Task ShowFileAsync(string file, int line, int column = 1)
+    {
+        file = Path.GetFullPath(file);
+        if (EditorViewModel.CurrentFile is not { } open || !string.Equals(Path.GetFullPath(open), file, StringComparison.OrdinalIgnoreCase))
+        {
+            if (EditorViewModel.IsModified)
+            {
+                if (EditorViewModel.CurrentFile is null)
+                {
+                    EditorViewModel.StatusText = $"Save this text to see {Path.GetFileName(file)}:{line}";
+                    return;
+                }
+
+                await EditorViewModel.SaveCurrentAsync();
+            }
+
+            await EditorViewModel.LoadFileAsync(file);
+        }
+
+        EditorViewModel.GoToLine(line, column);
     }
 
     private void RaiseProjectCommandStates()
@@ -292,11 +317,14 @@ public sealed class IdeController
 
     // --- Build pipeline -----------------------------------------------------------------------------
 
-    private async Task BuildAsync()
+    /// <summary>Saves the open file and builds the project. Returns null if there is no project or no compiler for it.</summary>
+    public async Task<BuildResult?> BuildAsync()
     {
         if (_project is null)
         {
-            return;
+            ErrorsViewModel.Add("Open or create an assembly project first.", DiagnosticSeverity.Error);
+            ErrorListActivationRequested?.Invoke();
+            return null;
         }
 
         await EditorViewModel.SaveCurrentAsync();
@@ -308,7 +336,7 @@ public sealed class IdeController
         {
             ErrorsViewModel.Add(resolveError!, DiagnosticSeverity.Error);
             SetStatus($"{_project.Name} — build FAILED (compiler plug-in not loaded)");
-            return;
+            return null;
         }
 
         IYateToolPlugin? plugin = IdePlugins.Instance.FindPluginForProjectType(_project.ProjectTypeId);
@@ -319,5 +347,7 @@ public sealed class IdeController
         };
         BuildResult result = await BuildService.BuildAsync(_project, projectType, options, ErrorsViewModel.Add);
         SetStatus(result.Summary);
+
+        return result;
     }
 }

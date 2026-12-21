@@ -11,6 +11,9 @@ namespace YATE.Core.Emulation.Debugging;
 /// </summary>
 public sealed class TvcDebugger
 {
+    /// <summary>A step from one source line to another, made of steps of single instructions.</summary>
+    private sealed record LineStep(StepKind Kind, Func<ushort, object?> GetLine, object From);
+
     private enum GoalKind
     {
         None,
@@ -43,6 +46,9 @@ public sealed class TvcDebugger
     private GoalKind _goal;
     private TvcAddress _goalAddress;
     private int _goalStack;
+    private StepKind? _nextStep;
+    private ushort _stepStack;
+    private LineStep? _lineStep;
 
     public TvcDebugger(PortableTvcCore core)
     {
@@ -60,7 +66,7 @@ public sealed class TvcDebugger
     public IReadOnlyCollection<string> Log => _log;
 
     /// <summary>When false there is nothing to watch, and the machine can run without the debugger at full speed.</summary>
-    public bool IsActive => _trace.Length > 0 || _goal != GoalKind.None || _breakpoints.Exists(b => b.Enabled);
+    public bool IsActive => _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
 
     /// <summary>How many executed instructions to remember. 0, the default, switches the trace off.</summary>
     public int TraceCapacity
@@ -162,8 +168,15 @@ public sealed class TvcDebugger
     public DebugStop StepInto(out bool frameCompleted)
     {
         CancelGoal();
-
-        return ExecuteAlone(out frameCompleted) ?? CreateStop(DebugStopReason.StepCompleted);
+        Attach();
+        try
+        {
+            return ExecuteInto(out frameCompleted);
+        }
+        finally
+        {
+            _monitor.Detach();
+        }
     }
 
     /// <summary>
@@ -174,13 +187,50 @@ public sealed class TvcDebugger
     public DebugStop? StepOver(out bool frameCompleted)
     {
         CancelGoal();
+        Attach();
+        try
+        {
+            return ExecuteOver(out frameCompleted);
+        }
+        finally
+        {
+            _monitor.Detach();
+        }
+    }
+
+    /// <summary>
+    /// Lets <see cref="RunFrame"/> make a step. With <paramref name="getLine"/> the step goes on while the instructions
+    /// belong to the source line it started in; a step into a call without source, such as a ROM call, runs through it.
+    /// </summary>
+    /// <param name="getLine">The source line of an address, compared with Equals, or null if it has none.</param>
+    public void StartStep(StepKind kind, Func<ushort, object?>? getLine = null)
+    {
+        CancelGoal();
+        if (kind == StepKind.Out)
+        {
+            StartStepOut();
+            return;
+        }
+
+        _nextStep = kind;
+        if (getLine?.Invoke(_core.Cpu.Registers.PC) is { } from)
+        {
+            _lineStep = new LineStep(kind, getLine, from);
+        }
+    }
+
+    private DebugStop ExecuteInto(out bool frameCompleted) =>
+        Execute(out frameCompleted) ?? CreateStop(DebugStopReason.StepCompleted);
+
+    private DebugStop? ExecuteOver(out bool frameCompleted)
+    {
         Z80Registers registers = _core.Cpu.Registers;
         ushort pc = registers.PC;
         ushort stack = registers.SP;
         ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
         bool call = IsCall(pc);
         bool repeats = IsRepeating(pc);
-        if (ExecuteAlone(out frameCompleted) is { } stop)
+        if (Execute(out frameCompleted) is { } stop)
         {
             return stop;
         }
@@ -209,6 +259,7 @@ public sealed class TvcDebugger
     /// <summary>Lets <see cref="RunFrame"/> stop when the current routine has returned.</summary>
     public void StartStepOut()
     {
+        CancelGoal();
         _goal = GoalKind.Return;
         _goalStack = _core.Cpu.Registers.SP + 1;
     }
@@ -216,12 +267,18 @@ public sealed class TvcDebugger
     /// <summary>Lets <see cref="RunFrame"/> stop before the instruction at an address.</summary>
     public void StartRunTo(TvcAddress address)
     {
+        CancelGoal();
         _goal = GoalKind.Address;
         _goalAddress = address;
     }
 
     /// <summary>Forgets a step or run-to that is still in progress.</summary>
-    public void CancelGoal() => _goal = GoalKind.None;
+    public void CancelGoal()
+    {
+        _goal = GoalKind.None;
+        _nextStep = null;
+        _lineStep = null;
+    }
 
     /// <summary>
     /// Runs at least one instruction, until the frame is complete, a stop, or the time limit. Returns null if only the
@@ -235,7 +292,7 @@ public sealed class TvcDebugger
         {
             while (true)
             {
-                if (Execute(out frameCompleted) is { } stop)
+                if (ExecuteTowardsGoal(out frameCompleted) is { } stop)
                 {
                     return stop;
                 }
@@ -259,23 +316,59 @@ public sealed class TvcDebugger
 
     internal DebugStop CreateStop(DebugStopReason reason, Breakpoint? breakpoint = null, DebugAccess? access = null)
     {
-        CancelGoal();
+        _goal = GoalKind.None;
+        if (reason != DebugStopReason.StepCompleted)
+        {
+            CancelGoal();
+        }
+
         ushort pc = _core.Cpu.Registers.PC;
 
         return new DebugStop(reason, pc, _core.Memory.Locate(pc), _instructionAddress, _core.TotalTStates, breakpoint, access);
     }
 
-    private DebugStop? ExecuteAlone(out bool frameCompleted)
+    private DebugStop? ExecuteTowardsGoal(out bool frameCompleted)
     {
-        Attach();
-        try
+        DebugStop? stop;
+        if (_nextStep is { } step)
         {
-            return Execute(out frameCompleted);
+            _nextStep = null;
+            _stepStack = _core.Cpu.Registers.SP;
+            stop = step == StepKind.Into ? ExecuteInto(out frameCompleted) : ExecuteOver(out frameCompleted);
         }
-        finally
+        else
         {
-            _monitor.Detach();
+            stop = Execute(out frameCompleted);
         }
+
+        return stop is { Reason: DebugStopReason.StepCompleted } && ContinueLineStep() ? null : stop;
+    }
+
+    private bool ContinueLineStep()
+    {
+        if (_lineStep is not { } step)
+        {
+            return false;
+        }
+
+        Z80Registers registers = _core.Cpu.Registers;
+        object? line = step.GetLine(registers.PC);
+        if (step.From.Equals(line))
+        {
+            _nextStep = step.Kind;
+            return true;
+        }
+
+        if (line is null && step.Kind == StepKind.Into && registers.SP < _stepStack)
+        {
+            _goal = GoalKind.Return;
+            _goalStack = registers.SP + 1;
+            return true;
+        }
+
+        _lineStep = null;
+
+        return false;
     }
 
     private void Attach()
@@ -419,8 +512,15 @@ public sealed class TvcDebugger
     {
         TvcAddress location = first.Bank is null ? new TvcAddress(address) : _core.Memory.Locate(address);
 
-        return location.Bank == first.Bank && location.Address >= first.Address && location.Address < first.Address + length;
+        return location.Bank == first.Bank && IsPageVisible(first) && location.Address >= first.Address && location.Address < first.Address + length;
     }
+
+    private bool IsPageVisible(TvcAddress address) =>
+        address.Page is null || _core.Memory.GetPages(address.Bank!.Value)?.PageIndex == address.Page;
+
+    /// <summary>The value of an expression now; see <see cref="DebugExpression"/>.</summary>
+    /// <exception cref="FormatException">The text is not an expression.</exception>
+    public long Evaluate(string expression) => DebugExpression.Parse(expression, Symbols).Evaluate(_context);
 
     private void UpdateWatches()
     {

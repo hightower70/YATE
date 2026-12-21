@@ -26,6 +26,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string Fat12DiskImageEditorWindowElementName = "Fat12DiskImageEditorWindow";
     private const string Fat12DiskImageEditorElementName = "Fat12DiskImageEditor";
     private const string BasicEditorElementName = "BasicEditor";
+    private const string DebuggerElementName = "Debugger";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -291,6 +292,54 @@ internal sealed class AvaloniaWindowPlacementSettings
         {
             return AvaloniaBasicEditorSettings.Default;
         }
+    }
+
+    internal DebuggerSettings LoadDebuggerSettings()
+    {
+        try
+        {
+            XElement? debugger = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(DebuggerElementName);
+            var panes = new Dictionary<string, DebugPaneSettings>();
+            foreach (XElement pane in debugger?.Elements("Pane") ?? [])
+            {
+                if (pane.Attribute("Id")?.Value is { } id)
+                {
+                    panes[id] = new DebugPaneSettings(ReadBool(pane.Attribute("Visible")?.Value, false), pane.Element("State")?.Value);
+                }
+            }
+
+            return new DebuggerSettings(ReadDouble(debugger?.Element("Proportion")?.Value, DebuggerSettings.DefaultProportion), panes);
+        }
+        catch
+        {
+            return new DebuggerSettings(DebuggerSettings.DefaultProportion, new Dictionary<string, DebugPaneSettings>());
+        }
+    }
+
+    internal void SaveDebuggerSettings(DebuggerSettings settings)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        XElement debugger = GetOrCreateElement(general, DebuggerElementName);
+
+        debugger.RemoveNodes();
+        debugger.Add(new XElement("Proportion", settings.Proportion.ToString(CultureInfo.InvariantCulture)));
+        foreach ((string id, DebugPaneSettings pane) in settings.Panes)
+        {
+            debugger.Add(new XElement(
+                "Pane",
+                new XAttribute("Id", id),
+                new XAttribute("Visible", pane.IsVisible.ToString(CultureInfo.InvariantCulture)),
+                pane.State is null ? null : new XElement("State", pane.State)));
+        }
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
     }
 
     public void SaveBasicEditorSettings(AvaloniaBasicEditorSettings settings)
@@ -1071,6 +1120,16 @@ internal readonly record struct AvaloniaDockLayoutSettings(
 {
     public static AvaloniaDockLayoutSettings Default => new(true, true, true, true, true, true, false, false, CpmDiskImageEditorDockPlacement.CoreTools, false, CpmDiskImageEditorDockPlacement.CoreTools, 0.75, 0.25, AvaloniaDockSide.Right, false, false, false);
 }
+
+/// <param name="Proportion">Height of the debugger's dock.</param>
+/// <param name="Panes">By the id of the window.</param>
+internal sealed record DebuggerSettings(double Proportion, IReadOnlyDictionary<string, DebugPaneSettings> Panes)
+{
+    public const double DefaultProportion = 0.4;
+}
+
+/// <param name="State">What the window shows, in its own words.</param>
+internal readonly record struct DebugPaneSettings(bool IsVisible, string? State);
 
 internal enum AvaloniaDockSide
 {

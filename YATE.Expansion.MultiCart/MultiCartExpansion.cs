@@ -4,7 +4,7 @@ using YATE.Core.Emulation.Expansions;
 
 namespace YATE.Expansion.MultiCart;
 
-public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeriodicExpansion
+public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeriodicExpansion, IPortableTvcPagedMemory
 {
     public const string ExpansionId = "MultiCart";
     public const string Rom1FileNameSettingName = "ROM1FileName";
@@ -13,6 +13,7 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
     public const string AutosaveFlashContentSettingName = "AutosaveFlashContent";
 
     private const int PageLength = 16 * 1024;
+    private const int RomPageCount = 32;
     private const int RomSaveTimeoutMilliseconds = 3000;
 
     private readonly PortableSst39Sf040 _lowRom;
@@ -48,10 +49,33 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
     public string Id => ExpansionId;
     public string DisplayName => "MultiCart ROM Extender";
 
+    /// <summary>First the pages of both ROMs, then those of the RAM.</summary>
+    public int PageCount => 2 * RomPageCount + _ram.Length / PageLength;
+
+    public int PageIndex => _ramSelect
+        ? 2 * RomPageCount + _pageStartAddress / PageLength % (_ram.Length / PageLength)
+        : _romSelect * RomPageCount + _pageStartAddress / PageLength;
+
+    public byte PeekPage(int page, ushort pageAddress)
+    {
+        if (page >= 2 * RomPageCount)
+        {
+            return _ram[(page - 2 * RomPageCount) * PageLength + pageAddress];
+        }
+
+        PortableSst39Sf040 rom = page < RomPageCount ? _lowRom : _highRom;
+
+        return rom.MemoryRead(page % RomPageCount * PageLength + pageAddress);
+    }
+
+    public string GetPageName(int page) => page >= 2 * RomPageCount
+        ? $"RAM {page - 2 * RomPageCount}"
+        : $"ROM{page / RomPageCount + 1} {page % RomPageCount}";
+
     public void Install(PortableTvcCore core)
     {
         ResetRegister();
-        core.Memory.SetCartridgeMemoryHandler(MemoryRead, MemoryWrite, MemoryPeek);
+        core.Memory.SetCartridgeMemoryHandler(MemoryRead, MemoryWrite, MemoryPeek, this);
     }
 
     public void Remove(PortableTvcCore core)

@@ -31,7 +31,7 @@ using YATE.Core.Emulation.Helpers;
 
 namespace YATE.Expansion.HBF
 {
-  internal sealed class HbfCard : IPortableTvcCard, IDisposable
+  internal sealed class HbfCard : IPortableTvcCard, IPortableTvcPagedMemory, IDisposable
   {
 
     #region · Constants ·
@@ -376,10 +376,17 @@ namespace YATE.Expansion.HBF
     /// </summary>
     /// <param name="in_address">Address of the memory</param>
     /// <returns>Byte from the card memory</returns>
-		public byte MemoryRead(ushort in_address)
+		public byte MemoryRead(ushort in_address) => PeekPage(PageIndex, in_address);
+
+    public int PageCount => CardRomPageCount;
+
+    public int PageIndex => (m_reg_page >> 4) & 0x03;
+
+    /// <summary>Reads a ROM page, or the RAM above it, which is the same for every page</summary>
+    public byte PeekPage(int in_page, ushort in_address)
     {
       if (in_address < CardROMPageSize)
-        return m_card_rom[in_address + ((m_reg_page >> 4) & 0x03) * CardROMPageSize];
+        return m_card_rom[in_address + in_page * CardROMPageSize];
       else
         return m_card_ram[in_address - CardROMPageSize];
     }

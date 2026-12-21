@@ -1,0 +1,70 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.BreakpointsPane"
+             x:DataType="d:BreakpointsPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="*,Auto,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <ListBox x:Name="List" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}"
+                 Background="Transparent" DoubleTapped="OnDoubleTapped" KeyDown="OnListKeyDown">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:BreakpointItem">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <CheckBox IsChecked="{Binding IsEnabled}" MinHeight="20" />
+                        <TextBlock Text="{Binding Place}" />
+                        <TextBlock Text="{Binding Details}" Classes="muted" />
+                        <TextBlock Text="{Binding Hits}" Classes="address" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Border Grid.Row="1" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" IsVisible="{Binding HasLog}">
+            <Grid ColumnDefinitions="*,Auto">
+                <ScrollViewer x:Name="LogScroll" MaxHeight="110" Padding="8,4">
+                    <SelectableTextBlock Text="{Binding LogText}" FontFamily="Consolas, Cascadia Mono, monospace" />
+                </ScrollViewer>
+                <Button Grid.Column="1" Classes="emulator-command" Content="Clear" Click="OnClearLogClick" VerticalAlignment="Top" Margin="4" />
+            </Grid>
+        </Border>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="6,4">
+            <StackPanel Spacing="4">
+                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                    <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding Kind}"
+                              DisplayMemberBinding="{Binding Name, DataType=d:BreakpointKindChoice}" MinWidth="110" />
+                    <TextBox Text="{Binding Where}" IsEnabled="{Binding NeedsPlace}" Width="150" PlaceholderText="Address or name"
+                             ToolTip.Tip="Address, name or source line, with +length in hex for memory; a port in hex; or a raster line" />
+                    <TextBox Text="{Binding Condition}" Width="150" PlaceholderText="Condition"
+                             ToolTip.Tip="Stop only if this is not 0, for example A == 0x20 &amp;&amp; [HL] != 0" />
+                    <TextBox Text="{Binding IgnoreCount}" Width="70" PlaceholderText="Skip" ToolTip.Tip="Number of hits to let pass" />
+                    <TextBox Text="{Binding LogMessage}" Width="170" PlaceholderText="Log instead of stopping"
+                             ToolTip.Tip="Text to log, with values in braces, for example x={B} y={C:d}" />
+                </WrapPanel>
+                <WrapPanel ItemSpacing="4" LineSpacing="4">
+                    <Button Classes="emulator-command" Content="Add" Click="OnAddClick" />
+                    <Button Classes="emulator-command" Content="Change" Click="OnChangeClick" IsEnabled="{Binding HasSelection}" />
+                    <Button Classes="emulator-command" Content="Remove" Click="OnRemoveClick" IsEnabled="{Binding HasSelection}" />
+                    <Button Classes="emulator-command" Content="Remove all" Click="OnRemoveAllClick" />
+                </WrapPanel>
+                <TextBlock Text="{Binding StatusText}" Classes="changed" TextWrapping="Wrap"
+                           IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</d:DebugPaneView>

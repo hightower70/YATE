@@ -4,7 +4,7 @@ using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.MegaCart;
 
-public sealed class MegaCartExpansion : IPortableTvcExpansion
+public sealed class MegaCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory
 {
     public const string ExpansionId = "MegaCart";
     public const string RomFileNameSettingName = "ROMFileName";
@@ -31,10 +31,15 @@ public sealed class MegaCartExpansion : IPortableTvcExpansion
     public string Id => ExpansionId;
     public string DisplayName => "MegaCart 1Mb Cart";
 
+    public int PageCount => RomPageCount;
+    public int PageIndex => _pageRegister;
+
+    public byte PeekPage(int page, ushort pageAddress) => _rom[(page * RomPageSize) + pageAddress];
+
     public void Install(PortableTvcCore core)
     {
         _pageRegister = 0;
-        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, WriteCartridge);
+        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, WriteCartridge, pages: this);
     }
 
     public void Remove(PortableTvcCore core)

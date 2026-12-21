@@ -1,5 +1,6 @@
 using Xunit;
 using YATE.Automation;
+using YATE.Automation.Debugging;
 using YATE.Automation.Capture;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
@@ -81,7 +82,7 @@ public sealed class MachineTests : IDisposable
     public void PowerOnClearsTheProgramAndKeepsBreakpoints()
     {
         Load(0x1a00, 0xc9);
-        _machine.Debugger.Symbols.Add(new Symbol("mine", 0x1a00, null, TvcMachine.ProgramSymbols, ""));
+        _machine.Debugger.Symbols.Add(new Symbol("mine", 0x1a00, null, ProgramDebugger.ProgramSymbols, ""));
         _machine.Debugger.AddExecute(new TvcAddress(0x1a00));
 
         _machine.PowerOn();

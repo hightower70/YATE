@@ -1,0 +1,37 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.CallStackPane"
+             x:DataType="d:CallStackPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <ListBox x:Name="List" ItemsSource="{Binding Items}" DoubleTapped="OnDoubleTapped"
+             Background="{DynamicResource YatePanelBackgroundBrush}"
+             ToolTip.Tip="Found by looking for return addresses on the stack, so an entry can be wrong. Double-click shows the code">
+        <ListBox.ItemTemplate>
+            <DataTemplate DataType="d:CallStackItem">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding AddressText}" Classes="address" />
+                    <TextBlock Text="{Binding Name}" />
+                    <TextBlock Text="{Binding Source}" Classes="muted" />
+                </StackPanel>
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</d:DebugPaneView>

@@ -14,6 +14,42 @@ public sealed record DisassemblyLine(
     string Label,
     string Comment)
 {
+    /// <summary>How long it takes, without wait states.</summary>
+    public int TStates { get; init; }
+
+    /// <summary>The other time of a conditional or repeating instruction, or 0.</summary>
+    public int AlternativeTStates { get; init; }
+
+    /// <summary>The address in the instruction: where it jumps or calls to, or the memory it uses. Null if it has none.</summary>
+    public ushort? Target
+    {
+        get
+        {
+            if (TStates == 0)
+            {
+                return null; // data
+            }
+
+            byte opcode = Bytes[0];
+            if (opcode is 0xdd or 0xfd && Bytes.Length == 4 && Bytes[1] is 0x21 or 0x22 or 0x2a or 0x36)
+            {
+                return Bytes[1] == 0x36 ? null : ReadWord(2);
+            }
+
+            return opcode switch
+            {
+                0xed => Bytes.Length == 4 ? ReadWord(2) : null,
+                0xcd or 0xc3 or 0x01 or 0x11 or 0x21 or 0x31 or 0x22 or 0x2a or 0x32 or 0x3a => ReadWord(1),
+                0x10 or 0x18 or 0x20 or 0x28 or 0x30 or 0x38 => (ushort)(NextAddress + (sbyte)Bytes[1]),
+                _ when (opcode & 0xc7) is 0xc2 or 0xc4 => ReadWord(1),
+                _ when (opcode & 0xc7) == 0xc7 => (ushort)(opcode & 0x38),
+                _ => null
+            };
+
+            ushort ReadWord(int index) => (ushort)(Bytes[index] | Bytes[index + 1] << 8);
+        }
+    }
+
     public ushort NextAddress => (ushort)(Address + Bytes.Length);
 
     public override string ToString()
@@ -52,11 +88,18 @@ public sealed class TvcDisassembler
         [0x73] = "IO_DIRECT", [0xf3] = "IO_DIRECT", [0x74] = "SLOT_NUM", [0xf4] = "SLOT_NUM",
     };
 
-    private readonly PortableTvcMemory _memory;
+    private const int MaxDataBytes = 4;
+
+    private readonly MemoryView _memory;
     private readonly SymbolTable _symbols;
     private readonly Z80Disassembler _disassembler;
 
     public TvcDisassembler(PortableTvcMemory memory, SymbolTable symbols)
+        : this(new MemoryView(memory), symbols)
+    {
+    }
+
+    public TvcDisassembler(MemoryView memory, SymbolTable symbols)
     {
         _memory = memory;
         _symbols = symbols;
@@ -129,7 +172,22 @@ public sealed class TvcDisassembler
         TvcAddress location = _memory.Locate(address);
 
         return new DisassemblyLine(
-            address, location, ReadBytes(address, length), text, _symbols.At(address, location)?.Name ?? string.Empty, comment);
+            address, location, ReadBytes(address, length), text, _symbols.At(address, location)?.Name ?? string.Empty, comment)
+        {
+            TStates = (int)instruction.TStates,
+            AlternativeTStates = (int)instruction.TStates2
+        };
+    }
+
+    /// <summary>Shows at most <paramref name="length"/> bytes as data.</summary>
+    public DisassemblyLine DisassembleData(ushort address, int length)
+    {
+        TvcAddress location = _memory.Locate(address);
+        byte[] bytes = ReadBytes(address, Math.Clamp(length, 1, MaxDataBytes));
+
+        return new DisassemblyLine(
+            address, location, bytes, "DB   " + string.Join(',', bytes.Select(b => $"${b:X2}")),
+            _symbols.At(address, location)?.Name ?? string.Empty, string.Empty);
     }
 
     private string? NameOf(ushort address) => _symbols.At(address, _memory.Locate(address))?.Name;

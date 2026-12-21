@@ -1,0 +1,44 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.SymbolsPane"
+             x:DataType="d:SymbolsPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,*" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <TextBox Text="{Binding Filter}" PlaceholderText="Find a name, address or comment…" Margin="6,4" />
+        <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Items}" Background="Transparent" DoubleTapped="OnDoubleTapped">
+            <ListBox.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Show in disassembly" Click="OnShowCodeClick" />
+                    <MenuItem Header="Show in memory" Click="OnShowMemoryClick" />
+                </ContextMenu>
+            </ListBox.ContextMenu>
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:SymbolItem">
+                    <Grid ColumnDefinitions="90,170,*" ColumnSpacing="8">
+                        <TextBlock Text="{Binding Location}" Classes="address" />
+                        <TextBlock Grid.Column="1" Text="{Binding Symbol.Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="2" Text="{Binding Description}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</d:DebugPaneView>

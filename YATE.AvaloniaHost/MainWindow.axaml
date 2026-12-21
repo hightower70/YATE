@@ -123,8 +123,16 @@
                         </MenuItem>
                         <MenuItem Header="_Emulation">
                             <MenuItem Header="_Start / Stop" Click="OnRunClick" />
-                            <MenuItem Header="_Step" Click="OnStepClick" />
                             <MenuItem Header="_Reset" Click="OnResetClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Debug">
+                            <MenuItem Header="_Continue, or build and run" InputGesture="F5" Click="OnDebugContinueClick" />
+                            <MenuItem Header="_Build and Run" InputGesture="Ctrl+F5" Click="OnDebugBuildAndRunClick" />
+                            <MenuItem Header="_Stop" InputGesture="Shift+F5" Click="OnDebugPauseClick" />
+                            <Separator />
+                            <MenuItem Header="Step _Into" InputGesture="F11" Click="OnStepClick" />
+                            <MenuItem Header="Step _Over" InputGesture="F10" Click="OnStepOverClick" />
+                            <MenuItem Header="Step O_ut" InputGesture="Shift+F11" Click="OnStepOutClick" />
                         </MenuItem>
                         <MenuItem x:Name="ConfigMenuItem" Header="_Config">
                             <MenuItem Header="TVC _Setup..." Click="OnSetupMenuItemClick" />
@@ -146,6 +154,7 @@
                                 <MenuItem x:Name="MemoryStatusPaneMenuItem" Header="_Memory Status" Click="OnMemoryStatusPaneMenuItemClick" />
                                 <MenuItem x:Name="ExecutionHistoryPaneMenuItem" Header="_Execution History" Click="OnExecutionHistoryPaneMenuItemClick" />
                             </MenuItem>
+                            <MenuItem x:Name="DebuggerWindowsMenuItem" Header="_Debugger" />
                             <Separator />
                             <MenuItem Header="_Tools">
                                 <MenuItem x:Name="BasicEditorPaneMenuItem" Header="_BASIC Editor" Click="OnBasicEditorMenuItemClick" />
@@ -183,11 +192,13 @@
                             BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
                             BorderThickness="0,1,0,1"
                             Padding="8">
-                        <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
-                            <Button Grid.Column="0" x:Name="RunButton" Classes="emulator-command" Content="Start" Focusable="False" Click="OnRunClick" />
-                            <Button Grid.Column="1" Classes="emulator-command" Content="Step" Focusable="False" Click="OnStepClick" />
-                            <Button Grid.Column="2" Classes="emulator-command" Content="Reset" Focusable="False" Click="OnResetClick" />
-                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Button x:Name="RunButton" Classes="emulator-command" Content="Start" Focusable="False" Click="OnRunClick" />
+                            <Button Classes="emulator-command" Content="Step" Focusable="False" Click="OnStepClick" ToolTip.Tip="Step into (F11): a source line, or an instruction in the disassembly" />
+                            <Button Classes="emulator-command" Content="Over" Focusable="False" Click="OnStepOverClick" ToolTip.Tip="Step over calls (F10)" />
+                            <Button Classes="emulator-command" Content="Out" Focusable="False" Click="OnStepOutClick" ToolTip.Tip="Run until the current routine returns (Shift+F11)" />
+                            <Button Classes="emulator-command" Content="Reset" Focusable="False" Click="OnResetClick" />
+                        </StackPanel>
                     </Border>
 
                     <ContentControl x:Name="MainDockHost" />

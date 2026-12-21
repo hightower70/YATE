@@ -11,7 +11,7 @@ namespace YATE.Expansion.SoundMagic;
 /// SoundMagic Multi Chip Sound Card expansion emulation.
 /// Implements SN76489, SAA1099, and YM3812 (OPL2) sound chips.
 /// </summary>
-public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcExpansion
+public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion
 {
     public const string ExpansionId = "SoundMagic";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -115,9 +115,14 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcExpansio
         return 0x03; // Card ID
     }
 
-    public byte MemoryRead(ushort address)
+    public int PageCount => RomPageCount;
+    public int PageIndex => _pageIndex;
+
+    public byte MemoryRead(ushort address) => PeekPage(_pageIndex, address);
+
+    public byte PeekPage(int page, ushort pageAddress)
     {
-        int romAddress = (address & 0x1fff) + _pageAddress;
+        int romAddress = (pageAddress & 0x1fff) + page * RomPageSize;
 
         if (romAddress < _cardRom.Length)
         {

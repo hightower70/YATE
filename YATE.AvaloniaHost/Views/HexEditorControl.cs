@@ -16,7 +16,7 @@ namespace YATE.AvaloniaHost.Views;
 
 public sealed class HexEditorControl : Control
 {
-    private const int BytesPerLine = 16;
+    public const int BytesPerLine = 16;
     private const double RowHeight = 20;
     private const double AddressWidth = 82;
     private const double HexColumnX = 102;
@@ -45,6 +45,13 @@ public sealed class HexEditorControl : Control
     public static readonly StyledProperty<IBrush?> ChangedBrushProperty =
         AvaloniaProperty.Register<HexEditorControl, IBrush?>(nameof(ChangedBrush));
 
+    /// <summary>The address shown for the first byte.</summary>
+    public static readonly StyledProperty<int> BaseAddressProperty =
+        AvaloniaProperty.Register<HexEditorControl, int>(nameof(BaseAddress));
+
+    public static readonly StyledProperty<int> AddressDigitsProperty =
+        AvaloniaProperty.Register<HexEditorControl, int>(nameof(AddressDigits), 6);
+
     private int _firstVisibleLine;
     private int _caretOffset;
     private int _pendingHighNibble = -1;
@@ -61,7 +68,9 @@ public sealed class HexEditorControl : Control
             AccentBrushProperty,
             SelectionBrushProperty,
             BackgroundBrushProperty,
-            ChangedBrushProperty);
+            ChangedBrushProperty,
+            BaseAddressProperty,
+            AddressDigitsProperty);
         FocusableProperty.OverrideDefaultValue<HexEditorControl>(true);
     }
 
@@ -71,6 +80,10 @@ public sealed class HexEditorControl : Control
     }
 
     public event EventHandler? ByteChanged;
+
+    /// <summary>A typed byte was not written: it cannot be, or it is there already.</summary>
+    public event EventHandler? WriteRefused;
+
     public event EventHandler? ScrollChanged;
     public event EventHandler? CaretChanged;
     public event Action<HexEditorPasteResult>? PasteCompleted;
@@ -131,6 +144,18 @@ public sealed class HexEditorControl : Control
         set => SetValue(ChangedBrushProperty, value);
     }
 
+    public int BaseAddress
+    {
+        get => GetValue(BaseAddressProperty);
+        set => SetValue(BaseAddressProperty, value);
+    }
+
+    public int AddressDigits
+    {
+        get => GetValue(AddressDigitsProperty);
+        set => SetValue(AddressDigitsProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -182,7 +207,7 @@ public sealed class HexEditorControl : Control
         {
             double y = (line - startLine) * RowHeight;
             int lineOffset = line * BytesPerLine;
-            DrawText(context, lineOffset.ToString("X6", CultureInfo.InvariantCulture), new Point(10, y + 2), accent);
+            DrawText(context, (BaseAddress + lineOffset).ToString($"X{AddressDigits}", CultureInfo.InvariantCulture), new Point(10, y + 2), accent);
 
             for (int column = 0; column < BytesPerLine; column++)
             {
@@ -408,17 +433,27 @@ public sealed class HexEditorControl : Control
         else
         {
             byte value = (byte)((_pendingHighNibble << 4) | digit);
-            if (buffer.WriteByte(_caretOffset, value))
-            {
-                ByteChanged?.Invoke(this, EventArgs.Empty);
-            }
-
             _pendingHighNibble = -1;
-            MoveCaret(1);
-            RaiseCaretChanged();
+            WriteByteAndMove(buffer, value);
         }
 
         InvalidateVisual();
+    }
+
+    private void WriteByteAndMove(IHexEditorBuffer buffer, byte value)
+    {
+        bool written = buffer.WriteByte(_caretOffset, value);
+        if (written)
+        {
+            ByteChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        MoveCaret(1);
+        RaiseCaretChanged();
+        if (!written)
+        {
+            WriteRefused?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void MoveCaret(int delta)
@@ -440,14 +475,8 @@ public sealed class HexEditorControl : Control
         }
 
         ClearSelection();
-        if (buffer.WriteByte(_caretOffset, (byte)character))
-        {
-            ByteChanged?.Invoke(this, EventArgs.Empty);
-        }
-
         _pendingHighNibble = -1;
-        MoveCaret(1);
-        RaiseCaretChanged();
+        WriteByteAndMove(buffer, (byte)character);
         InvalidateVisual();
         return true;
     }

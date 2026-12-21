@@ -1,0 +1,18 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.MemorySelector"
+             x:DataType="d:MemorySelectorViewModel">
+    <StackPanel Orientation="Horizontal" Spacing="4">
+        <ComboBox ItemsSource="{Binding Memories}"
+                  SelectedItem="{Binding Selected}"
+                  DisplayMemberBinding="{Binding Name, DataType=d:MemoryChoice}"
+                  MinWidth="84"
+                  ToolTip.Tip="CPU: what the processor sees now. The others are the banks, paged in or not." />
+        <ComboBox ItemsSource="{Binding Pages}"
+                  SelectedIndex="{Binding PageIndex}"
+                  IsVisible="{Binding HasPages}"
+                  MinWidth="110"
+                  ToolTip.Tip="Page of the cartridge or card" />
+    </StackPanel>
+</UserControl>

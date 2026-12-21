@@ -4,6 +4,7 @@
              xmlns:dockModels="clr-namespace:Dock.Model.Mvvm.Controls;assembly=Dock.Model.Mvvm"
              xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
              xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+             xmlns:debugging="clr-namespace:YATE.AvaloniaHost.Debugging"
              x:Class="YATE.AvaloniaHost.App"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
@@ -55,6 +56,27 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:ErrorListPaneViewModel}">
             <views:ErrorListPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:DisassemblyPaneViewModel}">
+            <debugging:DisassemblyPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:ListingPaneViewModel}">
+            <debugging:ListingPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:MemoryPaneViewModel}">
+            <debugging:MemoryPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:BreakpointsPaneViewModel}">
+            <debugging:BreakpointsPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:CallStackPaneViewModel}">
+            <debugging:CallStackPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:WatchesPaneViewModel}">
+            <debugging:WatchesPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:SymbolsPaneViewModel}">
+            <debugging:SymbolsPane />
         </DataTemplate>
         <DataTemplate DataType="{x:Type dockModels:Document}" x:CompileBindings="False">
             <ContentControl Content="{Binding Context.ViewModel}" />

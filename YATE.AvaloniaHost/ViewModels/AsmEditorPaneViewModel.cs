@@ -1,7 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using YATE.Automation.Debugging;
 
 namespace YATE.AvaloniaHost.ViewModels;
 
@@ -16,6 +18,8 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     private string? _currentFile;
     private string _statusText = "Ready";
     private string _extension = ".asm";
+    private string _savedText = string.Empty;
+    private int? _executionLine;
 
     public string StatusText
     {
@@ -41,6 +45,50 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     /// <summary>Set by the view: moves the caret to a 1-based line/column.</summary>
     public Action<int, int>? CaretMover { get; set; }
 
+    /// <summary>Set by the view: draws breakpoints and the current line again.</summary>
+    public Action? MarksRefresher { get; set; }
+
+    /// <summary>Another file is open now, or the file has another name.</summary>
+    public event Action? FileChanged;
+
+    /// <summary>The user wants a breakpoint on a line, or wants it removed.</summary>
+    public event Action<int>? BreakpointToggleRequested;
+
+    public event Action<int>? RunToLineRequested;
+
+    /// <summary>The lines from the first number on have moved by the second number, because the user edited the text.</summary>
+    public event Action<int, int>? LinesMoved;
+
+    /// <summary>The breakpoints of the open file.</summary>
+    public IReadOnlyList<SourceBreakpoint> Breakpoints { get; private set; } = [];
+
+    /// <summary>The line the debugger has stopped at, or null.</summary>
+    public int? ExecutionLine
+    {
+        get => _executionLine;
+        set
+        {
+            if (SetProperty(ref _executionLine, value))
+            {
+                MarksRefresher?.Invoke();
+            }
+        }
+    }
+
+    public bool IsModified => !string.Equals(GetText(), _savedText, StringComparison.Ordinal);
+
+    public void SetBreakpoints(IReadOnlyList<SourceBreakpoint> breakpoints)
+    {
+        Breakpoints = breakpoints;
+        MarksRefresher?.Invoke();
+    }
+
+    public void ToggleBreakpoint(int line) => BreakpointToggleRequested?.Invoke(line);
+
+    public void RunToLine(int line) => RunToLineRequested?.Invoke(line);
+
+    public void NotifyLinesMoved(int line, int count) => LinesMoved?.Invoke(line, count);
+
     /// <summary>Called by the view whenever the editor text changes, keeping the canonical copy current.</summary>
     public void NotifyTextEdited(string text) => _text = text ?? string.Empty;
 
@@ -57,12 +105,13 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     public async Task LoadFileAsync(string path)
     {
         string text = await File.ReadAllTextAsync(path, Encoding.UTF8);
-        _text = text;
+        _text = _savedText = text;
         _currentFile = path;
         _extension = Path.GetExtension(path);
         TextSetter?.Invoke(text);
         HighlightingApplier?.Invoke(_extension);
         StatusText = $"Opened {Path.GetFileName(path)}";
+        FileChanged?.Invoke();
     }
 
     public async Task SaveCurrentAsync()
@@ -74,34 +123,39 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
 
         _text = GetText();
         await File.WriteAllTextAsync(_currentFile, _text, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        _savedText = _text;
         StatusText = $"Saved {Path.GetFileName(_currentFile)}";
     }
 
     /// <summary>Clears the editor to a new, unsaved buffer.</summary>
     public void NewBuffer()
     {
-        _text = string.Empty;
+        _text = _savedText = string.Empty;
         _currentFile = null;
         _extension = ".asm";
         TextSetter?.Invoke(string.Empty);
         HighlightingApplier?.Invoke(_extension);
         StatusText = "New file";
+        FileChanged?.Invoke();
     }
 
     /// <summary>Adopts an externally-provided path/text (e.g. the view's Open/Save toolbar buttons).</summary>
     public void SetOpenedFile(string path, string text)
     {
-        _text = text;
+        _text = _savedText = text;
         _currentFile = path;
         _extension = Path.GetExtension(path);
         HighlightingApplier?.Invoke(_extension);
         StatusText = $"Opened {Path.GetFileName(path)}";
+        FileChanged?.Invoke();
     }
 
     public void SetSavedFile(string path)
     {
         _currentFile = path;
+        _savedText = GetText();
         StatusText = $"Saved {Path.GetFileName(path)}";
+        FileChanged?.Invoke();
     }
 
     /// <summary>Retargets the open file after it was moved/renamed on disk (content unchanged).</summary>
@@ -111,6 +165,7 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
         {
             _currentFile = newPath;
             StatusText = $"Renamed to {Path.GetFileName(newPath)}";
+            FileChanged?.Invoke();
         }
     }
 
@@ -119,10 +174,11 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     {
         if (string.Equals(_currentFile, path, StringComparison.OrdinalIgnoreCase))
         {
-            _text = string.Empty;
+            _text = _savedText = string.Empty;
             _currentFile = null;
             TextSetter?.Invoke(string.Empty);
             StatusText = "File deleted";
+            FileChanged?.Invoke();
         }
     }
 

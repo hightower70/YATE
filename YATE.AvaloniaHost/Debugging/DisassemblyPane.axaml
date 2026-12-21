@@ -1,0 +1,35 @@
+<d:CodePaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.DisassemblyPane"
+             x:DataType="d:DisassemblyPaneViewModel">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="4" LineSpacing="4">
+                <d:MemorySelector DataContext="{Binding Memory}" />
+                <TextBox x:Name="GoToBox" Width="130" PlaceholderText="Go to…"
+                         Text="{Binding GoToText}" KeyDown="OnGoToKeyDown"
+                         ToolTip.Tip="Address, name, source line, register or expression, then Enter (Ctrl+G)" />
+                <Button Classes="emulator-command" Content="PC" Click="OnProgramCounterClick" ToolTip.Tip="Go to the instruction that is executed next" />
+                <CheckBox Content="Follow" IsChecked="{Binding IsFollowing}" ToolTip.Tip="Show PC whenever the machine stops" />
+            </WrapPanel>
+        </Border>
+        <d:CodeView x:Name="Code" Grid.Row="1">
+            <d:CodeView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Toggle breakpoint" InputGesture="F9" Click="OnToggleBreakpointClick" />
+                    <MenuItem Header="Run to here" InputGesture="Ctrl+F10" Click="OnRunToClick" />
+                    <MenuItem Header="Set PC here" Click="OnSetNextInstructionClick" />
+                    <Separator />
+                    <MenuItem Header="Go to address in instruction" InputGesture="Enter" Click="OnActivateClick" />
+                    <MenuItem Header="Go back" InputGesture="Back" Click="OnGoBackClick" />
+                    <Separator />
+                    <MenuItem Header="Copy" InputGesture="Ctrl+C" Click="OnCopyClick" />
+                </ContextMenu>
+            </d:CodeView.ContextMenu>
+        </d:CodeView>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="8,3">
+            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource YateStatusTextBrush}" TextTrimming="CharacterEllipsis" />
+        </Border>
+    </Grid>
+</d:CodePaneView>

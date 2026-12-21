@@ -28,10 +28,14 @@ public enum TvcBank
 /// An address for the debugger. Without a bank it is a CPU address, 0 to FFFFh, whatever is paged in there. With a
 /// bank it is an offset in that bank, 0 to 3FFFh, wherever the bank is paged in. Written <c>1720</c>, <c>U2:1000</c>.
 /// </summary>
-public readonly record struct TvcAddress(ushort Address, TvcBank? Bank = null)
+/// <param name="Page">
+/// A page of a cartridge or card, see <see cref="IPortableTvcPagedMemory"/>, written <c>CART#3:1000</c>. Null is the page
+/// the CPU sees.
+/// </param>
+public readonly record struct TvcAddress(ushort Address, TvcBank? Bank = null, int? Page = null)
 {
     public override string ToString() => Bank is { } bank
-        ? $"{bank.ToString().ToUpperInvariant()}:{Address:X4}"
+        ? $"{bank.ToString().ToUpperInvariant()}{(Page is { } page ? $"#{page}" : string.Empty)}:{Address:X4}"
         : $"{Address:X4}";
 
     /// <summary>Numbers are hexadecimal: <c>1F00</c>, <c>0x1F00</c>, <c>$1F00</c> or <c>1F00h</c>.</summary>
@@ -50,12 +54,24 @@ public readonly record struct TvcAddress(ushort Address, TvcBank? Bank = null)
             return true;
         }
 
-        if (value >= PortableTvcMemory.PageLength || !TryParseBank(parts[0], out TvcBank bank))
+        int? page = null;
+        string[] bankAndPage = parts[0].Split('#', 2);
+        if (bankAndPage.Length == 2)
+        {
+            if (!int.TryParse(bankAndPage[1], NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+            {
+                return false;
+            }
+
+            page = number;
+        }
+
+        if (value >= PortableTvcMemory.PageLength || !TryParseBank(bankAndPage[0], out TvcBank bank))
         {
             return false;
         }
 
-        address = new TvcAddress((ushort)value, bank);
+        address = new TvcAddress((ushort)value, bank, page);
         return true;
     }
 

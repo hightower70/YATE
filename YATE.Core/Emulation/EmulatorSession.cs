@@ -26,6 +26,7 @@ public sealed class EmulatorSession : IDisposable
     private const int AudioTargetBufferedSampleFrames = PortableTvcSound.DefaultSampleRate / 5;
     private const int AudioStartPrefillSampleFrames = PortableTvcSound.DefaultSampleRate / 10;
     private const int KeyFrames = TypedKey.DefaultFrames;
+    private const int QuickStepFrames = 5;
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
     private readonly Queue<TypedKey> _typedKeys = new();
@@ -260,6 +261,59 @@ public sealed class EmulatorSession : IDisposable
         }
 
         return RunToStop(maxTStates, cancellationToken);
+    }
+
+    /// <summary>Makes a step now, of an instruction or a source line; see <see cref="TvcDebugger.StartStep"/>.</summary>
+    public DebugStop Step(StepKind kind, Func<ushort, object?>? getLine, ulong maxTStates, CancellationToken cancellationToken = default)
+    {
+        PrepareStep(kind, getLine);
+
+        return RunToStop(maxTStates, cancellationToken);
+    }
+
+    /// <summary>
+    /// Makes a step at once if it is short, and returns where it ended. Otherwise returns null and goes on in real time,
+    /// because a call can wait for a key: <see cref="DebugStopped"/> tells when it is done, <see cref="Stop"/> gives it up.
+    /// </summary>
+    public DebugStop? StartStep(StepKind kind, Func<ushort, object?>? getLine = null)
+    {
+        PrepareStep(kind, getLine);
+        lock (SyncRoot)
+        {
+            for (int i = 0; i < QuickStepFrames; i++)
+            {
+                if (RunDebuggedFrame(ulong.MaxValue) is { } stop)
+                {
+                    return stop;
+                }
+            }
+        }
+
+        Start();
+
+        return null;
+    }
+
+    /// <summary>Runs in real time until the instruction at an address is next.</summary>
+    public void StartRunTo(TvcAddress address)
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            Debugger.StartRunTo(address);
+        }
+
+        Start();
+    }
+
+    private void PrepareStep(StepKind kind, Func<ushort, object?>? getLine)
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            CancelFastBoot();
+            Debugger.StartStep(kind, getLine);
+        }
     }
 
     /// <summary>Takes a cold machine to the BASIC prompt now. Does nothing if no fast boot is pending.</summary>

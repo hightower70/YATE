@@ -1,0 +1,203 @@
+using YATE.Core.Emulation;
+using YATE.Core.Emulation.Debugging;
+using YATE.Ide.Contracts;
+
+namespace YATE.Automation.Debugging;
+
+/// <summary>
+/// The assembled program in a machine, with its source lines and names. The window and <see cref="TvcMachine"/> both use
+/// it. Hold <see cref="EmulatorSession.SyncRoot"/> if the session may be running.
+/// </summary>
+public sealed class ProgramDebugger
+{
+    public const string ProgramSymbols = "program";
+
+    private const ulong StartLimit = 10ul * PortableTvcCore.CpuClock;
+    private const int LinesToSearch = 50;
+
+    private readonly EmulatorSession _session;
+    private string[] _sourceFiles = [];
+
+    public ProgramDebugger(EmulatorSession session)
+    {
+        _session = session;
+        SourceBreakpoints = new SourceBreakpoints(this, session.Debugger);
+    }
+
+    public SourceBreakpoints SourceBreakpoints { get; }
+
+    /// <summary>Source lines of the program loaded by <see cref="Load"/>.</summary>
+    public IDebugInfo? DebugInfo { get; private set; }
+
+    /// <summary>The files that produced code.</summary>
+    public IReadOnlyList<string> SourceFiles => _sourceFiles;
+
+    private PortableTvcMemory Memory => _session.Core.Memory;
+    private SymbolTable Symbols => _session.Debugger.Symbols;
+
+    /// <summary>Puts assembled code into memory as the CPU sees it now, with its symbols and source lines.</summary>
+    /// <exception cref="InvalidOperationException">A part of the program would not be in RAM.</exception>
+    public void Load(IReadOnlyList<LoadSegment> segments, IDebugInfo? debugInfo)
+    {
+        foreach (LoadSegment segment in segments)
+        {
+            for (int i = 0; i < segment.Data.Length; i++)
+            {
+                int address = segment.LoadAddress + i;
+                if (address > 0xffff || !Memory.Poke(new TvcAddress((ushort)address), segment.Data[i]))
+                {
+                    throw new InvalidOperationException(
+                        $"Address {address:X4} is not RAM now, so the program cannot be loaded there. After power on, 1A00 to BFFF is free.");
+                }
+            }
+        }
+
+        Unload();
+        DebugInfo = debugInfo;
+        _sourceFiles = debugInfo is null ? [] : FindSourceFiles(debugInfo);
+        AddSymbols(debugInfo, ProgramSymbols);
+        SourceBreakpoints.Resolve();
+    }
+
+    /// <summary>Forgets the program, for example after a cold reset. Breakpoints on source lines wait for the next one.</summary>
+    public void Unload()
+    {
+        SourceBreakpoints.Unresolve();
+        DebugInfo = null;
+        _sourceFiles = [];
+        Symbols.RemoveSource(ProgramSymbols);
+    }
+
+    /// <param name="memory">Where the program is, if it is not simply in the memory the CPU sees.</param>
+    public void AddSymbols(IDebugInfo? debugInfo, string source, MemoryView? memory = null)
+    {
+        Symbols.RemoveSource(source);
+        foreach ((string name, int value) in debugInfo?.Symbols ?? new Dictionary<string, int>())
+        {
+            if (value is >= 0 and <= 0xffff)
+            {
+                Symbols.Add(new Symbol(name, (ushort)value, memory?.Bank is null ? null : memory.Locate((ushort)value), source, string.Empty, debugInfo!.IsLabel(name)));
+            }
+        }
+    }
+
+    /// <summary>
+    /// Switches the machine off and on, takes it to the BASIC prompt, loads a program and starts it; see
+    /// <see cref="Start"/>. It runs as fast as possible.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">There is no code, or it cannot be loaded.</exception>
+    public DebugStop Restart(IReadOnlyList<LoadSegment> segments, IDebugInfo? debugInfo, CancellationToken cancellationToken = default)
+    {
+        if (segments.Count == 0)
+        {
+            throw new InvalidOperationException("The program has no code.");
+        }
+
+        bool fastBoot = _session.FastBootEnabled;
+        lock (_session.SyncRoot)
+        {
+            Unload();
+            _session.FastBootEnabled = true;
+            _session.ColdReset();
+            _session.FastBootEnabled = fastBoot;
+        }
+
+        _session.CompleteFastBoot(cancellationToken);
+        lock (_session.SyncRoot)
+        {
+            Load(segments, debugInfo);
+        }
+
+        return Start((ushort)segments[0].LoadAddress, cancellationToken);
+    }
+
+    /// <summary>
+    /// Calls machine code as BASIC does, by typing <c>PRINT USR(address)</c>, so a RET ends in BASIC. Stops at its first
+    /// instruction. The machine must be at the BASIC prompt.
+    /// </summary>
+    public DebugStop Start(ushort address, CancellationToken cancellationToken = default)
+    {
+        _session.TypeKeys(KeyboardText.Parse($"PRINT USR({address})\n"));
+
+        return _session.RunTo(new TvcAddress(address), StartLimit, cancellationToken);
+    }
+
+    public SourceLine? FindSource(ushort address) =>
+        DebugInfo is not null && DebugInfo.TryGetLocation(address, out string file, out int line) ? new SourceLine(file, line) : null;
+
+    /// <summary>The first code at or after a source line.</summary>
+    public (ushort Address, int Line)? FindCode(string file, int line)
+    {
+        for (int i = line; DebugInfo is not null && i < line + LinesToSearch; i++)
+        {
+            if (DebugInfo.TryGetAddress(file, i, out int address) && address is >= 0 and <= 0xffff)
+            {
+                return ((ushort)address, i);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Reads a place in the program: <c>main.asm:12</c> (the first code at or after that line), a symbol, <c>1A00</c> or
+    /// <c>U2:1000</c>.
+    /// </summary>
+    /// <exception cref="FormatException">It is none of these.</exception>
+    public TvcAddress ParseAddress(string text)
+    {
+        if (_session.Debugger.TryParseAddress(text, out TvcAddress address))
+        {
+            return address;
+        }
+
+        int colon = text.LastIndexOf(':');
+        if (colon > 0 && int.TryParse(text[(colon + 1)..], out int line))
+        {
+            string file = text[..colon].Trim();
+            foreach (string source in _sourceFiles.Where(path => path.EndsWith(file, StringComparison.OrdinalIgnoreCase)))
+            {
+                if (FindCode(source, line) is { } code)
+                {
+                    return new TvcAddress(code.Address);
+                }
+            }
+        }
+
+        throw new FormatException(
+            $"'{text}' is not an address. Use hex like 1A00, a bank with an offset like U2:1000, a symbol, or a source line like main.asm:12.");
+    }
+
+    private static string[] FindSourceFiles(IDebugInfo debugInfo)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        for (int address = 0; address <= 0xffff; address++)
+        {
+            if (debugInfo.TryGetLocation(address, out string file, out _))
+            {
+                files.Add(file);
+            }
+        }
+
+        return files.ToArray();
+    }
+}
+
+/// <param name="File">Absolute path.</param>
+public sealed record SourceLine(string File, int Line)
+{
+    public override string ToString() => $"{Path.GetFileName(File)}:{Line}";
+
+    /// <summary>The text of the line, or nothing if the file can no longer be read.</summary>
+    public string ReadText()
+    {
+        try
+        {
+            return System.IO.File.ReadLines(File).ElementAtOrDefault(Line - 1)?.Trim() ?? string.Empty;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return string.Empty;
+        }
+    }
+}

@@ -53,6 +53,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     private CartridgeMemoryReadDelegate _cartridgeMemoryReader;
     private CartridgeMemoryReadDelegate _cartridgeMemoryPeeker;
     private CartridgeMemoryWriteDelegate _cartridgeMemoryWriter;
+    private IPortableTvcPagedMemory _cartridgePages;
     private bool _isCartridgeBufferLoaded;
     private Z80 _cpu;
     private Expansions.PortableTvcCardSlotManager _cardSlots;
@@ -178,6 +179,13 @@ public sealed class PortableTvcMemory : IZ80Memory
         }
 
         ushort offset = (ushort)(address.Address & 0x3fff);
+        if (address.Page is { } page)
+        {
+            // A card fills only the lower half of its page; above it is the extension ROM.
+            return GetPages(bank) is { } pages && page < pages.PageCount && (bank == TvcBank.Cart || (offset & 0x2000) == 0)
+                ? pages.PeekPage(page, offset)
+                : (byte)0xff;
+        }
 
         return bank switch
         {
@@ -192,6 +200,14 @@ public sealed class PortableTvcMemory : IZ80Memory
             _ => (offset & 0x2000) == 0 ? _cardSlots?.MemoryPeek(bank - TvcBank.Card0, offset) ?? 0xff : (byte)0xff
         };
     }
+
+    /// <summary>The pages of the cartridge or card in a bank, or null if it has only what the CPU sees.</summary>
+    public IPortableTvcPagedMemory GetPages(TvcBank bank) => bank switch
+    {
+        TvcBank.Cart => _cartridgePages,
+        >= TvcBank.Card0 => _cardSlots?.GetCard(bank - TvcBank.Card0) as IPortableTvcPagedMemory,
+        _ => null
+    };
 
     /// <summary>
     /// Changes a byte of RAM for the debugger, paged in or not. Returns false for ROM, cartridges and cards, where a
@@ -411,8 +427,10 @@ public sealed class PortableTvcMemory : IZ80Memory
     public void SetCartridgeMemoryHandler(
         CartridgeMemoryReadDelegate reader,
         CartridgeMemoryWriteDelegate writer = null,
-        CartridgeMemoryReadDelegate peeker = null)
+        CartridgeMemoryReadDelegate peeker = null,
+        IPortableTvcPagedMemory pages = null)
     {
+        _cartridgePages = pages;
         _cartridgeMemoryPeeker = peeker;
         _cartridgeMemoryReader = reader;
         _cartridgeMemoryWriter = writer;

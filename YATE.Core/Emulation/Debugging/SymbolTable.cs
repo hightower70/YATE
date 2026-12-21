@@ -43,8 +43,12 @@ public sealed class SymbolTable
 
     public IReadOnlyList<Symbol> Symbols => _symbols;
 
+    /// <summary>Changes whenever a symbol is added or removed.</summary>
+    public int Version { get; private set; }
+
     public void Add(Symbol symbol)
     {
+        Version++;
         _symbols.Add(symbol);
         _byName[symbol.Name] = symbol;
 
@@ -57,6 +61,7 @@ public sealed class SymbolTable
 
     public void RemoveSource(string source)
     {
+        Version++;
         Symbol[] kept = _symbols.Where(symbol => symbol.Source != source).ToArray();
         _symbols.Clear();
         _byName.Clear();

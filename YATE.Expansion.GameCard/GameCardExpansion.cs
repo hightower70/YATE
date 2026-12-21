@@ -10,7 +10,7 @@ using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.GameCard;
 
-public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider
+public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider
 {
     public const string ExpansionId = "GameCard";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -178,7 +178,15 @@ public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcExpansion,
 
     public byte MemoryRead(ushort address)
     {
-        int romAddress = (address & 0x1fff) + _pageAddress;
+        return PeekPage(_pageIndex, address);
+    }
+
+    public int PageCount => RomPageCount;
+    public int PageIndex => _pageIndex;
+
+    public byte PeekPage(int page, ushort pageAddress)
+    {
+        int romAddress = (pageAddress & 0x1fff) + page * RomPageSize;
         return romAddress < _rom.Length ? _rom[romAddress] : (byte)0xFF;
     }
 

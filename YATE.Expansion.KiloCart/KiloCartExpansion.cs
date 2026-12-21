@@ -4,7 +4,7 @@ using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.KiloCart;
 
-public sealed class KiloCartExpansion : IPortableTvcExpansion
+public sealed class KiloCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory
 {
     public const string ExpansionId = "KiloCart";
     public const string RomFileNameSettingName = "ROMFileName";
@@ -30,10 +30,15 @@ public sealed class KiloCartExpansion : IPortableTvcExpansion
     public string Id => ExpansionId;
     public string DisplayName => "KiloCart 64k Cart";
 
+    public int PageCount => RomPageCount;
+    public int PageIndex => _pageRegister;
+
+    public byte PeekPage(int page, ushort pageAddress) => _rom[(page * RomPageSize) + pageAddress];
+
     public void Install(PortableTvcCore core)
     {
         _pageRegister = 0;
-        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, peeker: PeekCartridge);
+        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, peeker: PeekCartridge, pages: this);
     }
 
     public void Remove(PortableTvcCore core)
@@ -52,7 +57,7 @@ public sealed class KiloCartExpansion : IPortableTvcExpansion
     }
 
     // Reading the page register's addresses switches the page; peeking must not.
-    private byte PeekCartridge(ushort pageAddress) => _rom[(_pageRegister * RomPageSize) + pageAddress];
+    private byte PeekCartridge(ushort pageAddress) => PeekPage(_pageRegister, pageAddress);
 
     private void LoadRom()
     {

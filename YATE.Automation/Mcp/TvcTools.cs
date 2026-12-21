@@ -6,6 +6,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using YATE.Automation.Building;
 using YATE.Automation.Capture;
+using YATE.Automation.Debugging;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
 using YATE.Emulator.Z80CPU;
@@ -521,7 +522,7 @@ public sealed class TvcTools : IDisposable
         ushort? address = TvcAddress.TryParse(filter, out TvcAddress parsed) && parsed.Bank is null ? parsed.Address : null;
         Symbol[] found = Debugger.Symbols.Symbols
             .Where(symbol => symbol.Name.Contains(filter, StringComparison.OrdinalIgnoreCase) || symbol.IsLabel && symbol.Address == address)
-            .OrderBy(symbol => symbol.Source != TvcMachine.ProgramSymbols)
+            .OrderBy(symbol => symbol.Source != ProgramDebugger.ProgramSymbols)
             .ToArray();
         string more = found.Length > MaxListedItems ? $"\nand {found.Length - MaxListedItems} more" : string.Empty;
 
