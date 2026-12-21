@@ -237,8 +237,9 @@ public sealed class PortableTvcVideo : IPortableTvcState
     }
 
     /// <summary>
-    /// The pixels are not part of the state. After loading, the picture is drawn from the video memory as it is then; a
-    /// program that changes colours or modes within a frame gets its exact picture back with the next frame.
+    /// The pixels are not part of the state. After loading, <see cref="RedrawAll"/> draws the picture from the
+    /// video memory as it is then; a program that changes colours or modes within a frame gets its exact picture back with
+    /// the next frame.
     /// </summary>
     public void SyncState(StateArchive archive)
     {
@@ -263,7 +264,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
                 throw new InvalidDataException("The saved state has an impossible raster position.");
             }
 
-            RedrawAll();
+            RebuildRendererCache();
         }
     }
 

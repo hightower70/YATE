@@ -1,5 +1,6 @@
 using System.IO;
 using System.Collections.Generic;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
@@ -8,7 +9,7 @@ namespace YATE.Core.Emulation.Chips;
 /// The model keeps the writable mode/command split and a real status byte,
 /// but intentionally omits synchronous mode and event-driven timing.
 /// </summary>
-public sealed class I8251
+public sealed class I8251 : IPortableTvcState
 {
   private const int MaxReceiveQueueSize = 8192;
 
@@ -60,6 +61,32 @@ public sealed class I8251
 
     _input = input ?? TextReader.Null;
     _output = output ?? TextWriter.Null;
+  }
+
+  /// <summary>The received bytes that wait are part of the state; the streams are not.</summary>
+  public void SyncState(StateArchive archive)
+  {
+    InterruptFlags = archive.Sync(InterruptFlags);
+    IsModeWritePending = archive.Sync(IsModeWritePending);
+    Control = archive.Sync(Control);
+    Command = archive.Sync(Command);
+    Flow = archive.Sync(Flow);
+    RequestToSend = archive.Sync(RequestToSend);
+    DataTerminalReady = archive.Sync(DataTerminalReady);
+    ReceiveEnabled = archive.Sync(ReceiveEnabled);
+    TransmitEnabled = archive.Sync(TransmitEnabled);
+    BreakEnabled = archive.Sync(BreakEnabled);
+    archive.Sync(ref _nextChar);
+    archive.Sync(ref _syncBytesRemaining);
+    byte[] received = archive.Sync(_receiveQueue.ToArray(), MaxReceiveQueueSize);
+    if (archive.IsLoading)
+    {
+      _receiveQueue.Clear();
+      foreach (byte value in received)
+      {
+        _receiveQueue.Enqueue(value);
+      }
+    }
   }
 
   public void EnqueueReceivedByte(byte value)

@@ -3,6 +3,7 @@ using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.SoundMagic;
@@ -11,7 +12,7 @@ namespace YATE.Expansion.SoundMagic;
 /// SoundMagic Multi Chip Sound Card expansion emulation.
 /// Implements SN76489, SAA1099, and YM3812 (OPL2) sound chips.
 /// </summary>
-public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion
+public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "SoundMagic";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -108,6 +109,25 @@ public sealed class SoundMagicExpansion : IPortableTvcCard, IPortableTvcPagedMem
         _lastYmControl = 0;
         _lastYmData = 0;
         PublishDebugState();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        archive.ExpectRom(_cardRom, DisplayName);
+        archive.Sync(ref _pageRegister);
+        _sn76489.SyncState(archive);
+        _saa1099.SyncState(archive);
+        _ym3812.SyncState(archive);
+        archive.Sync(ref _lastSnWrite);
+        archive.Sync(ref _lastSaaControl);
+        archive.Sync(ref _lastSaaAddress);
+        archive.Sync(ref _lastYmControl);
+        archive.Sync(ref _lastYmData);
+        if (archive.IsLoading)
+        {
+            SetPageSelection(_pageRegister);
+        }
     }
 
     public byte GetId()

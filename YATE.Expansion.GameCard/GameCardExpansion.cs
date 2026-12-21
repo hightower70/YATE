@@ -5,12 +5,13 @@ using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Debug;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.GameCard;
 
-public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider
+public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider, IPortableTvcState
 {
     public const string ExpansionId = "GameCard";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -171,6 +172,28 @@ public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemor
         PublishDebugState();
     }
 
+    /// <summary>The mice and the joysticks belong to the host. Only what the program has got from them is saved.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        archive.ExpectRom(_rom, DisplayName);
+        archive.Sync(ref _pageIndex, 0, RomPageCount - 1);
+        _pageAddress = _pageIndex * RomPageSize;
+        archive.Sync(ref _soundChipEnable);
+        archive.Sync(ref _joystickRefreshTimestamp);
+        archive.Sync(ref _lastSnWrite);
+        archive.Sync(ref _lastPageRegister);
+        archive.Sync(ref _joystick3Register);
+        archive.Sync(ref _joystick4Register);
+        _soundChip.SyncState(archive);
+        if (archive.IsLoading)
+        {
+            _joystick3PulseMouse.EndPulses();
+            _joystick4PulseMouse.EndPulses();
+            PublishDebugState();
+        }
+    }
+
     public byte GetId()
     {
         return 0x03; // Game Card ID
@@ -248,39 +271,32 @@ public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcPagedMemor
         {
             _joystickRefreshTimestamp = cpuTStates;
 
-            switch (_joystick3InputMode)
-            {
-                case GameCardJoystickInputMode.QuadratureMouse:
-                    _joystick3Register = _joystick3Mouse.GetStateByte();
-                    break;
-
-                case GameCardJoystickInputMode.JoystickPulseMouse:
-                    _joystick3Register = _joystick3PulseMouse.GetStateByte(cpuTStates);
-                    break;
-
-                default:
-                    _joystick3.Update();
-                    _joystick3Register = _joystick3.GetStateByte();
-                    break;
-            }
-
-            switch (_joystick4InputMode)
-            {
-                case GameCardJoystickInputMode.QuadratureMouse:
-                    _joystick4Register = _joystick4Mouse.GetStateByte();
-                    break;
-
-                case GameCardJoystickInputMode.JoystickPulseMouse:
-                    _joystick4Register = _joystick4PulseMouse.GetStateByte(cpuTStates);
-                    break;
-
-                default:
-                    _joystick4.Update();
-                    _joystick4Register = _joystick4.GetStateByte();
-                    break;
-            }
-
+            _joystick3Register = _core.HostInput.Read(
+                () => ReadInput(_joystick3InputMode, _joystick3, _joystick3Mouse, _joystick3PulseMouse, cpuTStates), _joystick3Register);
+            _joystick4Register = _core.HostInput.Read(
+                () => ReadInput(_joystick4InputMode, _joystick4, _joystick4Mouse, _joystick4PulseMouse, cpuTStates), _joystick4Register);
             PublishDebugState();
+        }
+    }
+
+    private static byte ReadInput(
+        GameCardJoystickInputMode mode,
+        PortableTvcJoystick joystick,
+        GameCardQuadratureMouse mouse,
+        GameCardJoystickPulseMouse pulseMouse,
+        ulong cpuTStates)
+    {
+        switch (mode)
+        {
+            case GameCardJoystickInputMode.QuadratureMouse:
+                return mouse.GetStateByte();
+
+            case GameCardJoystickInputMode.JoystickPulseMouse:
+                return pulseMouse.GetStateByte(cpuTStates);
+
+            default:
+                joystick.Update();
+                return joystick.GetStateByte();
         }
     }
 

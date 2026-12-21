@@ -15,7 +15,7 @@ public static class MachineStateFile
     public const string Extension = ".tvcstate";
 
     private const int FormatVersion = 1;
-    private const int MaxStateLength = 16 * 1024 * 1024;
+    private const int MaxStateLength = 64 * 1024 * 1024; // the TVC256k alone can fill 8 MB
     private const int ChecksumLength = 8;
     private static readonly byte[] s_signature = "YATESTAT"u8.ToArray();
 

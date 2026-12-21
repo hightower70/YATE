@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -15,6 +16,9 @@ internal sealed class Tvc256kLogger
     private readonly object _sync = new();
 
     private Tvc256kLogger(string? path) => _path = path;
+
+    /// <summary>Set it while the card is installed, to log nothing twice when the machine goes through its past.</summary>
+    public PortableTvcHostInput? HostInput { get; set; }
 
     public static Tvc256kLogger Create(IExpansionFileSystem fileSystem)
     {
@@ -32,7 +36,7 @@ internal sealed class Tvc256kLogger
 
     public void Log(string message)
     {
-        if (_path is null)
+        if (_path is null || HostInput?.IsReplaying == true)
         {
             return;
         }

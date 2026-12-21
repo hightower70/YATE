@@ -1,4 +1,5 @@
 using System;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
@@ -12,7 +13,7 @@ namespace YATE.Core.Emulation.Chips;
 /// authentic SID-music playback and is only engaged when enabled in the card configuration.
 /// </para>
 /// </summary>
-internal sealed class SidFilter
+internal sealed class SidFilter : IPortableTvcState
 {
     private const int TableSize = 2048;
 
@@ -65,6 +66,24 @@ internal sealed class SidFilter
         ResetState();
         SetW0();
         SetQ();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _fc, 0, TableSize - 1);
+        archive.Sync(ref _res);
+        archive.Sync(ref _filt);
+        archive.Sync(ref _mode);
+        archive.Sync(ref _voice3Off);
+        archive.Sync(ref _vlp);
+        archive.Sync(ref _vbp);
+        archive.Sync(ref _vhp);
+        archive.Sync(ref _vnf);
+        if (archive.IsLoading)
+        {
+            SetW0();
+            SetQ();
+        }
     }
 
     /// <summary>Clears just the running filter state (used when the filter is switched on).</summary>

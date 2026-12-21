@@ -1,9 +1,11 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Expansion.SDCart;
 
 /// <summary>
 /// Emulates the SDCart co-processor that bridges the TVC and the host file system.
 /// </summary>
-internal sealed class CoProcessor
+internal sealed class CoProcessor : IPortableTvcState
 {
     public delegate byte CoProcessorReadHandler();
     public delegate void CoProcessorWriteHandler(byte data);
@@ -16,6 +18,7 @@ internal sealed class CoProcessor
     public SDCartExpansion Cart { get; }
 
     private readonly IFunctionGroup?[] _functionGroups;
+    private readonly Cassette _cassette;
     private bool _functionCodeExpected;
 
     public CoProcessor(SDCartExpansion parent)
@@ -23,11 +26,19 @@ internal sealed class CoProcessor
         Cart = parent;
 
         _functionGroups = new IFunctionGroup?[CoProcessorConstants.FunctionGroupCount];
-        _functionGroups[0] = new Cassette(this);
+        _cassette = new Cassette(this);
+        _functionGroups[0] = _cassette;
 
         CoProcessorRead = null;
         CoProcessorWrite = null;
         Status = CoProcessorConstants.ERR_OK;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        Status = archive.Sync(Status);
+        archive.Sync(ref _functionCodeExpected);
+        _cassette.SyncState(archive);
     }
 
     /// <summary>

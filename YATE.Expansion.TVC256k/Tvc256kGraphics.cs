@@ -1,4 +1,5 @@
 using System;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -9,7 +10,7 @@ namespace YATE.Expansion.TVC256k;
 /// in fast RAM (the displayed bitmap when $C7 = 0xFF, else $C7 * 0x8000). Pixels are 4-bit IRGB, high
 /// nibble = left; colour 8 is transparent.
 /// </summary>
-internal sealed class Tvc256kGraphics
+internal sealed class Tvc256kGraphics : IPortableTvcState
 {
     private const int ScreenWidth = 256;
     private const int ScreenMaxY = 240;
@@ -65,6 +66,16 @@ internal sealed class Tvc256kGraphics
         _zxSourceIndex = 0;
         _zxBitMask = 0;
         _zxBitValue = 0;
+    }
+
+    /// <summary>The target and the position in packed data are set at the start of every function, so they are left out.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _penColor);
+        archive.Sync(ref _functionBitmapBase);
+        archive.Sync(ref _textPosX);
+        archive.Sync(ref _textPosY);
+        archive.Sync(ref _textColor);
     }
 
     /// <summary>

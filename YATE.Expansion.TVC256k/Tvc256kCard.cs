@@ -2,6 +2,7 @@ using System;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -18,7 +19,7 @@ namespace YATE.Expansion.TVC256k;
 ///  - 0x1800..0x1FFF (2 KB): IO RAM used by the firmware for its variables and for the MSC_CMD
 ///    parameter passing ($D900 input / $DA00 output).
 /// </remarks>
-internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory
+internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcState
 {
     private const int WindowSize = 8 * 1024;
     private const int RomBankSize = 6 * 1024;   // 0x1800
@@ -54,6 +55,7 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory
     /// </summary>
     public Action? OnReset { get; set; }
 
+    public ReadOnlySpan<byte> Rom => _rom;
     public int PageCount => _rom.Length / RomBankSize;
     public int PageIndex => _romBank;
 
@@ -102,6 +104,12 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory
         _registers.ResetContexts();
         _romBank = 0;
         OnReset?.Invoke();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_ioRam);
+        archive.Sync(ref _romBank, 0, 1);
     }
 
     public byte GetId()

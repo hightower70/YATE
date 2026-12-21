@@ -2,6 +2,7 @@ using System.IO;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.NanoSD;
 
@@ -9,7 +10,7 @@ namespace YATE.Expansion.NanoSD;
 /// NanoSD card emulation class. Presents a banked ROM at the card memory window and forwards
 /// port access to the emulated Arduino co-processor.
 /// </summary>
-internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, IDisposable
+internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcState, IDisposable
 {
     #region · Constants ·
 
@@ -20,7 +21,7 @@ internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, ID
 
     #endregion
 
-    private readonly IExpansionFileSystem _fileSystem;
+    private readonly RecordedFileSystem _fileSystem;
     private readonly ArduinoCPU _arduinoCpu;
     private readonly byte[] _rom = new byte[MaxRomSize];
 
@@ -29,8 +30,8 @@ internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, ID
 
     public NanoSDCard(NanoSDCardConfig config, IExpansionFileSystem fileSystem)
     {
-        _fileSystem = fileSystem;
         FilesystemFolder = config.FilesystemFolder ?? string.Empty;
+        _fileSystem = new RecordedFileSystem(fileSystem, FilesystemFolder);
         MenuStatus = config.MenuStatus;
         SortMode = config.SortMode;
 
@@ -44,7 +45,7 @@ internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, ID
     }
 
     /// <summary>Multiplatform file provider backing the emulated SD card.</summary>
-    internal IExpansionFileSystem FileSystem => _fileSystem;
+    internal RecordedFileSystem FileSystem => _fileSystem;
 
     /// <summary>Host folder that backs the emulated SD card file system.</summary>
     internal string FilesystemFolder { get; }
@@ -103,6 +104,17 @@ internal sealed class NanoSDCard : IPortableTvcCard, IPortableTvcPagedMemory, ID
 
     public void Reset()
     {
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectRom(_rom, "Nano SD Card");
+        int page = PageIndex;
+        archive.Sync(ref page, 0, PageCount - 1);
+        SetMemoryPage(page);
+        MenuStatus = archive.Sync(MenuStatus);
+        SortMode = archive.Sync(SortMode);
+        _arduinoCpu.SyncState(archive);
     }
 
     public byte GetId()

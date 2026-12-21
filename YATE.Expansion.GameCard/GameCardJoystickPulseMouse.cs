@@ -58,6 +58,15 @@ internal sealed class GameCardJoystickPulseMouse
         }
     }
 
+    /// <summary>The time has changed, so the pulses that last until a moment cannot go on.</summary>
+    public void EndPulses()
+    {
+        lock (_sync)
+        {
+            _leftUntil = _rightUntil = _upUntil = _downUntil = 0;
+        }
+    }
+
     public byte GetStateByte(ulong cpuTStates)
     {
         lock (_sync)

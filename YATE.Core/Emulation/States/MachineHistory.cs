@@ -5,9 +5,10 @@ using YATE.Emulator.Z80CPU;
 namespace YATE.Core.Emulation.States;
 
 /// <summary>
-/// The recent past of a machine. It holds a snapshot for every half second and every row of keys the program has read
-/// since, which is all the input a running machine gets. Any moment in between is reached by loading a snapshot and
-/// running it again, silently, up to that moment. The future of a moment stays reachable until the machine runs on.
+/// The recent past of a machine. It holds a snapshot for every half second, every row of keys the program has read since
+/// and what the host answered to the cards, which is all the input a running machine gets. Any moment in between is reached
+/// by loading a snapshot and running it again, silently, up to that moment. The future of a moment stays reachable until
+/// the machine runs on.
 /// </summary>
 public sealed class MachineHistory
 {
@@ -15,21 +16,29 @@ public sealed class MachineHistory
 
     private const int SnapshotFrames = PortableTvcCore.FramesPerSecond / 2;
 
+    // With a lot of memory in use, or files read all the time, the history gets shorter instead of larger than this.
+    private const long MaxLength = 256 * 1024 * 1024;
+
     private readonly record struct Input(ulong TState, byte Row, byte Value);
+
+    /// <summary>An answer that was not the usual one, to a call counted from the start of the segment.</summary>
+    private readonly record struct Answer(int Call, byte[] Value);
 
     /// <summary>What the CPU and the counters show. A difference tells that somebody else changed the machine.</summary>
     internal readonly record struct Fingerprint(
         ulong TStates, ulong Instructions, int OutsideChanges, (ushort, ushort, ushort, ushort) Main, (ushort, ushort, ushort, ushort) Shadow,
         (ushort, ushort, ushort, ushort, ushort) Pointers, (byte, byte, bool, Z80.IMMode) Interrupts);
 
-    internal sealed record Mark(byte[] State, byte[] Rows, int Segment, Fingerprint LastSeen);
+    internal sealed record Mark(byte[] State, byte[] Rows, int Segment, int HostCalls, Fingerprint LastSeen);
 
-    /// <summary>A stretch of time in which nothing but the keys came from outside.</summary>
-    private sealed class Segment(byte[] state, byte[] rows, ulong startClock, ulong startTState, ulong startInstruction)
+    /// <summary>A stretch of time in which nothing but the keys and the answers of the host came from outside.</summary>
+    private sealed class Segment(StateSnapshot state, byte[] rows, ulong startClock, ulong startTState, ulong startInstruction)
     {
-        public byte[] State { get; } = state;
+        public StateSnapshot State { get; } = state;
         public byte[] Rows { get; } = rows;
         public List<Input> Inputs { get; } = new();
+        public List<Answer> Answers { get; } = new();
+        public long Length { get; set; } = state.OwnLength;
 
         /// <summary>T-states since the start of the history. Unlike the machine's own count, a reset does not set it back.</summary>
         public ulong StartClock { get; } = startClock;
@@ -46,6 +55,9 @@ public sealed class MachineHistory
     private readonly byte[] _rows = new byte[PortableTvcKeyboard.KeyboardRowCount];
     private int _current = -1;
     private int _nextInput;
+    private int _nextAnswer;
+    private int _hostCalls;
+    private bool _isRecording;
     private bool _isReplaying;
     private Fingerprint _lastSeen;
     private (int, int, int, bool) _configuration;
@@ -66,6 +78,7 @@ public sealed class MachineHistory
         {
             _isEnabled = value;
             _core.Keyboard.RowFilter = value ? FilterRow : null;
+            _core.HostInput.History = value ? this : null;
             Clear();
         }
     }
@@ -74,6 +87,8 @@ public sealed class MachineHistory
     public string? Obstacle => _core.Expansions.FindWithoutState() is { } expansion
         ? $"The state of the '{expansion.DisplayName}' cannot be saved yet, so the machine cannot go back while this card is in use."
         : null;
+
+    internal bool IsReplaying => _isReplaying;
 
     public bool IsEmpty => _segments.Count == 0;
 
@@ -86,6 +101,7 @@ public sealed class MachineHistory
     {
         _segments.Clear();
         _current = -1;
+        _isRecording = false;
     }
 
     private ulong CurrentTStates => _core.Cpu.TotalTState;
@@ -122,6 +138,8 @@ public sealed class MachineHistory
         {
             BeginSegment();
         }
+
+        _isRecording = true;
     }
 
     /// <summary>Call it after the machine has moved on.</summary>
@@ -133,6 +151,34 @@ public sealed class MachineHistory
             _segments[_current].EndInstruction = CurrentInstruction;
             _lastSeen = TakeFingerprint();
         }
+
+        _isRecording = false;
+    }
+
+    /// <summary>The answer the host gave to this call, or null for the usual one.</summary>
+    internal byte[]? NextAnswer()
+    {
+        List<Answer> answers = _segments[_current].Answers;
+        int call = _hostCalls++;
+
+        return _nextAnswer < answers.Count && answers[_nextAnswer].Call == call ? answers[_nextAnswer++].Value : null;
+    }
+
+    /// <param name="answer">Null for the usual one.</param>
+    internal void RecordAnswer(byte[]? answer)
+    {
+        if (!_isRecording)
+        {
+            return; // for a reset or the user interface, after which a new segment starts if it matters
+        }
+
+        if (answer is not null)
+        {
+            _segments[_current].Answers.Add(new Answer(_hostCalls, answer));
+            _segments[_current].Length += answer.Length;
+        }
+
+        _hostCalls++;
     }
 
     /// <summary>Finds the place of the instruction before the present moment, or returns false at the start of the history.</summary>
@@ -162,13 +208,13 @@ public sealed class MachineHistory
     }
 
     /// <summary>The present state, for <see cref="ReturnTo"/> when going back fails or is given up.</summary>
-    internal Mark CreateMark() => new(MachineStateFile.SaveValues(_core), [.. _rows], _current, _lastSeen);
+    internal Mark CreateMark() => new(MachineStateFile.SaveValues(_core), [.. _rows], _current, _hostCalls, _lastSeen);
 
     internal void ReturnTo(Mark mark)
     {
         MachineStateFile.LoadValues(_core, mark.State);
         mark.Rows.CopyTo(_rows, 0);
-        (_current, _lastSeen) = (mark.Segment, mark.LastSeen);
+        (_current, _hostCalls, _lastSeen) = (mark.Segment, mark.HostCalls, mark.LastSeen);
     }
 
     /// <summary>
@@ -197,10 +243,12 @@ public sealed class MachineHistory
         _core.Printer.IsMuted = true;
         try
         {
-            MachineStateFile.LoadValues(_core, segment.State);
+            MachineStateFile.LoadValues(_core, segment.State.ToArray());
             _core.Video.RenderingEnabled = false;
             segment.Rows.CopyTo(_rows, 0);
             _nextInput = 0;
+            _nextAnswer = 0;
+            _hostCalls = 0;
             _current = place.Segment;
             ulong lastInstruction = Math.Min(place.Instruction, segment.EndInstruction);
             while (CurrentInstruction < lastInstruction && CurrentTStates < place.TState)
@@ -229,6 +277,7 @@ public sealed class MachineHistory
             segment.EndTState = _lastSeen.TStates;
             segment.EndInstruction = _lastSeen.Instructions;
             segment.Inputs.RemoveAll(input => input.TState >= segment.EndTState);
+            segment.Answers.RemoveAll(answer => answer.Call >= _hostCalls);
         }
     }
 
@@ -242,13 +291,17 @@ public sealed class MachineHistory
             _segments.RemoveAt(_segments.Count - 1);
         }
 
-        _segments.Add(new Segment(MachineStateFile.SaveValues(_core), [.. _rows], clock, CurrentTStates, CurrentInstruction));
-        ulong length = (ulong)Seconds * PortableTvcCore.CpuClock;
-        while (_segments.Count > 1 && _segments[1].StartClock + length <= clock)
+        var state = new StateSnapshot(MachineStateFile.SaveValues(_core), _segments.Count > 0 ? _segments[^1].State : null);
+        _segments.Add(new Segment(state, [.. _rows], clock, CurrentTStates, CurrentInstruction));
+        ulong duration = (ulong)Seconds * PortableTvcCore.CpuClock;
+        long length = _segments.Sum(segment => segment.Length);
+        while (_segments.Count > 1 && (_segments[1].StartClock + duration <= clock || length > MaxLength))
         {
+            length -= _segments[0].Length;
             _segments.RemoveAt(0);
         }
 
+        _hostCalls = 0;
         _current = _segments.Count - 1;
         _lastSeen = TakeFingerprint();
     }

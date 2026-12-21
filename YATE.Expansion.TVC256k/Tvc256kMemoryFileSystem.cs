@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -15,10 +16,13 @@ namespace YATE.Expansion.TVC256k;
 /// Paths are POSIX absolute ("/dir/file"), matching the drive's resolved paths, and are compared
 /// case-insensitively.
 /// </summary>
-internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
+internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem, IPortableTvcState
 {
-    private readonly Dictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _dirs = new(StringComparer.OrdinalIgnoreCase) { "/" };
+    private const int MaxFileLength = 32 * 1024 * 1024;
+
+    // The order of both is that of the directory listings, so it is part of the state.
+    private readonly OrderedDictionary<string, byte[]> _files = new(StringComparer.OrdinalIgnoreCase);
+    private readonly List<string> _dirs = ["/"];
 
     public string ConfigurationDirectory => string.Empty;
     public string UserDataDirectory => string.Empty;
@@ -32,12 +36,44 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
         _dirs.Add("/");
     }
 
+    public void SyncState(StateArchive archive)
+    {
+        List<string> dirs = [.. _dirs];
+        KeyValuePair<string, byte[]>[] files = [.. _files];
+        int dirCount = archive.Sync(dirs.Count);
+        int fileCount = archive.Sync(files.Length);
+        if (archive.IsLoading)
+        {
+            _dirs.Clear();
+            _files.Clear();
+        }
+
+        for (int i = 0; i < dirCount; i++)
+        {
+            string dir = archive.Sync(archive.IsLoading ? "" : dirs[i]);
+            if (archive.IsLoading)
+            {
+                _dirs.Add(dir);
+            }
+        }
+
+        for (int i = 0; i < fileCount; i++)
+        {
+            string path = archive.Sync(archive.IsLoading ? "" : files[i].Key);
+            byte[] content = archive.Sync(archive.IsLoading ? [] : files[i].Value, MaxFileLength);
+            if (archive.IsLoading)
+            {
+                _files[path] = content;
+            }
+        }
+    }
+
     public bool FileExists(string path) => _files.ContainsKey(Normalize(path));
 
     public bool DirectoryExists(string path)
     {
         string normalized = Normalize(path);
-        return normalized == "/" || _dirs.Contains(normalized);
+        return normalized == "/" || ContainsDirectory(normalized);
     }
 
     public IReadOnlyList<ExpansionFileEntry> EnumerateFiles(string path)
@@ -77,7 +113,7 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
         string normalized = Normalize(path);
         for (string current = normalized; current != "/"; current = ParentOf(current))
         {
-            _dirs.Add(current);
+            AddDirectory(current);
         }
     }
 
@@ -116,12 +152,11 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
         if (mode == FileMode.Open)
         {
             byte[] data = _files.TryGetValue(normalized, out byte[]? existing) ? existing : Array.Empty<byte>();
-            return new MemoryStream(data, writable: false);
+            return new Tvc256kMemoryStream(data);
         }
 
-        // Create / write: commit the buffer back into the store when the stream is disposed.
         EnsureParent(normalized);
-        return new CommitStream(bytes => _files[normalized] = bytes);
+        return new Tvc256kMemoryStream(this, normalized);
     }
 
     public void Rename(string from, string to)
@@ -136,7 +171,7 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
             return;
         }
 
-        if (!_dirs.Contains(fromPath))
+        if (!ContainsDirectory(fromPath))
         {
             return;
         }
@@ -152,15 +187,25 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
 
         foreach (string sub in _dirs.Where(d => d.StartsWith(fromPrefix, StringComparison.OrdinalIgnoreCase)).ToList())
         {
-            _dirs.Add(toPrefix + sub[fromPrefix.Length..]);
+            AddDirectory(toPrefix + sub[fromPrefix.Length..]);
             _dirs.Remove(sub);
         }
 
-        _dirs.Remove(fromPath);
+        _dirs.RemoveAll(dir => string.Equals(dir, fromPath, StringComparison.OrdinalIgnoreCase));
     }
 
     public IExpansionFileWatcher WatchFile(string path, TimeSpan debounce, Action<ExpansionFileChangedEvent> changed) => InactiveWatcher.Instance;
     public IExpansionFileWatcher WatchDirectory(string path, TimeSpan debounce, Action<ExpansionFileChangedEvent> changed) => InactiveWatcher.Instance;
+
+    private bool ContainsDirectory(string path) => _dirs.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    private void AddDirectory(string path)
+    {
+        if (!ContainsDirectory(path))
+        {
+            _dirs.Add(path);
+        }
+    }
 
     private void EnsureParent(string path)
     {
@@ -202,25 +247,6 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem
     {
         int slash = path.LastIndexOf('/');
         return slash < 0 ? path : path[(slash + 1)..];
-    }
-
-    private sealed class CommitStream : MemoryStream
-    {
-        private readonly Action<byte[]> _commit;
-        private bool _committed;
-
-        public CommitStream(Action<byte[]> commit) => _commit = commit;
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && !_committed)
-            {
-                _committed = true;
-                _commit(ToArray());
-            }
-
-            base.Dispose(disposing);
-        }
     }
 
     private sealed class InactiveWatcher : IExpansionFileWatcher

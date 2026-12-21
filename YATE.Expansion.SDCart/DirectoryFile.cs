@@ -1,5 +1,6 @@
 using System.IO;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SDCart;
 
@@ -7,7 +8,7 @@ namespace YATE.Expansion.SDCart;
 /// Builds the pseudo BASIC directory listing that is returned when the TVC opens
 /// the special "+" file on the SDCart.
 /// </summary>
-internal sealed class DirectoryFile
+internal sealed class DirectoryFile : IPortableTvcState
 {
     public const int DirectoryBufferSize = 512;
     private const int DirectoryFileNameLength = 21;
@@ -34,6 +35,15 @@ internal sealed class DirectoryFile
     {
         Cas = cassette;
         _directoryBuffer = new byte[DirectoryBufferSize];
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        _directoryInfo = RecordedFileSystem.SyncEntries(archive, _directoryInfo);
+        archive.Sync(_directoryBuffer);
+        archive.Sync(ref _directoryPos, 0, DirectoryBufferSize);
+        archive.Sync(ref _directoryIndex, 0, int.MaxValue);
+        archive.Sync(ref _lineNumber);
     }
 
     public void Open()

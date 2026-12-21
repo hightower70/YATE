@@ -2,6 +2,7 @@ using System.IO;
 using System.Text;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.NanoSD;
 
@@ -9,7 +10,7 @@ namespace YATE.Expansion.NanoSD;
 /// NanoSD Card onboard CPU emulator class. Emulates the Arduino co-processor that serves
 /// file system requests from the TVC through the multiplatform file provider.
 /// </summary>
-internal sealed class ArduinoCPU
+internal sealed class ArduinoCPU : IPortableTvcState
 {
     #region · Constants ·
 
@@ -124,6 +125,7 @@ internal sealed class ArduinoCPU
 
     private BinaryReader? m_file_read;
     private BinaryWriter? m_file_write;
+    private Stream? m_file_write_stream; // BinaryWriter.BaseStream would flush it
 
     private int m_bytes_written;
     private byte m_write_file_type;
@@ -149,6 +151,39 @@ internal sealed class ArduinoCPU
     }
 
     #endregion
+
+    /// <summary>What the watcher of the host folder has seen is left out, as the TVC cannot ask for it.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref m_status);
+        archive.Sync(m_output_buffer);
+        archive.Sync(ref m_output_pos, -1, BufferLength);
+        archive.Sync(ref m_output_length, 0, BufferLength);
+        archive.Sync(ref m_pending_command);
+        archive.Sync(m_input_buffer);
+        archive.Sync(ref m_input_pos, -1, BufferLength - 1);
+        m_current_dir = archive.Sync(m_current_dir);
+        bool has_directory = archive.Sync(m_directory is not null);
+        if (has_directory)
+        {
+            m_directory = RecordedFileSystem.SyncEntries(archive, m_directory ?? []);
+        }
+        else
+        {
+            m_directory = null;
+        }
+
+        archive.Sync(ref m_directory_index, 0, int.MaxValue);
+        archive.Sync(ref m_bytes_written);
+        archive.Sync(ref m_write_file_type);
+        Stream? file_read = m_parent.FileSystem.SyncStream(archive, m_file_read?.BaseStream);
+        m_file_write_stream = m_parent.FileSystem.SyncStream(archive, m_file_write is null ? null : m_file_write_stream);
+        if (archive.IsLoading)
+        {
+            m_file_read = file_read is null ? null : new BinaryReader(file_read);
+            m_file_write = m_file_write_stream is null ? null : new BinaryWriter(m_file_write_stream);
+        }
+    }
 
     #region · Host communication functions ·
 
@@ -500,7 +535,8 @@ internal sealed class ArduinoCPU
 
         // create file
         m_current_changed_file = absolute_file_name;
-        m_file_write = new BinaryWriter(m_parent.FileSystem.OpenFile(absolute_file_name, FileMode.Create, FileAccess.ReadWrite, FileShare.Read));
+        m_file_write_stream = m_parent.FileSystem.OpenFile(absolute_file_name, FileMode.Create, FileAccess.ReadWrite, FileShare.Read);
+        m_file_write = new BinaryWriter(m_file_write_stream);
         m_current_changed_file = null;
         if (m_file_write != null)
         {

@@ -1,4 +1,5 @@
 using YATE.Core.Emulation;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -14,7 +15,7 @@ namespace YATE.Expansion.TVC256k;
 /// its own internal RAM again (the Core handler is detached). Power-on defaults map fast pages
 /// 4 and 5, so even a 32 KB machine looks like a 64 KB machine after boot.
 /// </summary>
-internal sealed class Tvc256kMemory
+internal sealed class Tvc256kMemory : IPortableTvcState
 {
     private const int PageSize = 16 * 1024;          // 0x4000
     private const int FastRamPageCount = 16;         // 256 KB
@@ -170,6 +171,37 @@ internal sealed class Tvc256kMemory
         _u3.PsramPage = 0;
         UpdateU2Handler();
         UpdateU3Handler();
+    }
+
+    /// <summary>Of the 8 MB of PSRAM, the state holds only the pages in use.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        foreach (PageState state in new[] { _u2, _u3 })
+        {
+            state.Mode = archive.Sync(state.Mode);
+            archive.Sync(ref state.FastPage, 0, FastRamPageCount - 1);
+            archive.Sync(ref state.PsramPage, 0, PsramPageCount - 1);
+        }
+
+        archive.Sync(_fastRam);
+        for (int i = 0; i < PsramPageCount; i++)
+        {
+            Span<byte> page = _psram.AsSpan(i * PageSize, PageSize);
+            if (archive.Sync(!archive.IsLoading && page.ContainsAnyExcept((byte)0)))
+            {
+                archive.Sync(page);
+            }
+            else if (archive.IsLoading)
+            {
+                page.Clear();
+            }
+        }
+
+        if (archive.IsLoading)
+        {
+            UpdateU2Handler();
+            UpdateU3Handler();
+        }
     }
 
     // --- U2 registers ---

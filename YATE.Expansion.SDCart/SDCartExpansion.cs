@@ -2,6 +2,7 @@ using System.IO;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SDCart;
 
@@ -10,7 +11,7 @@ namespace YATE.Expansion.SDCart;
 /// The cartridge exposes a 16 KB firmware ROM plus a co-processor that mediates
 /// file system access to a host folder (the emulated SD card).
 /// </summary>
-public sealed class SDCartExpansion : IPortableTvcExpansion
+public sealed class SDCartExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "SDCart";
     public const string FilesystemFolderSettingName = "FilesystemFolder";
@@ -26,7 +27,7 @@ public sealed class SDCartExpansion : IPortableTvcExpansion
     public SDCartExpansion(string filesystemFolder, IExpansionFileSystem fileSystem)
     {
         FilesystemFolder = filesystemFolder ?? string.Empty;
-        FileSystem = fileSystem;
+        FileSystem = new RecordedFileSystem(fileSystem, FilesystemFolder);
 
         System.Array.Fill(_rom, (byte)0xff);
         LoadRom();
@@ -38,19 +39,28 @@ public sealed class SDCartExpansion : IPortableTvcExpansion
     public string DisplayName => "SD Cart Extender";
 
     /// <summary>Multiplatform file provider used for the emulated SD card access.</summary>
-    internal IExpansionFileSystem FileSystem { get; }
+    internal RecordedFileSystem FileSystem { get; }
 
     /// <summary>Host folder that backs the emulated SD card file system.</summary>
     internal string FilesystemFolder { get; }
 
     public void Install(PortableTvcCore core)
     {
+        FileSystem.HostInput = core.HostInput;
         core.Memory.SetCartridgeMemoryHandler(ReadCartridge, peeker: PeekCartridge);
     }
 
     public void Remove(PortableTvcCore core)
     {
         core.Memory.SetCartridgeMemoryHandler(null);
+        FileSystem.HostInput = null;
+    }
+
+    /// <summary>The files on the emulated card are not part of the state, only which of them are open and where.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectRom(_rom, DisplayName);
+        _coProcessor.SyncState(archive);
     }
 
     private byte ReadCartridge(ushort pageAddress)

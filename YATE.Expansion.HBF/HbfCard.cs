@@ -28,10 +28,11 @@ using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Emulation.Helpers;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.HBF
 {
-  internal sealed class HbfCard : IPortableTvcCard, IPortableTvcPagedMemory, IDisposable
+  internal sealed class HbfCard : IPortableTvcCard, IPortableTvcPagedMemory, IPortableTvcState, IDisposable
   {
 
     #region · Constants ·
@@ -367,6 +368,11 @@ namespace YATE.Expansion.HBF
     public void AttachCore(PortableTvcCore core)
     {
       m_core = core;
+      foreach (DiskDrive drive in m_disk_drives)
+      {
+        drive.SetHostInput(core.HostInput);
+      }
+
       m_index_pulse_period = core.MicrosecToCpuTicks(IndexPulsePeriod);
       m_index_pulse_width = core.MicrosecToCpuTicks(IndexPulseWidth);
     }                                                           
@@ -1060,6 +1066,42 @@ namespace YATE.Expansion.HBF
         m_pending_delay = Core.MicrosecToCpuTicks(in_delay_us);
 
         m_operation_state = OperationState.Seek;
+      }
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+      archive.ExpectRom(m_card_rom, "Floppy Interface Card");
+      m_crc_generator.SyncState(archive);
+      archive.Sync(ref m_fdc_status);
+      archive.Sync(ref m_fdc_status_mode);
+      archive.Sync(ref m_fdc_command);
+      archive.Sync(ref m_fdc_track);
+      archive.Sync(ref m_fdc_sector);
+      archive.Sync(ref m_fdc_data);
+      archive.Sync(ref m_fdc_reset_state);
+      archive.Sync(ref m_fdc_last_step_direction);
+      archive.Sync(ref m_prev_index_pulse_state);
+      archive.Sync(ref m_reg_hw_status);
+      archive.Sync(ref m_reg_param);
+      archive.Sync(ref m_reg_page);
+      archive.Sync(ref m_pending_delay);
+      archive.Sync(ref m_operation_start_tick);
+      archive.Sync(ref m_pending_status);
+      archive.Sync(ref m_pending_hw_status);
+      archive.Sync(ref m_pending_track);
+      archive.Sync(ref m_operation_state);
+      archive.Sync(ref m_track_write_id_buffer);
+      archive.Sync(ref m_force_interrupt);
+      archive.Sync(ref m_head_loaded);
+      archive.Sync(m_address_buffer);
+      archive.Sync(m_card_ram);
+      archive.Sync(ref m_current_drive_index, InvalidDriveIndex, NumberOfDrives - 1);
+      archive.Sync(ref m_data_count, 0, int.MaxValue);
+      archive.Sync(ref m_data_length, 0, int.MaxValue);
+      foreach (DiskDrive drive in m_disk_drives)
+      {
+        drive.SyncState(archive);
       }
     }
 

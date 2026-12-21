@@ -75,6 +75,7 @@ public sealed class PortableTvcCore : IPortableTvcState
     public PortableTvcSound Sound { get; }
     public PortableTvcPrinter Printer { get; }
     public PortableTvcTape Tape { get; }
+    public PortableTvcHostInput HostInput { get; } = new();
     public PortableTvcExpansionManager Expansions { get; }
     public PortableTvcCardSlotManager CardSlots { get; }
     public PortableTvcDiagnostics Diagnostics { get; }
@@ -360,6 +361,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Expansions.SyncState(archive);
         if (archive.IsLoading)
         {
+            Video.RedrawAll(); // now that the cards have their part of the picture
             PublishDebugSnapshots(force: true);
         }
     }

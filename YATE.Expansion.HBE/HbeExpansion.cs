@@ -1,10 +1,11 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.HBE;
 
-public sealed class HbeExpansion : IPortableTvcExpansion
+public sealed class HbeExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "HBE";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -29,9 +30,15 @@ public sealed class HbeExpansion : IPortableTvcExpansion
     {
         core.CardSlots.RemoveCard(_slotIndex);
     }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        _card.SyncState(archive);
+    }
 }
 
-internal sealed class HbeCard : IPortableTvcCard
+internal sealed class HbeCard : IPortableTvcCard, IPortableTvcState
 {
     private const int MaxEpromSize = 32 * 1024;
 
@@ -46,6 +53,15 @@ internal sealed class HbeCard : IPortableTvcCard
         _ppi1.PortAChanged += Ppi1PortAChanged;
         _ppi1.PortBChanged += Ppi1PortBChanged;
         _ppi1.PortCChanged += Ppi1PortCChanged;
+    }
+
+    // _epromBuffer is left out, as nothing writes it.
+    public void SyncState(StateArchive archive)
+    {
+        _ppi1.SyncState(archive);
+        _ppi2.SyncState(archive);
+        archive.Sync(ref _epromAddress);
+        archive.Sync(ref _epromData);
     }
 
     public byte MemoryRead(ushort pageAddress)

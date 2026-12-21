@@ -24,20 +24,22 @@
 using System;
 using System.IO;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation;
 using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.HBF
 {
 	/// <summary>
 	/// Virtual disk image
 	/// </summary>
-	internal class DiskDrive : IDisposable
+	internal class DiskDrive : IDisposable, IPortableTvcState
 	{
     #region · Data members ·
     private byte m_current_track = 0;
 		private byte m_current_sector = 0;
 		private int m_current_lba = 0;
-		private IFloppyDiskImageProvider m_disk_image;
+		private RecordedFloppyDisk m_disk_image;
 		private byte[] m_sector_buffer;
 		private int m_sector_byte_pos = 0;
 		private FloppyDriveGeometry m_drive_geometry;
@@ -122,6 +124,7 @@ namespace YATE.Expansion.HBF
       }
       
       // build virtual disk 
+      IFloppyDiskImageProvider image = null;
 			switch ((HbfDriveMode)in_card_settings.EmulationMode)
 			{
 				// No drive
@@ -130,25 +133,28 @@ namespace YATE.Expansion.HBF
 
 				// Disk image file
 				case HbfDriveMode.DiskImageFile:
-					m_disk_image = new FileBackedFloppyDiskImageProvider(in_card_settings.DiskImageFile, m_host_services.FileSystem.OpenFile);
+					image = new FileBackedFloppyDiskImageProvider(in_card_settings.DiskImageFile, m_host_services.FileSystem.OpenFile);
           break;
 
 				case HbfDriveMode.UpmVirtualFolder:
-					m_disk_image = new VirtualFolderFloppyDiskImageProvider(in_card_settings.DiskImageFile, VirtualDiskImageFormat.Cpm);
+					image = new VirtualFolderFloppyDiskImageProvider(in_card_settings.DiskImageFile, VirtualDiskImageFormat.Cpm);
           break;
 
 				case HbfDriveMode.VtDosVirtualFolder:
-					m_disk_image = new VirtualFolderFloppyDiskImageProvider(in_card_settings.DiskImageFile, VirtualDiskImageFormat.Fat12);
+					image = new VirtualFolderFloppyDiskImageProvider(in_card_settings.DiskImageFile, VirtualDiskImageFormat.Fat12);
           break;
 
 				case HbfDriveMode.VtDosImageEditor:
-					m_disk_image = m_host_services.CreateReadOnlyDiskImageProvider(ExpansionSharedDiskImageKind.Fat12Editor);
+					image = m_host_services.CreateReadOnlyDiskImageProvider(ExpansionSharedDiskImageKind.Fat12Editor);
           break;
 
 				case HbfDriveMode.UpmImageEditor:
-					m_disk_image = m_host_services.CreateReadOnlyDiskImageProvider(ExpansionSharedDiskImageKind.CpmEditor);
+					image = m_host_services.CreateReadOnlyDiskImageProvider(ExpansionSharedDiskImageKind.CpmEditor);
           break;
 			}
+
+			if (image != null)
+				m_disk_image = new RecordedFloppyDisk(image);
 
 			// allocate sector buffer
 			if(m_disk_image != null)
@@ -162,6 +168,34 @@ namespace YATE.Expansion.HBF
 		}
 
 		#endregion
+
+		/// <summary>
+		/// Connects the disk to the host, or disconnects it with null
+		/// </summary>
+		public void SetHostInput(PortableTvcHostInput in_host_input)
+		{
+			if (m_disk_image != null)
+				m_disk_image.HostInput = in_host_input;
+		}
+
+		/// <summary>
+		/// The content of the disk is not part of the state, only the sector that is being transferred
+		/// </summary>
+		public void SyncState(StateArchive archive)
+		{
+			archive.Sync(ref m_current_track);
+			archive.Sync(ref m_current_sector);
+			archive.Sync(ref m_current_lba, 0, int.MaxValue);
+
+			int sector_length = m_sector_buffer?.Length ?? 0;
+			archive.Expect(sector_length, "The saved state has other drives or disks of another kind.");
+			archive.Sync(ref m_sector_byte_pos, 0, sector_length);
+			if (m_disk_image != null)
+			{
+				archive.Sync(m_sector_buffer);
+				m_disk_image.SyncState(archive);
+			}
+		}
 
 		/// <summary>
 		/// Seeks the virtual disk image to the given position

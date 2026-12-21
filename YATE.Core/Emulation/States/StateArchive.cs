@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Text;
 
 namespace YATE.Core.Emulation.States;
@@ -93,6 +94,54 @@ public sealed class StateArchive
         Sync(bytes);
 
         return Encoding.UTF8.GetString(bytes);
+    }
+
+    /// <summary>For positions and lengths, which must not lead a loaded card outside its buffers.</summary>
+    public void Sync(ref int value, int min, int max)
+    {
+        int found = Sync(value);
+        if (IsLoading && (found < min || found > max))
+        {
+            throw new InvalidDataException($"The saved state is damaged: {found} is not between {min} and {max}.");
+        }
+
+        value = found;
+    }
+
+    /// <summary>For bytes whose number changes.</summary>
+    public byte[] Sync(byte[] values, int maxLength)
+    {
+        int length = values.Length;
+        Sync(ref length, 0, maxLength);
+        if (IsLoading)
+        {
+            values = new byte[length];
+        }
+
+        Sync(values);
+
+        return values;
+    }
+
+    /// <summary>For something that does not belong to the state but has to be the same when it is loaded.</summary>
+    /// <param name="message">What to tell the user otherwise.</param>
+    public void Expect<T>(T value, string message) where T : unmanaged, IEquatable<T>
+    {
+        if (!Sync(value).Equals(value))
+        {
+            throw new InvalidDataException(message);
+        }
+    }
+
+    /// <summary>A card's ROM is not in the state, only its checksum, and it has to be the same when it is loaded.</summary>
+    public void ExpectRom(ReadOnlySpan<byte> rom, string cardName)
+    {
+        Expect(BitConverter.ToUInt64(SHA256.HashData(rom)), $"The saved state was made with another ROM on the '{cardName}'.");
+    }
+
+    public void ExpectSlot(int slotIndex, string cardName)
+    {
+        Expect(slotIndex, $"The saved state has the '{cardName}' in another slot.");
     }
 
     /// <summary>Marks the start of a part. Loading fails here, and not somewhere later, if the parts do not match.</summary>

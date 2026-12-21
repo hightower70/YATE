@@ -1,5 +1,7 @@
 using System;
+using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -10,7 +12,7 @@ namespace YATE.Expansion.TVC256k;
 /// <see cref="OnDisplayMouseInput"/>; the mouse is only live while the USB port is in
 /// <see cref="Tvc256kUsbMode.Mouse"/> mode.
 /// </summary>
-internal sealed class Tvc256kMouse
+internal sealed class Tvc256kMouse : IPortableTvcState
 {
     // $D5 layout: bits 7-6 = integer part, bits 4-0 = 1/32 fractional part. Default 0x10 => 0.5x.
     public const byte DefaultSpeed = 0x10;
@@ -29,6 +31,9 @@ internal sealed class Tvc256kMouse
         // Dropping the pendrive/mouse connection clears any pending motion and button state.
         _usbMode.Changed += (_, _) => Reset();
     }
+
+    /// <summary>Set it while the card is installed: what the mouse says comes from the host.</summary>
+    public PortableTvcHostInput? HostInput { get; set; }
 
     /// <summary>Raised when the $D5 speed value changes (write from the guest), so it can be persisted.</summary>
     public event EventHandler? SpeedChanged;
@@ -49,9 +54,9 @@ internal sealed class Tvc256kMouse
 
     public void RegisterInto(Tvc256kRegisterFile registers)
     {
-        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_BUTTONS, _ => ReadButtons());
-        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_DX, _ => ReadDeltaX());
-        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_DY, _ => ReadDeltaY());
+        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_BUTTONS, _ => Ask(ReadButtons));
+        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_DX, _ => Ask(ReadDeltaX));
+        registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_DY, _ => Ask(ReadDeltaY));
         registers.MapReadOnly(Tvc256kRegisters.REG_USB_MOUSE_DW, static _ => 0); // wheel: not implemented
         registers.Map(Tvc256kRegisters.REG_USB_MOUSE_SPEED, _ => ReadSpeed(), (_, value) => WriteSpeed(value));
     }
@@ -99,6 +104,17 @@ internal sealed class Tvc256kMouse
         }
     }
 
+    /// <summary>The motion that the program has not read yet belongs to the host.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        lock (_sync)
+        {
+            archive.Sync(ref _speed);
+        }
+    }
+
+    private byte Ask(Func<byte> read) => HostInput?.Read(read, 0) ?? read();
+
     private byte ReadButtons()
     {
         lock (_sync)
@@ -140,7 +156,7 @@ internal sealed class Tvc256kMouse
             _speed = value;
         }
 
-        if (changed)
+        if (changed && HostInput?.IsReplaying != true)
         {
             SpeedChanged?.Invoke(this, EventArgs.Empty);
         }

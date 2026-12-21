@@ -1,6 +1,7 @@
 ﻿using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips
 {
@@ -68,7 +69,7 @@ namespace YATE.Core.Emulation.Chips
 			0x1c | ---- --x- | Synch & Reset generators
 
 	***************************************************************************/
-  public class SAA1099
+  public class SAA1099 : IPortableTvcState
   {
     #region · Types ·
 
@@ -202,6 +203,39 @@ namespace YATE.Core.Emulation.Chips
     public void Initialize(uint in_sample_rate)
     {
       m_sample_rate = in_sample_rate;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+      archive.Sync(m_noise_params);
+      archive.Sync(m_env_enable);
+      archive.Sync(m_env_reverse_right);
+      archive.Sync(m_env_mode);
+      archive.Sync(m_env_bits);
+      archive.Sync(m_env_clock);
+      archive.Sync(m_env_step);
+      archive.Sync(ref m_all_ch_enable);
+      archive.Sync(ref m_sync_state);
+      archive.Sync(ref m_selected_reg);
+      foreach (SAA1099Channel channel in m_channels)
+      {
+        archive.Sync(ref channel.Frequency);
+        archive.Sync(ref channel.FreqEnable);
+        archive.Sync(ref channel.NoiseEnable);
+        archive.Sync(ref channel.Octave);
+        archive.Sync(channel.Amplitude);
+        archive.Sync(channel.Envelope);
+        archive.Sync(ref channel.Counter);
+        archive.Sync(ref channel.Freq);
+        archive.Sync(ref channel.Level);
+      }
+
+      foreach (SAA1099Noise noise in m_noise)
+      {
+        archive.Sync(ref noise.Counter);
+        archive.Sync(ref noise.Freq);
+        archive.Sync(ref noise.Level);
+      }
     }
 
     /// <summary>

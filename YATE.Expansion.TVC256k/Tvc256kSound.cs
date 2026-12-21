@@ -1,5 +1,6 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -8,7 +9,7 @@ namespace YATE.Expansion.TVC256k;
 /// registers 0..31; writes are streamed to the emulated <see cref="Sid"/> chip and mixed into the
 /// host expansion-audio channel, following the same pattern as the SAA1099 expansion.
 /// </summary>
-internal sealed class Tvc256kSound
+internal sealed class Tvc256kSound : IPortableTvcState
 {
     private readonly Sid _sid = new();
 
@@ -52,6 +53,8 @@ internal sealed class Tvc256kSound
         AdvanceAudio(); // render the pre-reset sound up to now, then clear the chip
         _sid.Reset();
     }
+
+    public void SyncState(StateArchive archive) => _sid.SyncState(archive);
 
     private byte ReadSid(byte register) => _sid.ReadRegister(register - Tvc256kRegisters.REG_SID_BASE);
 

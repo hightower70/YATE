@@ -423,11 +423,11 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
         PortWrite02H(0x02, 0);
     }
 
+    // Cards call these while the machine runs, so they are no change of the configuration.
     public void SetU2UserMemoryHandler(UserMemoryReadDelegate reader, UserMemoryWriteDelegate writer)
     {
         _u2UserMemoryReader = reader;
         _u2UserMemoryWriter = writer;
-        ConfigurationChanges++;
         RebuildMemoryMapping();
     }
 
@@ -435,7 +435,6 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
     {
         _u3UserMemoryReader = reader;
         _u3UserMemoryWriter = writer;
-        ConfigurationChanges++;
         RebuildMemoryMapping();
     }
 

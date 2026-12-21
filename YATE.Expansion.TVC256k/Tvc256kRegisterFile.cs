@@ -1,3 +1,5 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Expansion.TVC256k;
 
 /// <summary>
@@ -10,7 +12,7 @@ namespace YATE.Expansion.TVC256k;
 /// Per register the card can install a read and/or write handler; unmapped registers behave as
 /// plain readable/writable storage.
 /// </summary>
-internal sealed class Tvc256kRegisterFile
+internal sealed class Tvc256kRegisterFile : IPortableTvcState
 {
     public delegate byte RegisterReadHandler(byte register);
     public delegate void RegisterWriteHandler(byte register, byte value);
@@ -59,6 +61,16 @@ internal sealed class Tvc256kRegisterFile
     public void SetDiagnosticLogger(Tvc256kLogger logger)
     {
         _diagLogger = logger;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_storage);
+        foreach (Context context in new[] { _contextA, _contextB })
+        {
+            archive.Sync(ref context.Selected);
+            archive.Sync(ref context.Increment);
+        }
     }
 
     public byte ReadRegister(byte register)

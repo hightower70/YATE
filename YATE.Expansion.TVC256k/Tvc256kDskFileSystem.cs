@@ -93,10 +93,10 @@ internal sealed class Tvc256kDskFileSystem : IExpansionFileSystem
     {
         if (mode == FileMode.Open)
         {
-            return new MemoryStream(ReadAllBytes(path), writable: false);
+            return new Tvc256kMemoryStream(ReadAllBytes(path));
         }
 
-        return new CommitStream(bytes => WriteAllBytes(path, bytes));
+        return new Tvc256kMemoryStream(this, path);
     }
 
     public void Rename(string from, string to)
@@ -127,25 +127,6 @@ internal sealed class Tvc256kDskFileSystem : IExpansionFileSystem
     {
         int slash = path.LastIndexOf('/');
         return slash < 0 ? path : path[(slash + 1)..];
-    }
-
-    private sealed class CommitStream : MemoryStream
-    {
-        private readonly Action<byte[]> _commit;
-        private bool _committed;
-
-        public CommitStream(Action<byte[]> commit) => _commit = commit;
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && !_committed)
-            {
-                _committed = true;
-                _commit(ToArray());
-            }
-
-            base.Dispose(disposing);
-        }
     }
 
     private sealed class InactiveWatcher : IExpansionFileWatcher

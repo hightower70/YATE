@@ -1,4 +1,5 @@
 using System.IO;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SDCart;
 
@@ -6,7 +7,7 @@ namespace YATE.Expansion.SDCart;
 /// Cassette function emulator. Implements the file oriented co-processor commands
 /// (open/read/create/write/verify/directory) on top of the multiplatform file provider.
 /// </summary>
-internal sealed class Cassette : IFunctionGroup
+internal sealed class Cassette : IFunctionGroup, IPortableTvcState
 {
     internal const int InternalBufferSize = 256;
 
@@ -43,6 +44,10 @@ internal sealed class Cassette : IFunctionGroup
 
     private readonly DirectoryFile _directoryFile;
 
+    // What the coprocessor can be waiting for. The state holds the index in these.
+    private readonly CoProcessor.CoProcessorReadHandler[] _readHandlers;
+    private readonly CoProcessor.CoProcessorWriteHandler[] _writeHandlers;
+
     public Cassette(CoProcessor parent)
     {
         CoProc = parent;
@@ -51,6 +56,53 @@ internal sealed class Cassette : IFunctionGroup
 
         ReadBuffer = new byte[InternalBufferSize];
         _writeBuffer = new byte[InternalBufferSize];
+        _readHandlers = [CoProcessorRead, CoProcessorReadResult, CoProcessorReadFilename, CoProcessorReadByte, CoProcessorReadBlock];
+        _writeHandlers = [CoProcessorWrite, CasOpen, CasReadBlock, CasVerifyBlock, CasCreate, CasWriteByte, CasWriteBlock];
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        CoProc.CoProcessorRead = SyncHandler(archive, CoProc.CoProcessorRead, _readHandlers);
+        CoProc.CoProcessorWrite = SyncHandler(archive, CoProc.CoProcessorWrite, _writeHandlers);
+        _readFunctionToSet = SyncHandler(archive, _readFunctionToSet, _readHandlers);
+        archive.Sync(ref _statusCode);
+        _filenameParam = archive.Sync(_filenameParam);
+        archive.Sync(ref _filenameLengthParam);
+        archive.Sync(ref _readDataIndex);
+        archive.Sync(ref _writeDataIndex);
+        ReadByteBuffer = archive.Sync(ReadByteBuffer);
+        archive.Sync(ReadBuffer);
+        ReadLength = SyncPosition(archive, ReadLength);
+        ReadPos = SyncPosition(archive, ReadPos);
+        archive.Sync(ref _readMode);
+        archive.Sync(_writeBuffer);
+        _writeLength = SyncPosition(archive, _writeLength);
+        _writePos = SyncPosition(archive, _writePos);
+        archive.Sync(ref _writeMode);
+        _readStream = CoProc.Cart.FileSystem.SyncStream(archive, _readStream);
+        _writeStream = CoProc.Cart.FileSystem.SyncStream(archive, _writeStream);
+        if (archive.IsLoading)
+        {
+            _readFile = _readStream is null ? null : new BinaryReader(_readStream);
+            _writeFile = _writeStream is null ? null : new BinaryWriter(_writeStream);
+        }
+
+        _directoryFile.SyncState(archive);
+    }
+
+    private static T? SyncHandler<T>(StateArchive archive, T? handler, T[] handlers) where T : Delegate
+    {
+        int index = handler is null ? -1 : Array.IndexOf(handlers, handler);
+        archive.Sync(ref index, -1, handlers.Length - 1);
+
+        return index < 0 ? null : handlers[index];
+    }
+
+    private static int SyncPosition(StateArchive archive, int position)
+    {
+        archive.Sync(ref position, 0, InternalBufferSize);
+
+        return position;
     }
 
     /// <summary>

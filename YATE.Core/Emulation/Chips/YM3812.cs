@@ -1,9 +1,10 @@
 ﻿using System;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
-public sealed class YM3812
+public sealed class YM3812 : IPortableTvcState
   {
     #region · Types ·
     public struct OPL_SLOT
@@ -353,6 +354,69 @@ public sealed class YM3812
     public void Reset()
     {
       OPLResetChip();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+      archive.Sync(ref OPL.eg_cnt);
+      archive.Sync(ref OPL.eg_timer);
+      archive.Sync(ref OPL.rhythm);
+      archive.Sync(ref OPL.lfo_am_depth);
+      archive.Sync(ref OPL.lfo_pm_depth_range);
+      archive.Sync(ref OPL.lfo_am_cnt);
+      archive.Sync(ref OPL.lfo_pm_cnt);
+      archive.Sync(ref OPL.noise_rng);
+      archive.Sync(ref OPL.noise_p);
+      archive.Sync(ref OPL.wavesel);
+      archive.Sync(OPL.T);
+      archive.Sync(OPL.st);
+      archive.Sync(ref OPL.address);
+      archive.Sync(ref OPL.status);
+      archive.Sync(ref OPL.statusmask);
+      archive.Sync(ref OPL.mode);
+      archive.Sync(ref LFO_AM);
+      archive.Sync(ref LFO_PM);
+      for (int i = 0; i < OPL.P_CH.Length; i++)
+      {
+        ref OPL_CH channel = ref OPL.P_CH[i];
+        archive.Sync(ref channel.block_fnum);
+        archive.Sync(ref channel.fc);
+        archive.Sync(ref channel.ksl_base);
+        archive.Sync(ref channel.kcode);
+        for (int j = 0; j < channel.SLOT.Length; j++)
+        {
+          ref OPL_SLOT slot = ref channel.SLOT[j];
+          archive.Sync(ref slot.ar);
+          archive.Sync(ref slot.dr);
+          archive.Sync(ref slot.rr);
+          archive.Sync(ref slot.KSR);
+          archive.Sync(ref slot.ksl);
+          archive.Sync(ref slot.ksr);
+          archive.Sync(ref slot.mul);
+          archive.Sync(ref slot.Cnt);
+          archive.Sync(ref slot.Incr);
+          archive.Sync(ref slot.FB);
+          archive.Sync(ref slot.iconnect);
+          archive.Sync(slot.op1_out);
+          archive.Sync(ref slot.CON);
+          archive.Sync(ref slot.eg_type);
+          archive.Sync(ref slot.state);
+          archive.Sync(ref slot.TL);
+          archive.Sync(ref slot.TLL);
+          archive.Sync(ref slot.volume);
+          archive.Sync(ref slot.sl);
+          archive.Sync(ref slot.eg_sh_ar);
+          archive.Sync(ref slot.eg_sel_ar);
+          archive.Sync(ref slot.eg_sh_dr);
+          archive.Sync(ref slot.eg_sel_dr);
+          archive.Sync(ref slot.eg_sh_rr);
+          archive.Sync(ref slot.eg_sel_rr);
+          archive.Sync(ref slot.key);
+          archive.Sync(ref slot.AMmask);
+          archive.Sync(ref slot.vib);
+          archive.Sync(ref slot.wavetable);
+        }
+      }
     }
 
     public void WriteControlRegister(byte in_data)

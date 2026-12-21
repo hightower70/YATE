@@ -1,11 +1,12 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 using System.IO;
 
 namespace YATE.Expansion.HBS;
 
-public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider
+public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider, IPortableTvcState
 {
     public const string ExpansionId = "HBS";
     public const byte SerialCardId = 0x00;
@@ -48,13 +49,21 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
             "Status screen ready",
             _card.CalculateEffectiveBaudRate(core.Sound.CurrentBaudRate),
             _card.CreateUartSnapshot()));
+        _card.HostInput = core.HostInput;
         core.CardSlots.InsertCard(_slotIndex, _card);
     }
 
     public void Remove(PortableTvcCore core)
     {
         core.CardSlots.RemoveCard(_slotIndex);
+        _card.HostInput = null;
         HbsStatusStore.ClearProvider();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        _card.SyncState(archive);
     }
 
     public void OnDisplayMouseInput(PortableTvcDisplayMouseInput input)
@@ -75,14 +84,17 @@ public enum HbsMouseProtocol
     Logitech
 }
 
-internal sealed class HbsCard : IPortableTvcCard
+internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
 {
     private const byte MouseIdentificationByte = 0x45;
+    private const int MaxMouseBytes = 8192; // as many as the UART keeps
 
     private readonly HbsOperationMode _mode;
     private readonly HbsMouseProtocol _mouseProtocol;
     private readonly string _serialPortName;
     private readonly I8251 _uart = new();
+    private readonly Queue<byte> _mouseBytes = new(); // sent by the mouse of the host, on their way to the UART
+    private readonly Func<byte[]> _takeMouseBytes;
     private PortableTvcDisplayMouseButtons _lastButtons;
     private byte _lastInjectedReceiveByte = 0xff;
     private int _mouseIdentificationByteCount;
@@ -94,8 +106,12 @@ internal sealed class HbsCard : IPortableTvcCard
         _mode = mode;
         _mouseProtocol = mouseProtocol;
         _serialPortName = serialPortName;
+        _takeMouseBytes = TakeMouseBytes;
         _uart.Reset(TextReader.Null, TextWriter.Null);
     }
+
+    /// <summary>Set it while the card is installed: the mouse belongs to the host.</summary>
+    public PortableTvcHostInput? HostInput { get; set; }
 
     public HbsUartRegisterSnapshot CreateUartSnapshot()
     {
@@ -185,10 +201,28 @@ internal sealed class HbsCard : IPortableTvcCard
             ? HbsMouseProtocolEncoder.EncodeLogitech(dx, dy, left, right, middle)
             : HbsMouseProtocolEncoder.EncodeMicrosoft(dx, dy, left, right);
 
-        foreach (byte value in packet)
+        lock (_mouseBytes)
         {
-            _uart.EnqueueReceivedByte(value);
-            _lastInjectedReceiveByte = value;
+            foreach (byte value in packet)
+            {
+                if (_mouseBytes.Count == MaxMouseBytes)
+                {
+                    _mouseBytes.Dequeue();
+                }
+
+                _mouseBytes.Enqueue(value);
+            }
+        }
+    }
+
+    private byte[] TakeMouseBytes()
+    {
+        lock (_mouseBytes)
+        {
+            byte[] bytes = _mouseBytes.Count > 0 ? [.. _mouseBytes] : [];
+            _mouseBytes.Clear();
+
+            return bytes;
         }
     }
 
@@ -218,8 +252,26 @@ internal sealed class HbsCard : IPortableTvcCard
         }
     }
 
+    /// <summary>Gives the UART what the mouse has sent, at a moment of the emulated time that can be repeated.</summary>
     public void PeriodicCallback(ulong cpuTStates)
     {
+        if (_mode != HbsOperationMode.MousePort)
+        {
+            return;
+        }
+
+        foreach (byte value in HostInput?.Read(_takeMouseBytes) ?? TakeMouseBytes())
+        {
+            _uart.EnqueueReceivedByte(value);
+            _lastInjectedReceiveByte = value;
+        }
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        _uart.SyncState(archive);
+        archive.Sync(ref _lastInjectedReceiveByte);
+        archive.Sync(ref _mouseIdentificationByteCount);
     }
 
     public void Reset()
@@ -229,6 +281,7 @@ internal sealed class HbsCard : IPortableTvcCard
         _mouseIdentificationByteCount = 0;
         _pendingScaledDx = 0;
         _pendingScaledDy = 0;
+        TakeMouseBytes();
         _uart.Reset(TextReader.Null, TextWriter.Null);
     }
 
@@ -241,7 +294,7 @@ internal sealed class HbsCard : IPortableTvcCard
             return;
         }
 
-        if (internalReset || (previousRequestToSend && !_uart.RequestToSend))
+        if (HostInput?.IsReplaying != true && (internalReset || (previousRequestToSend && !_uart.RequestToSend)))
         {
             _lastButtons = PortableTvcDisplayMouseButtons.None;
         }

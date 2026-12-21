@@ -1,5 +1,6 @@
 using System;
 using YATE.Core.Emulation;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -23,7 +24,7 @@ namespace YATE.Expansion.TVC256k;
 /// clear), then the graphics layer, then foreground sprites; within a layer the higher-numbered
 /// sprite draws on top.
 /// </summary>
-internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay
+internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
 {
     public const int OverlayWidth = 256;
     public const int OverlayHeight = 240;
@@ -293,6 +294,43 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay
         Array.Clear(_borderSideLine, 0, _borderSideLine.Length);
     }
 
+    /// <summary>
+    /// The lines of the graphics layer drawn so far count: the next collisions are found on them. The finished picture is
+    /// drawn again after loading. The interrupt line is saved with the machine.
+    /// </summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_spriteX);
+        archive.Sync(_spriteY);
+        archive.Sync(_spriteColor);
+        archive.Sync(_spritePhase);
+        archive.Sync(ref _enableMask);
+        archive.Sync(ref _foregroundMask);
+        archive.Sync(ref _colormodeMask);
+        archive.Sync(ref _spriteBase);
+        archive.Sync(ref _spCollision);
+        archive.Sync(ref _bgCollision);
+        archive.Sync(ref _spIrqMask);
+        archive.Sync(ref _bgIrqMask);
+        archive.Sync(ref _tvcBorderColor);
+        archive.Sync(ref _borderColorExplicit);
+        archive.Sync(ref _videoMode);
+        archive.Sync(ref _bitmapBase);
+        archive.Sync(ref _screenBase);
+        archive.Sync(ref _colorBase);
+        archive.Sync(ref _fontBase);
+        archive.Sync(ref _scrollX);
+        archive.Sync(ref _scrollY);
+        archive.Sync(ref _borderColor);
+        archive.Sync(_graphics);
+        archive.Sync(_borderSideLine);
+        archive.Sync(_borderColorLine);
+        if (archive.IsLoading)
+        {
+            RenderInto(_pixels);
+        }
+    }
+
     public bool Refresh()
     {
         if (_runtimeSnapshotsRemaining > 0 && _enableMask != 0 && (++_frameCount % 30) == 0)
@@ -302,6 +340,9 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay
         }
 
         RenderInto(_scratch);
+
+        // Detect sprite-sprite and sprite-background collisions for this frame and update the IRQ.
+        ComputeCollisions();
 
         if (_scratch.AsSpan().SequenceEqual(_pixels))
         {
@@ -329,9 +370,6 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay
 
         // 4. The wide scroll border (if enabled) covers the screen edges, hiding graphics and sprites.
         DrawWideBorder(target);
-
-        // Detect sprite-sprite and sprite-background collisions for this frame and update the IRQ.
-        ComputeCollisions();
     }
 
     /// <summary>Blends the accumulated graphics layer onto the target where it is opaque.</summary>

@@ -23,13 +23,14 @@
 
 using System.Runtime.CompilerServices;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
 /// <summary>
 /// SN76489 Sound Chip Emulation Class
 /// </summary>
-public sealed class SN76489
+public sealed class SN76489 : IPortableTvcState
 {
     #region · Constants ·
     private const int ClockDivisor = 16;
@@ -104,6 +105,25 @@ public sealed class SN76489
         _noiseTap = NoiseDefaultTap;
         _noiseControl = 0;
         _noiseCounter = 0;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _clockCounter);
+        archive.Sync(ref _registerIndex);
+        archive.Sync(_registers);
+        archive.Sync(_frequency);
+        archive.Sync(_counter);
+        archive.Sync(_output);
+        archive.Sync(_amplitude);
+        archive.Sync(ref _noiseControl);
+        archive.Sync(ref _noiseCounter);
+        archive.Sync(ref _noiseOutput);
+        archive.Sync(ref _noiseShiftRegister);
+        archive.Sync(ref _noiseTap);
+        archive.Sync(_sample);
+        archive.Sync(ref _stereoMode);
+        archive.Sync(_panning);
     }
 
     /// <summary>

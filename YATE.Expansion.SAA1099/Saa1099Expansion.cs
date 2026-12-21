@@ -1,10 +1,11 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 using Saa1099Chip = YATE.Core.Emulation.Chips.SAA1099;
 
 namespace YATE.Expansion.SAA1099;
 
-public sealed class Saa1099Expansion : IPortableTvcExpansion
+public sealed class Saa1099Expansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "SAA1099";
 
@@ -32,6 +33,8 @@ public sealed class Saa1099Expansion : IPortableTvcExpansion
         _audioChannelIndex = -1;
         _core = null;
     }
+
+    public void SyncState(StateArchive archive) => _soundChip.SyncState(archive);
 
     private void PortWriteFEH(ushort portAddress, byte data)
     {

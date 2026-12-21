@@ -1,10 +1,11 @@
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.HBF;
 
-public sealed class HbfExpansion : IPortableTvcExpansion
+public sealed class HbfExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "HBF";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -31,5 +32,11 @@ public sealed class HbfExpansion : IPortableTvcExpansion
     {
         core.CardSlots.RemoveCard(_slotIndex);
         _card.Dispose();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        _card.SyncState(archive);
     }
 }

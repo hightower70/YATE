@@ -1,6 +1,8 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Core.Emulation.Chips;
 
-public sealed class I8255
+public sealed class I8255 : IPortableTvcState
 {
     private const byte ControlMode = 1 << 7;
     private const byte PortAInput = 1 << 4;
@@ -68,6 +70,18 @@ public sealed class I8255
         SetPortAOut(0);
         SetPortBOut(0);
         SetPortCOut(0);
+    }
+
+    /// <summary>Loading raises no events: what is connected to the ports has its own state.</summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _control);
+        archive.Sync(ref _portAOut);
+        archive.Sync(ref _portBOut);
+        archive.Sync(ref _portCOut);
+        archive.Sync(ref _portAIn);
+        archive.Sync(ref _portBIn);
+        archive.Sync(ref _portCIn);
     }
 
     public void PortRead(ushort address, ref byte data)

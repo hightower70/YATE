@@ -1,6 +1,8 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Core.Emulation.Helpers;
 
-public class CRC16
+public class CRC16 : IPortableTvcState
 {
     private readonly ushort[] _table = new ushort[256];
     private readonly ushort _initialValue;
@@ -40,6 +42,8 @@ public class CRC16
     {
         _crc = _initialValue;
     }
+
+    public void SyncState(StateArchive archive) => archive.Sync(ref _crc);
 
     public void Add(byte value)
     {

@@ -9,7 +9,6 @@ using YATE.Core.Platform;
 using YATE.Expansion.KiloCart;
 using YATE.Expansion.MegaCart;
 using YATE.Expansion.MultiCart;
-using YATE.Expansion.SDCart;
 using Xunit;
 
 namespace YATE.Tests;
@@ -172,12 +171,12 @@ public sealed class StateTests
     public void A_card_without_a_state_is_named()
     {
         var session = new EmulatorSession();
-        session.Core.Expansions.SetInstalledExpansions([new SDCartExpansion("", new PatternFiles())]);
+        session.Core.Expansions.SetInstalledExpansions([new CardWithoutState()]);
         session.History.IsEnabled = true;
         session.RunFrames(3);
 
-        Assert.Contains("SD", Assert.Throws<NotSupportedException>(() => session.SaveState()).Message);
-        Assert.Contains("SD", session.History.Obstacle);
+        Assert.Contains("Stateless Card", Assert.Throws<NotSupportedException>(() => session.SaveState()).Message);
+        Assert.Contains("Stateless Card", session.History.Obstacle);
         Assert.Equal(DebugStopReason.HistoryStart, session.StepBack().Reason);
     }
 
@@ -431,15 +430,11 @@ public sealed class StateTests
         return session;
     }
 
-    private sealed class FakeJoystick : IHostJoystickInput, IHostJoystickDevice
+    private sealed class CardWithoutState : IPortableTvcExpansion
     {
-        public bool Pressed { get; set; }
-        public HostJoystickInfo Info => HostJoystickInfo.CreateNull();
-        public IReadOnlyList<HostJoystickInfo> GetAvailableJoysticks() => [];
-        public IHostJoystickDevice OpenJoystick(int deviceIndex) => this;
-        public void Update() { }
-        public void GetState(HostJoystickState state) { }
-        public bool GetChannelState(HostJoystickChannel channel, int threshold) => Pressed;
-        public void Dispose() { }
+        public string Id => "Stateless";
+        public string DisplayName => "Stateless Card";
+        public void Install(PortableTvcCore core) { }
+        public void Remove(PortableTvcCore core) { }
     }
 }

@@ -1,3 +1,5 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Core.Emulation.Chips;
 
 /// <summary>
@@ -9,7 +11,7 @@ namespace YATE.Core.Emulation.Chips;
 /// disabled by default and only engaged when enabled in the card configuration. The chip is clocked
 /// cycle-by-cycle and sampled at the host sample rate.
 /// </summary>
-public sealed class Sid
+public sealed class Sid : IPortableTvcState
 {
     public const int RegisterCount = 32;
     private const int VoiceCount = 3;
@@ -118,6 +120,38 @@ public sealed class Sid
             voice.ExponentialPeriod = 1;
             voice.HoldZero = true;
             voice.Gate = false;
+        }
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_registers);
+        archive.Sync(ref _cycleAccumulator);
+        archive.Sync(ref _volume);
+        archive.Sync(ref _voice3Off);
+        _filter.SyncState(archive);
+        foreach (Voice voice in _voices)
+        {
+            archive.Sync(ref voice.Frequency);
+            archive.Sync(ref voice.PulseWidth);
+            archive.Sync(ref voice.Control);
+            archive.Sync(ref voice.Accumulator);
+            archive.Sync(ref voice.NoiseShift);
+            archive.Sync(ref voice.PreviousMsb);
+            archive.Sync(ref voice.PreviousBit19);
+            archive.Sync(ref voice.WaveformOutput);
+            archive.Sync(ref voice.Attack);
+            archive.Sync(ref voice.Decay);
+            archive.Sync(ref voice.Sustain);
+            archive.Sync(ref voice.Release);
+            archive.Sync(ref voice.State);
+            archive.Sync(ref voice.Envelope);
+            archive.Sync(ref voice.RateCounter);
+            archive.Sync(ref voice.RatePeriod);
+            archive.Sync(ref voice.ExponentialCounter);
+            archive.Sync(ref voice.ExponentialPeriod);
+            archive.Sync(ref voice.HoldZero);
+            archive.Sync(ref voice.Gate);
         }
     }
 

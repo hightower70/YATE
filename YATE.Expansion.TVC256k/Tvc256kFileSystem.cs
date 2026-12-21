@@ -2,7 +2,9 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation;
 using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.TVC256k;
 
@@ -17,7 +19,7 @@ namespace YATE.Expansion.TVC256k;
 /// Drives: 0 = USB (host folder, read/write), 1 = PSRAM (writable in-memory store),
 /// 2 = Flash (host folder, read only), 3 = DSK (a mounted FAT12 .dsk image, read/write).
 /// </summary>
-internal sealed class Tvc256kFileSystem
+internal sealed class Tvc256kFileSystem : IPortableTvcState
 {
     // IO RAM absolute addresses ($D800..$DFFF); the shared array is indexed from $D800.
     private const int IoRamBaseAddress = 0xD800;
@@ -76,6 +78,10 @@ internal sealed class Tvc256kFileSystem
     private const int MaxBlockRead = 1024;   // ROM reads/writes in <=1 KB blocks
     private const int DirEntrySize = 274;    // 256 name + 1 attrib + 4 size + 13 short name
     private const int CasHeaderLength = 128;
+    private const int MaxMemoryFileLength = 32 * 1024 * 1024;
+    private const byte UsbNothing = 0;
+    private const byte UsbMouse = 1;
+    private const byte UsbPendrive = 2;
 
     private sealed class DriveState
     {
@@ -98,6 +104,7 @@ internal sealed class Tvc256kFileSystem
 
     private sealed class OpenFileState
     {
+        public required DriveState Drive;
         public required Stream Stream;
         public bool ForWrite;
         public bool IsCas;
@@ -114,7 +121,9 @@ internal sealed class Tvc256kFileSystem
 
     private readonly byte[] _ioRam;
     private readonly Tvc256kMemory _memory;
-    private readonly IExpansionFileSystem _fileSystem;
+    private readonly RecordedFileSystem _usbFiles;
+    private readonly RecordedFileSystem _flashFiles;
+    private readonly IExpansionFileSystem _hostFiles;
     private readonly Tvc256kUsbModeState _usbMode;
     private readonly Tvc256kGraphics _graphics;
 
@@ -151,15 +160,17 @@ internal sealed class Tvc256kFileSystem
     {
         _ioRam = ioRam;
         _memory = memory;
-        _fileSystem = fileSystem;
+        _usbFiles = new RecordedFileSystem(fileSystem, config.UsbFolder ?? string.Empty);
+        _flashFiles = new RecordedFileSystem(fileSystem, config.FlashFolder ?? string.Empty);
+        _hostFiles = fileSystem;
         _usbMode = usbMode;
         _graphics = graphics;
         _logger = logger;
 
-        _drives[0] = new DriveState { Root = config.UsbFolder ?? string.Empty, ReadOnly = false, FileSystem = fileSystem };
+        _drives[0] = new DriveState { Root = config.UsbFolder ?? string.Empty, ReadOnly = false, FileSystem = _usbFiles };
         // PSRAM (slow-RAM) drive: a writable in-memory store, empty until created/populated.
         _drives[1] = new DriveState { ReadOnly = false, FileSystem = _psramFileSystem, UsesPosixPaths = true, Created = false };
-        _drives[2] = new DriveState { Root = config.FlashFolder ?? string.Empty, ReadOnly = true, FileSystem = fileSystem };
+        _drives[2] = new DriveState { Root = config.FlashFolder ?? string.Empty, ReadOnly = true, FileSystem = _flashFiles };
         // DSK drive: a FAT12 .dsk image mounted at run time. The placeholder FS is unused until mounted.
         _drives[3] = new DriveState { ReadOnly = false, FileSystem = new Tvc256kMemoryFileSystem(), UsesPosixPaths = true, Created = false };
 
@@ -172,6 +183,17 @@ internal sealed class Tvc256kFileSystem
         registers.Map(Tvc256kRegisters.REG_DRIVE_SELECT, ReadDriveSelect, WriteDriveSelect);
 
         _logger.Log($"file system init: usbFolder='{_drives[0]!.Root}' flashFolder='{_drives[2]!.Root}'");
+    }
+
+    /// <summary>Set it while the card is installed: the USB and flash drives and the USB port belong to the host.</summary>
+    public PortableTvcHostInput? HostInput
+    {
+        get => _usbFiles.HostInput;
+        set
+        {
+            _usbFiles.HostInput = value;
+            _flashFiles.HostInput = value;
+        }
     }
 
     private void Log(string message) => _logger.Log(message);
@@ -193,7 +215,7 @@ internal sealed class Tvc256kFileSystem
     /// <summary>Closes any open files/directories (called when the card is removed).</summary>
     public void CloseAll()
     {
-        foreach (OpenFileState file in _openFiles.Values)
+        foreach (OpenFileState file in OpenFilesInOrder)
         {
             try
             {
@@ -226,25 +248,155 @@ internal sealed class Tvc256kFileSystem
         WriteByte(SelectedDriveAddress, 0);
     }
 
+    // A closed file gets into its drive, so the order of closing them counts.
+    private IEnumerable<OpenFileState> OpenFilesInOrder => _openFiles.OrderBy(file => file.Key).Select(file => file.Value);
+
+    /// <summary>
+    /// The drives in memory are part of the state with their contents. Of the drives in host folders, it has the open
+    /// files and their positions.
+    /// </summary>
+    public void SyncState(StateArchive archive)
+    {
+        foreach (DriveState? drive in _drives)
+        {
+            drive!.CurrentDir = archive.Sync(drive.CurrentDir);
+        }
+
+        archive.Sync(ref _drives[1]!.Created);
+        _psramFileSystem.SyncState(archive);
+        SyncDsk(archive);
+        archive.Sync(ref _nextHandle);
+        archive.Sync(ref _mscStatus);
+        archive.Sync(ref _driveSelectRegister);
+        archive.Sync(ref _paramStart);
+        archive.Sync(ref _functionResult);
+        SyncOpenFiles(archive);
+        SyncOpenDirectories(archive);
+    }
+
+    private void SyncDsk(StateArchive archive)
+    {
+        DriveState drive = _drives[DskDrive]!;
+        archive.Sync(ref drive.Created);
+        archive.Sync(ref drive.ReadOnly);
+        archive.Sync(ref _dskSourceDrive, -1, _drives.Length - 1);
+        _dskSourcePath = _dskSourceDrive >= 0 && _drives[_dskSourceDrive]!.FileSystem is RecordedFileSystem files
+            ? files.SyncPath(archive, _dskSourcePath)
+            : archive.Sync(_dskSourcePath);
+        if (drive.Created)
+        {
+            byte[] image = archive.Sync((drive.FileSystem as Tvc256kDskFileSystem)?.Image ?? [], MaxMemoryFileLength);
+            if (archive.IsLoading)
+            {
+                drive.FileSystem = new Tvc256kDskFileSystem(image);
+            }
+        }
+        else if (archive.IsLoading)
+        {
+            drive.FileSystem = new Tvc256kMemoryFileSystem();
+        }
+    }
+
+    private void SyncOpenFiles(StateArchive archive)
+    {
+        uint[] handles = [.. _openFiles.Keys.Order()];
+        int count = archive.Sync(handles.Length);
+        if (archive.IsLoading)
+        {
+            foreach (OpenFileState file in _openFiles.Values)
+            {
+                RecordedFileSystem.Release(file.Stream);
+            }
+
+            _openFiles.Clear();
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            uint handle = archive.Sync(archive.IsLoading ? 0 : handles[i]);
+            OpenFileState? file = archive.IsLoading ? null : _openFiles[handle];
+            int driveIndex = Array.IndexOf(_drives, file?.Drive);
+            archive.Sync(ref driveIndex, 0, _drives.Length - 1);
+            DriveState drive = _drives[driveIndex]!;
+            Stream stream = (drive.FileSystem is RecordedFileSystem files
+                ? files.SyncStream(archive, file?.Stream)
+                : SyncMemoryStream(archive, drive, file?.Stream as Tvc256kMemoryStream))
+                ?? throw new InvalidDataException("The saved state has an open file without a name.");
+            file ??= new OpenFileState { Drive = drive, Stream = stream };
+            archive.Sync(ref file.ForWrite);
+            archive.Sync(ref file.IsCas);
+            archive.Sync(ref file.CasType);
+            archive.Sync(ref file.DataOffset);
+            archive.Sync(ref file.BytesWritten);
+            _openFiles[handle] = file;
+        }
+    }
+
+    private static Tvc256kMemoryStream SyncMemoryStream(StateArchive archive, DriveState drive, Tvc256kMemoryStream? stream)
+    {
+        bool isWritten = archive.Sync(stream?.CanWrite ?? false);
+        bool isMounted = archive.Sync(stream?.Drive == drive.FileSystem);
+        string path = archive.Sync(stream?.FilePath ?? "");
+        byte[] content = archive.Sync(stream?.ToArray() ?? [], MaxMemoryFileLength);
+        int position = (int)(stream?.Position ?? 0);
+        archive.Sync(ref position, 0, int.MaxValue);
+        if (stream is null)
+        {
+            stream = isWritten ? new Tvc256kMemoryStream(isMounted ? drive.FileSystem : null, path) : new Tvc256kMemoryStream(content);
+            if (isWritten)
+            {
+                stream.Write(content);
+            }
+
+            stream.Position = position;
+        }
+
+        return stream;
+    }
+
+    private void SyncOpenDirectories(StateArchive archive)
+    {
+        uint[] handles = [.. _openDirs.Keys.Order()];
+        int count = archive.Sync(handles.Length);
+        if (archive.IsLoading)
+        {
+            _openDirs.Clear();
+        }
+
+        for (int i = 0; i < count; i++)
+        {
+            uint handle = archive.Sync(archive.IsLoading ? 0 : handles[i]);
+            DirState? directory = archive.IsLoading ? null : _openDirs[handle];
+            IReadOnlyList<ExpansionFileSystemEntry> entries = RecordedFileSystem.SyncEntries(archive, directory?.Entries ?? []);
+            int index = directory?.Index ?? 0;
+            archive.Sync(ref index, 0, entries.Count);
+            if (archive.IsLoading)
+            {
+                _openDirs[handle] = new DirState { Entries = entries, Index = index };
+            }
+        }
+    }
+
     // --- Register handlers ---
 
     private byte ReadUsbDetected(byte register)
     {
         // 0 = nothing, 1 = mouse, 2 = pendrive. The single USB port is shared: in Mouse mode the
         // pendrive is disconnected and a mouse is reported instead.
-        byte value;
-        if (_usbMode.Mode == Tvc256kUsbMode.Mouse)
-        {
-            value = 0x01;
-        }
-        else
-        {
-            DriveState? usb = _drives[0];
-            value = usb is not null && usb.Available && _fileSystem.DirectoryExists(usb.Root) ? (byte)0x02 : (byte)0x00;
-        }
+        byte value = HostInput?.Read(FindUsbDevice, UsbPendrive) ?? FindUsbDevice();
 
         Log($"read $D0 usb-detected -> {value}");
         return value;
+    }
+
+    private byte FindUsbDevice()
+    {
+        if (_usbMode.Mode == Tvc256kUsbMode.Mouse)
+        {
+            return UsbMouse;
+        }
+
+        return _drives[0] is { Available: true } usb && _hostFiles.DirectoryExists(usb.Root) ? UsbPendrive : UsbNothing;
     }
 
     private byte ReadMscCommand(byte register) => _mscStatus;
@@ -794,7 +946,7 @@ internal sealed class Tvc256kFileSystem
 
         string tvcPath = length == 0 ? usb.CurrentDir : nameBuilder.ToString();
         (string hostPath, string _) = ResolvePath(usb, tvcPath);
-        if (!_fileSystem.DirectoryExists(hostPath))
+        if (!_usbFiles.DirectoryExists(hostPath))
         {
             Log($"  copy_dir_to_psram path='{tvcPath}' host='{hostPath}' -> NO PATH");
             return FrNoPath | 0x80;
@@ -802,14 +954,14 @@ internal sealed class Tvc256kFileSystem
 
         _psramFileSystem.Clear();
         int count = 0;
-        foreach (ExpansionFileSystemEntry entry in _fileSystem.EnumerateEntries(hostPath))
+        foreach (ExpansionFileSystemEntry entry in _usbFiles.EnumerateEntries(hostPath))
         {
             if (entry.IsDirectory)
             {
                 continue;
             }
 
-            _psramFileSystem.WriteAllBytes("/" + entry.Name.ToLowerInvariant(), _fileSystem.ReadAllBytes(entry.FullPath));
+            _psramFileSystem.WriteAllBytes("/" + entry.Name.ToLowerInvariant(), _usbFiles.ReadAllBytes(entry.FullPath));
             count++;
         }
 
@@ -944,6 +1096,7 @@ internal sealed class Tvc256kFileSystem
 
         uint handle = RegisterFile(new OpenFileState
         {
+            Drive = drive,
             Stream = stream,
             ForWrite = false,
             IsCas = HasCasExtension(found.Value.hostPath),
@@ -992,6 +1145,7 @@ internal sealed class Tvc256kFileSystem
 
         uint handle = RegisterFile(new OpenFileState
         {
+            Drive = drive,
             Stream = stream,
             ForWrite = true,
             IsCas = isCas,
@@ -1282,22 +1436,7 @@ internal sealed class Tvc256kFileSystem
             return FrOk;
         }
 
-        string fromResolved = _fileSystem.ResolveConfiguredPath(fromHost);
-        string toResolved = _fileSystem.ResolveConfiguredPath(toHost);
-
-        if (File.Exists(fromResolved))
-        {
-            File.Move(fromResolved, toResolved);
-            return FrOk;
-        }
-
-        if (Directory.Exists(fromResolved))
-        {
-            Directory.Move(fromResolved, toResolved);
-            return FrOk;
-        }
-
-        return FrNoFile;
+        return ((RecordedFileSystem)drive.FileSystem).Move(fromHost, toHost) ? FrOk : FrNoFile;
     }
 
     private byte CmdGetStat(DriveState drive)
@@ -1310,10 +1449,10 @@ internal sealed class Tvc256kFileSystem
 
         if (drive.FileSystem.FileExists(hostPath))
         {
-            byte[] data = drive.FileSystem.ReadAllBytes(hostPath);
+            using Stream file = drive.FileSystem.OpenFile(hostPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             WriteResultFileName(OutputArea, GetLeafName(hostPath));
             WriteByte(OutputArea + 256, AmArc);
-            WriteUInt32(OutputArea + 257, (uint)data.Length);
+            WriteUInt32(OutputArea + 257, (uint)file.Length);
             return FrOk;
         }
 
@@ -1329,7 +1468,7 @@ internal sealed class Tvc256kFileSystem
 
     private byte CmdSync()
     {
-        foreach (OpenFileState file in _openFiles.Values)
+        foreach (OpenFileState file in OpenFilesInOrder)
         {
             if (file.ForWrite)
             {

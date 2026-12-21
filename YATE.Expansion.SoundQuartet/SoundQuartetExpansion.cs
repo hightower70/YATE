@@ -2,10 +2,11 @@ using System.Globalization;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.SoundQuartet;
 
-public sealed class SoundQuartetExpansion : IPortableTvcExpansion
+public sealed class SoundQuartetExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "SoundQuartet";
     public const string SlotIndexSettingName = "SlotIndex";
@@ -37,9 +38,15 @@ public sealed class SoundQuartetExpansion : IPortableTvcExpansion
 
         core.CardSlots.RemoveCard(_slotIndex);
     }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.ExpectSlot(_slotIndex, DisplayName);
+        _card!.SyncState(archive);
+    }
 }
 
-internal sealed class SoundQuartetCard : IPortableTvcCard
+internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
 {
     private const int ChannelCount = 4;
     private const uint MainClock = 119579;
@@ -93,6 +100,21 @@ internal sealed class SoundQuartetCard : IPortableTvcCard
         Array.Clear(_channelPostScaler);
         Array.Clear(_channelVolume);
         _clockCounter = 0;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        _ppi1.SyncState(archive);
+        _ppi2.SyncState(archive);
+        for (int channel = 0; channel < ChannelCount; channel++)
+        {
+            archive.Sync(ref _channelDivisor[channel], 0, byte.MaxValue);
+        }
+
+        archive.Sync(_channelCounter);
+        archive.Sync(_channelPostScaler);
+        archive.Sync(_channelVolume);
+        archive.Sync(ref _clockCounter);
     }
 
     public void PortRead(ushort address, ref byte data)
