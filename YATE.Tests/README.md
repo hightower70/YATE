@@ -43,6 +43,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |
 | `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |
 | `McpTests` | The MCP server through a real client, with a complete write, debug and check session |
+| `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client |
 | `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, pausing, files, states, connections |
 | `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 

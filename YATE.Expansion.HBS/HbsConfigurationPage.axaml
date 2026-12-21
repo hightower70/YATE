@@ -14,7 +14,7 @@
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource YateHeadingTextBrush}" />
 
-                                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                       ColumnDefinitions="140,*"
                       RowSpacing="10"
                       ColumnSpacing="10">
@@ -29,12 +29,23 @@
                               SelectedItem="{Binding MouseProtocol, Mode=TwoWay}"
                               IsEnabled="{Binding IsMousePortMode}" />
 
-                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Serial port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Cable to:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                     <ComboBox Grid.Row="2" Grid.Column="1"
-                              ItemsSource="{Binding SerialPorts}"
-                              SelectedItem="{Binding SelectedSerialPort, Mode=TwoWay}"
-                              DisplayMemberBinding="{Binding DisplayName}"
+                              ItemsSource="{Binding Lines}"
+                              SelectedItem="{Binding SelectedLine, Mode=TwoWay}"
+                              DisplayMemberBinding="{Binding Name}"
                               IsEnabled="{Binding IsSerialPortMode}" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="TCP port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                        <NumericUpDown Width="130" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
+                                       Value="{Binding TcpPort, Mode=TwoWay}" IsEnabled="{Binding IsTcpLine}" />
+                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
+                                   Text="On 127.0.0.1: only programs on this computer can connect, and they need no password." />
+                    </StackPanel>
+
+                    <CheckBox Grid.Row="7" Grid.Column="1" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsEnabled="{Binding IsSerialPortMode}"
+                              Content="The other end sends only while the TVC is ready to receive (RTS), as with Videoton's cable" />
 
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Sensitivity X:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                     <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">

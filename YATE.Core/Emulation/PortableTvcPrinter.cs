@@ -155,7 +155,8 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
         _lineBuffer.Clear();
     }
 
-    private static class TvcCharacterCodePage
+    /// <summary>The TVC's character codes as Unicode.</summary>
+    public static class TvcCharacterCodePage
     {
         public static char TvcCharToUnicodeChar(char tvc)
         {

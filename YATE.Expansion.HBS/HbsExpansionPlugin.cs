@@ -1,5 +1,6 @@
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.Serial;
 
 namespace YATE.Expansion.HBS;
 
@@ -57,7 +58,21 @@ public sealed class HbsExpansionPlugin : IAvaloniaTvcExpansionPlugin
             mouseSensitivityDivisorY = parsedSensitivityY;
         }
 
-        return new HbsExpansion(slotIndex, mode, mouseProtocol, serialPortName, mouseSensitivityDivisorX, mouseSensitivityDivisorY);
+        SerialPeerKind peer = SerialPeerKind.Unplugged;
+        if (settings.TryGetValue(HbsExpansion.LineSettingName, out string? lineValue) && Enum.TryParse(lineValue, ignoreCase: true, out SerialPeerKind parsedPeer))
+        {
+            peer = parsedPeer;
+        }
+
+        int tcpPort = SerialLine.DefaultPort;
+        if (settings.TryGetValue(HbsExpansion.TcpPortSettingName, out string? portValue) && int.TryParse(portValue, out int parsedPort) && parsedPort is > 0 and < 65536)
+        {
+            tcpPort = parsedPort;
+        }
+
+        bool rtsFlow = !settings.TryGetValue(HbsExpansion.RtsFlowSettingName, out string? flowValue) || !bool.TryParse(flowValue, out bool parsedFlow) || parsedFlow;
+
+        return new HbsExpansion(slotIndex, mode, mouseProtocol, serialPortName, mouseSensitivityDivisorX, mouseSensitivityDivisorY, peer, tcpPort, rtsFlow);
     }
 
     public IEnumerable<AvaloniaSetupPageInfo> GetSetupPages()

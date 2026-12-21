@@ -89,6 +89,12 @@ public sealed class PortableTvcSound : IPortableTvcState
     public byte Port05 => _port05;
     public byte Port06 => _port06;
     public double CurrentBaudRate => CalculateBaudRate(_port04, _port05);
+
+    /// <summary>
+    /// Rising edges of TXRXCLK, the post-scaler's b0, on the bus for the serial card. It only counts: a card keeps the
+    /// value it saw last. Call <see cref="AdvanceTo"/> first.
+    /// </summary>
+    public ulong TxRxClockEdges { get; private set; }
     public PortableExpansionAudioMixer ExpansionAudio => _expansionAudio;
 
     /// <summary>
@@ -222,6 +228,8 @@ public sealed class PortableTvcSound : IPortableTvcState
 
         ulong period = (ulong)(CounterOverflowValue - _register);
         ulong overflows = (elapsed - untilOverflow) / period + 1;
+        ulong scaler = (ulong)_postScaler;
+        TxRxClockEdges += (scaler + overflows + 1) / 2 - (scaler + 1) / 2; // b0 of the post-scaler rises
         _counter = _register + (int)((elapsed - untilOverflow) % period);
         if ((_port05 & 0x10) == 0)
         {

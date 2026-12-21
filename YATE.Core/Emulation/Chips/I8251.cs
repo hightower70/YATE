@@ -1,13 +1,30 @@
+#nullable enable
+
 using System.IO;
 using System.Collections.Generic;
 using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Chips;
 
+/// <summary>The far end of the cable, as the USART sees it.</summary>
+public interface II8251Line
+{
+    /// <summary>A peer is at the end of the cable: CTS and DSR are on.</summary>
+    bool IsConnected { get; }
+
+    /// <summary>The peer sends only while the TVC's RTS is on.</summary>
+    bool WaitsForRequestToSend { get; }
+
+    /// <summary>The peer's next byte, taken when its start bit begins.</summary>
+    bool TryTake(out byte value);
+
+    /// <summary>A character the USART has finished sending.</summary>
+    void Send(byte value);
+}
+
 /// <summary>
-/// Minimal Intel 8251 UART model used by the HBS serial card.
-/// The model keeps the writable mode/command split and a real status byte,
-/// but intentionally omits synchronous mode and event-driven timing.
+/// Intel 8251A USART, from its data sheet, in its asynchronous modes. Time is counted in rising edges of TxC and RxC,
+/// which are one clock on the TVC's card. A sync mode takes its sync characters, then sends and receives nothing.
 /// </summary>
 public sealed class I8251 : IPortableTvcState
 {
@@ -16,23 +33,28 @@ public sealed class I8251 : IPortableTvcState
   private const byte StatusTxReady = 0x01;
   private const byte StatusRxReady = 0x02;
   private const byte StatusTxEmpty = 0x04;
-  private const byte StatusParityError = 0x08;
+  private const byte StatusErrors = 0x38; // parity, overrun, framing
   private const byte StatusOverrunError = 0x10;
-  private const byte StatusFramingError = 0x20;
-  private const byte StatusSyncDetect = 0x40;
   private const byte StatusDsr = 0x80;
 
-  private TextReader _input = TextReader.Null;
-  private TextWriter _output = TextWriter.Null;
-  private int _nextChar = -1;
-  private int _syncBytesRemaining;
-  private readonly Queue<byte> _receiveQueue = new();
+  private const byte CommandErrorReset = 0x10;
 
-  public byte InterruptFlags { get; private set; }
+  private int _nextChar = -1; // the data register; -1 while it holds nothing new
+  private byte _lastChar = 0xff;
+  private int _syncBytesRemaining;
+  private readonly Queue<byte> _receiveQueue = new(); // bytes that arrive at once, without timing (the mouse)
+  private byte _errors;
+  private byte _txBuffer;
+  private bool _txFull;
+  private byte _txShift;
+  private long _txLeft = -1; // clocks until the character being sent is out; -1 while none is
+  private byte _rxShift;
+  private long _rxLeft = -1;
+
   public bool IsModeWritePending { get; private set; }
   public byte Control { get; private set; }
   public byte Command { get; private set; }
-  public byte Flow { get; private set; }
+  public byte Flow => RequestToSend ? (byte)0x02 : (byte)0x00;
   public bool RequestToSend { get; private set; }
   public bool DataTerminalReady { get; private set; }
   public bool ReceiveEnabled { get; private set; }
@@ -43,34 +65,36 @@ public sealed class I8251 : IPortableTvcState
   public byte BufferedInput => (byte)(_nextChar < 0 ? 0xff : _nextChar);
   public int PendingReceivedByteCount => _receiveQueue.Count + (_nextChar >= 0 ? 1 : 0);
 
+  /// <summary>The status register without DSR.</summary>
+  public byte InterruptFlags =>
+    (byte)((_txFull ? 0 : StatusTxReady | (_txLeft < 0 ? StatusTxEmpty : 0)) | (_nextChar >= 0 ? StatusRxReady : 0) | _errors);
+
+  /// <summary>A character is on its way out or in.</summary>
+  public bool IsBusy => _txLeft >= 0 || _rxLeft >= 0 || _txFull;
+
+  /// <summary>The reset pin: the next control write is the mode.</summary>
   public void Reset(TextReader? input = null, TextWriter? output = null)
   {
-    InterruptFlags = (byte)(StatusTxReady | StatusTxEmpty | StatusDsr);
     IsModeWritePending = true;
-    Flow = 0x00;
     Control = 0x00;
     Command = 0x00;
-    RequestToSend = false;
-    DataTerminalReady = false;
-    ReceiveEnabled = false;
-    TransmitEnabled = false;
-    BreakEnabled = false;
+    SetCommandLines(0x00);
     _syncBytesRemaining = 0;
     _nextChar = -1;
+    _lastChar = 0xff;
     _receiveQueue.Clear();
-
-    _input = input ?? TextReader.Null;
-    _output = output ?? TextWriter.Null;
+    _errors = 0;
+    ClearSides();
   }
 
-  /// <summary>The received bytes that wait are part of the state; the streams are not.</summary>
   public void SyncState(StateArchive archive)
   {
-    InterruptFlags = archive.Sync(InterruptFlags);
+    // The first part is the layout of format 2, which had no timing.
+    byte status = archive.Sync(InterruptFlags);
     IsModeWritePending = archive.Sync(IsModeWritePending);
     Control = archive.Sync(Control);
     Command = archive.Sync(Command);
-    Flow = archive.Sync(Flow);
+    archive.Sync(Flow);
     RequestToSend = archive.Sync(RequestToSend);
     DataTerminalReady = archive.Sync(DataTerminalReady);
     ReceiveEnabled = archive.Sync(ReceiveEnabled);
@@ -87,8 +111,25 @@ public sealed class I8251 : IPortableTvcState
         _receiveQueue.Enqueue(value);
       }
     }
+
+    if (archive.Format < 3)
+    {
+      ClearSides();
+      _errors = (byte)(status & StatusErrors);
+      return;
+    }
+
+    archive.Sync(ref _lastChar);
+    archive.Sync(ref _errors);
+    archive.Sync(ref _txBuffer);
+    archive.Sync(ref _txFull);
+    archive.Sync(ref _txShift);
+    archive.Sync(ref _txLeft);
+    archive.Sync(ref _rxShift);
+    archive.Sync(ref _rxLeft);
   }
 
+  /// <summary>A byte that arrives at once, without the timing of the line (the mouse).</summary>
   public void EnqueueReceivedByte(byte value)
   {
     while (_receiveQueue.Count >= MaxReceiveQueueSize)
@@ -97,166 +138,189 @@ public sealed class I8251 : IPortableTvcState
     }
 
     _receiveQueue.Enqueue(value);
-    SyncReceiveReadyState();
+    TakeQueuedByte();
   }
 
-  public byte PortRead(ushort address)
+  /// <summary>Runs both sides by this many clocks. A null line is an unplugged cable.</summary>
+  public void Advance(long clocks, II8251Line? line)
   {
-    switch (address & 0x01)
+    StartSending(line);
+    StartReceiving(line);
+    while (clocks > 0)
     {
-      case 0: // Data
-        if (ReceiveEnabled)
+      long step = clocks;
+      if (_txLeft >= 0)
+      {
+        step = Math.Min(step, _txLeft);
+      }
+
+      if (_rxLeft >= 0)
+      {
+        step = Math.Min(step, _rxLeft);
+      }
+
+      if (_txLeft < 0 && _rxLeft < 0)
+      {
+        return;
+      }
+
+      clocks -= step;
+      if (_txLeft >= 0 && (_txLeft -= step) == 0)
+      {
+        _txLeft = -1;
+        line?.Send(_txShift);
+        StartSending(line);
+      }
+
+      if (_rxLeft >= 0 && (_rxLeft -= step) == 0)
+      {
+        _rxLeft = -1;
+        if (_nextChar >= 0)
         {
-          if (!HasBufferedInput)
-          {
-            SyncReceiveReadyState();
-          }
-
-          if (!HasBufferedInput && TryReadInputByte())
-          {
-            // Loaded directly from the backing text stream.
-          }
-
-          int value = _nextChar;
-          _nextChar = -1;
-          SyncReceiveReadyState();
-          return (byte)(value < 0 ? 0xff : value);
+          _errors |= StatusOverrunError;
         }
 
-        return 0xff;
-
-      case 1: // Status
-        return TransmitEnabled ? InterruptFlags : (byte)(InterruptFlags & ~(StatusTxReady | StatusTxEmpty));
-
-      default:
-        return 0xff;
-    }
-  }
-
-  public void PortWrite(ushort address, byte value)
-  {
-    switch (address & 0x01)
-    {
-      case 0: // Data
-        {
-          if (TransmitEnabled)
-          {
-            _output.Write((char)value);
-            _output.Flush();
-          }
-          break;
-        }
-
-      case 1: // Command or mode
-        if (IsModeWritePending)
-        {
-          Control = value;
-          _syncBytesRemaining = 0;
-
-          // Keep sync mode support minimal: only consume the required
-          // sync character writes so startup init sequences are parsed correctly.
-          if ((Control & 0x03) == 0)
-          {
-            _syncBytesRemaining = (Control & 0x80) != 0 ? 1 : 2;
-          }
-
-          // The common-src model supports sync modes, but the HBS path only
-          // needs the async command sequence, so we treat the first write as armed.
-          ReceiveEnabled = false;
-          TransmitEnabled = false;
-          BreakEnabled = false;
-          RequestToSend = false;
-          DataTerminalReady = false;
-          Flow = 0x00;
-          IsModeWritePending = false;
-        }
-        else
-        {
-          if (_syncBytesRemaining > 0)
-          {
-            _syncBytesRemaining--;
-            return;
-          }
-
-          Command = value;
-
-          bool internalReset = (value & 0x40) != 0;
-
-          RequestToSend = (value & 0x20) != 0;
-          BreakEnabled = (value & 0x08) != 0;
-          ReceiveEnabled = (value & 0x04) != 0;
-          DataTerminalReady = (value & 0x02) != 0;
-          TransmitEnabled = (value & 0x01) != 0;
-          Flow = RequestToSend ? (byte)0x02 : (byte)0x00;
-
-          if (internalReset)
-          {
-            // Keep this close to common-src style: internal reset returns
-            // to mode-write state and clears command-side enables.
-            IsModeWritePending = true;
-            Command = 0x00;
-            ReceiveEnabled = false;
-            TransmitEnabled = false;
-            BreakEnabled = false;
-            _syncBytesRemaining = 0;
-            RequestToSend = false;
-            DataTerminalReady = false;
-            Flow = 0x00;
-            InterruptFlags = (byte)((InterruptFlags & StatusDsr) | StatusTxReady | StatusTxEmpty);
-            SyncReceiveReadyState();
-            return;
-          }
-
-          SyncReceiveReadyState();
-        }
-        break;
+        _nextChar = _rxShift;
+        StartReceiving(line);
+      }
     }
   }
 
-  private bool TryReadInputByte()
+  /// <summary>Clocks a character takes, sent with all its stop bits or received with one; 0 in a sync mode.</summary>
+  public long CharacterClocks(bool receive)
   {
-    if (_input == TextReader.Null)
+    int factor = BaudRateFactor;
+    if (factor == 0)
     {
-      return false;
+      return 0;
     }
 
-    int value = _input.Read();
-    if (value < 0)
-    {
-      return false;
-    }
-
-    _nextChar = value;
-    InterruptFlags |= StatusRxReady;
-    return true;
+    int bits = 1 + 5 + ((Control >> 2) & 3) + ((Control & 0x10) != 0 ? 1 : 0);
+    int stopHalves = receive ? 2 : ((Control >> 6) & 3) switch { 2 => 3, 3 => 4, _ => 2 };
+    return (factor * (2L * bits + stopHalves) + 1) / 2;
   }
 
-  private void SyncReceiveReadyState()
+  /// <summary>Reads a register. DSR is the line's.</summary>
+  public byte PortRead(ushort address, bool dataSetReady = true)
   {
-    if (!ReceiveEnabled)
+    if ((address & 0x01) != 0)
     {
-      InterruptFlags = (byte)(InterruptFlags & ~StatusRxReady);
-      return;
-    }
-
-    if (_nextChar < 0 && _receiveQueue.Count > 0)
-    {
-      _nextChar = _receiveQueue.Dequeue();
+      return (byte)(InterruptFlags | (dataSetReady ? StatusDsr : 0));
     }
 
     if (_nextChar >= 0)
     {
-      InterruptFlags |= StatusRxReady;
+      _lastChar = (byte)_nextChar;
+      _nextChar = -1;
+      TakeQueuedByte();
     }
-    else
+
+    return _lastChar;
+  }
+
+  public void PortWrite(ushort address, byte value, II8251Line? line = null)
+  {
+    if ((address & 0x01) == 0)
     {
-      InterruptFlags = (byte)(InterruptFlags & ~StatusRxReady);
+      _txBuffer = value;
+      _txFull = true;
+      StartSending(line);
+      return;
+    }
+
+    if (IsModeWritePending)
+    {
+      Control = value;
+      // A sync mode takes one or two sync characters before the commands.
+      _syncBytesRemaining = (Control & 0x03) == 0 ? ((Control & 0x80) != 0 ? 1 : 2) : 0;
+      IsModeWritePending = false;
+      SetCommandLines(0x00);
+      ClearSides();
+      return;
+    }
+
+    if (_syncBytesRemaining > 0)
+    {
+      _syncBytesRemaining--;
+      return;
+    }
+
+    if ((value & 0x40) != 0)
+    {
+      // Internal reset: back to the mode.
+      IsModeWritePending = true;
+      Command = 0x00;
+      SetCommandLines(0x00);
+      _syncBytesRemaining = 0;
+      ClearSides();
+      return;
+    }
+
+    Command = value;
+    SetCommandLines(value);
+    if ((value & CommandErrorReset) != 0)
+    {
+      _errors = 0;
+    }
+
+    TakeQueuedByte();
+    StartSending(line);
+    StartReceiving(line);
+  }
+
+  private void SetCommandLines(byte value)
+  {
+    RequestToSend = (value & 0x20) != 0;
+    BreakEnabled = (value & 0x08) != 0;
+    ReceiveEnabled = (value & 0x04) != 0;
+    DataTerminalReady = (value & 0x02) != 0;
+    TransmitEnabled = (value & 0x01) != 0;
+  }
+
+  private void ClearSides()
+  {
+    _txFull = false;
+    _txLeft = -1;
+    _rxLeft = -1;
+  }
+
+  private bool IsCommanded => !IsModeWritePending && _syncBytesRemaining == 0 && BaudRateFactor != 0;
+
+  private void StartSending(II8251Line? line)
+  {
+    if (!_txFull || _txLeft >= 0 || !IsCommanded || !TransmitEnabled || line?.IsConnected != true)
+    {
+      return;
+    }
+
+    _txShift = _txBuffer;
+    _txFull = false;
+    _txLeft = CharacterClocks(receive: false);
+  }
+
+  private void StartReceiving(II8251Line? line)
+  {
+    if (_rxLeft >= 0 || !IsCommanded || !ReceiveEnabled || line?.IsConnected != true ||
+        (line.WaitsForRequestToSend && !RequestToSend) || !line.TryTake(out byte value))
+    {
+      return;
+    }
+
+    _rxShift = (byte)(value & (0xff >> (3 - ((Control >> 2) & 3))));
+    _rxLeft = CharacterClocks(receive: true);
+  }
+
+  private void TakeQueuedByte()
+  {
+    if (ReceiveEnabled && _nextChar < 0 && _receiveQueue.Count > 0)
+    {
+      _nextChar = _receiveQueue.Dequeue();
     }
   }
 
   public static int DecodeBaudRateFactor(byte modeRegister)
   {
-    return modeRegister & 0x03 switch
+    return (modeRegister & 0x03) switch
     {
       0x01 => 1,
       0x02 => 16,

@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation.Serial;
 
 namespace YATE.Expansion.HBS;
 
@@ -16,6 +17,14 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
     private int _mouseSensitivityDivisorY = 4;
     private ExpansionSerialPortInfo? _selectedSerialPort;
     private readonly List<ExpansionSerialPortInfo> _serialPorts = [];
+    private HbsLineChoice _selectedLine;
+    private int _tcpPort = SerialLine.DefaultPort;
+    private bool _rtsFlow = true;
+
+    public HbsConfigurationViewModel()
+    {
+        _selectedLine = Lines[0];
+    }
 
     public IReadOnlyList<ExpansionSerialPortInfo> SerialPorts => _serialPorts;
 
@@ -33,6 +42,7 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsSerialPortMode));
                 OnPropertyChanged(nameof(IsMousePortMode));
+                OnPropertyChanged(nameof(IsTcpLine));
             }
         }
     }
@@ -111,6 +121,56 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
         }
     }
 
+    public IReadOnlyList<HbsLineChoice> Lines { get; } =
+    [
+        new(SerialPeerKind.Unplugged, "Nothing (unplugged)"),
+        new(SerialPeerKind.Host, "YATE: send files and text, capture what the TVC sends"),
+        new(SerialPeerKind.Listen, "A program that connects to a TCP port"),
+        new(SerialPeerKind.Connect, "A program that waits on a TCP port")
+    ];
+
+    public HbsLineChoice SelectedLine
+    {
+        get => _selectedLine;
+        set
+        {
+            if (value is not null && _selectedLine != value)
+            {
+                _selectedLine = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(IsTcpLine));
+            }
+        }
+    }
+
+    public int TcpPort
+    {
+        get => _tcpPort;
+        set
+        {
+            int clamped = Math.Clamp(value, 1, 65535);
+            if (_tcpPort != clamped)
+            {
+                _tcpPort = clamped;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool RtsFlow
+    {
+        get => _rtsFlow;
+        set
+        {
+            if (_rtsFlow != value)
+            {
+                _rtsFlow = value;
+                OnPropertyChanged();
+            }
+        }
+    }
+
+    public bool IsTcpLine => IsSerialPortMode && SelectedLine.Kind is SerialPeerKind.Listen or SerialPeerKind.Connect;
     public bool IsSerialPortMode => Mode == HbsOperationMode.SerialPort;
     public bool IsMousePortMode => Mode == HbsOperationMode.MousePort;
 
@@ -164,6 +224,21 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
 
         HbsRuntimeMouseSettings.Update(viewModel.MouseSensitivityDivisorX, viewModel.MouseSensitivityDivisorY);
 
+        if (settings.TryGetValue(HbsExpansion.LineSettingName, out string? lineValue) && Enum.TryParse(lineValue, ignoreCase: true, out SerialPeerKind peer))
+        {
+            viewModel.SelectedLine = viewModel.Lines.First(line => line.Kind == peer);
+        }
+
+        if (settings.TryGetValue(HbsExpansion.TcpPortSettingName, out string? portValue) && int.TryParse(portValue, out int port))
+        {
+            viewModel.TcpPort = port;
+        }
+
+        if (settings.TryGetValue(HbsExpansion.RtsFlowSettingName, out string? flowValue) && bool.TryParse(flowValue, out bool flow))
+        {
+            viewModel.RtsFlow = flow;
+        }
+
         return viewModel;
     }
 
@@ -175,6 +250,9 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
         settings[HbsExpansion.MouseSensitivityDivisorXSettingName] = MouseSensitivityDivisorX.ToString();
         settings[HbsExpansion.MouseSensitivityDivisorYSettingName] = MouseSensitivityDivisorY.ToString();
         settings[HbsExpansion.MouseSensitivityDivisorSettingName] = MouseSensitivityDivisorX.ToString();
+        settings[HbsExpansion.LineSettingName] = SelectedLine.Kind.ToString();
+        settings[HbsExpansion.TcpPortSettingName] = TcpPort.ToString();
+        settings[HbsExpansion.RtsFlowSettingName] = RtsFlow.ToString();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -184,3 +262,5 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
     }
 }
+/// <summary>A choice of what the cable goes to.</summary>
+public sealed record HbsLineChoice(SerialPeerKind Kind, string Name);

@@ -22,7 +22,7 @@ public sealed class StateArchive
     private const int InitialLength = 192 * 1024; // the RAM and video memory of a TVC and a little more
 
     /// <summary>2 added the <see cref="StepSynthesizer"/>.</summary>
-    public const int CurrentFormat = 2;
+    public const int CurrentFormat = 3;
 
     private byte[] _data;
     private int _length;

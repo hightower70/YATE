@@ -1,5 +1,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
+using System.Text;
+using YATE.Core.Emulation;
+using YATE.Core.Emulation.Serial;
 
 namespace YATE.Expansion.HBS;
 
@@ -28,7 +31,96 @@ public sealed class HbsStatusPaneViewModel : INotifyPropertyChanged
     private string _uartLastInjectedReceiveByte = "FF";
     private string _mouseIdentificationByteCount = "0";
 
+    private bool _hasLine;
+    private string _lineText = string.Empty;
+    private string _captureText = string.Empty;
+    private string _captureButtonText = "Capture to a file...";
+    private string _sentText = string.Empty;
+    private string _textToSend = string.Empty;
+    private long _shownSentCount = -1;
+
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public bool HasLine { get => _hasLine; private set => SetProperty(ref _hasLine, value); }
+    public string LineText { get => _lineText; private set => SetProperty(ref _lineText, value); }
+    public string CaptureText { get => _captureText; private set => SetProperty(ref _captureText, value); }
+    public string CaptureButtonText { get => _captureButtonText; private set => SetProperty(ref _captureButtonText, value); }
+    public string SentText { get => _sentText; private set => SetProperty(ref _sentText, value); }
+    public string TextToSend { get => _textToSend; set => SetProperty(ref _textToSend, value); }
+
+    /// <summary>Turns \r, \n, \t, \\ and \xNN into their bytes; other characters are sent as their low byte.</summary>
+    public static byte[] ParseText(string text)
+    {
+        var bytes = new List<byte>();
+        for (int i = 0; i < text.Length; i++)
+        {
+            char c = text[i];
+            if (c == '\\' && i + 1 < text.Length)
+            {
+                char next = text[i + 1];
+                if (next is 'r' or 'n' or 't' or '\\')
+                {
+                    bytes.Add(next switch { 'r' => (byte)13, 'n' => (byte)10, 't' => (byte)9, _ => (byte)'\\' });
+                    i++;
+                    continue;
+                }
+
+                if (next == 'x' && i + 3 < text.Length && byte.TryParse(text.AsSpan(i + 2, 2), System.Globalization.NumberStyles.HexNumber, null, out byte value))
+                {
+                    bytes.Add(value);
+                    i += 3;
+                    continue;
+                }
+            }
+
+            bytes.Add((byte)c);
+        }
+
+        return [.. bytes];
+    }
+
+    private void RefreshLine()
+    {
+        SerialLine? line = HbsSerialLineStore.Line;
+        HasLine = line is not null;
+        if (line is null)
+        {
+            _shownSentCount = -1;
+            return;
+        }
+
+        LineText = "Cable: " + line.Describe() + (HbsSerialLineStore.Error is { } error ? ". " + error : ".");
+        CaptureText = line.CapturePath is { } path ? $"Captured to {path}" : "Not captured to a file.";
+        CaptureButtonText = line.CapturePath is null ? "Capture to a file..." : "Stop capturing";
+        if (line.SentCount != _shownSentCount)
+        {
+            _shownSentCount = line.SentCount;
+            var text = new StringBuilder();
+            char previous = '\0';
+            foreach (char c in line.Kept)
+            {
+                if (c == '\n' && previous == '\r')
+                {
+                    previous = c;
+                    continue;
+                }
+
+                previous = c;
+                text.Append(c switch
+                {
+                    '\r' => '\n',
+                    '\n' or '\t' => c,
+                    < ' ' or (char)0x7f => '·',
+                    _ => PortableTvcPrinter.TvcCharacterCodePage.TvcCharToUnicodeChar(c)
+                });
+            }
+
+            SentText = text.ToString();
+        }
+    }
+
+    /// <summary>Shows the text again even if nothing more was sent.</summary>
+    public void ForgetShownText() => _shownSentCount = -1;
 
     public string Mode { get => _mode; private set => SetProperty(ref _mode, value); }
     public string MouseProtocol { get => _mouseProtocol; private set => SetProperty(ref _mouseProtocol, value); }
@@ -55,6 +147,7 @@ public sealed class HbsStatusPaneViewModel : INotifyPropertyChanged
 
     public void Refresh()
     {
+        RefreshLine();
         HbsStatusSnapshot? snapshot = HbsStatusStore.CreateSnapshot();
         if (snapshot is null)
         {
@@ -85,7 +178,7 @@ public sealed class HbsStatusPaneViewModel : INotifyPropertyChanged
 
         Mode = snapshot.Mode.ToString();
         MouseProtocol = snapshot.MouseProtocol.ToString();
-        SerialPortName = string.IsNullOrWhiteSpace(snapshot.SerialPortName) ? "(none)" : snapshot.SerialPortName;
+        SerialPortName = snapshot.Mode == HbsOperationMode.MousePort ? "mouse" : HbsSerialLineStore.Line?.IsConnected == true ? "on" : "off";
         SlotIndex = snapshot.SlotIndex.ToString();
         StatusText = snapshot.StatusText;
         UartBaudRate = Math.Round(snapshot.BaudRate).ToString("0");

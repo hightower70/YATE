@@ -1,6 +1,7 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Chips;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.Serial;
 using YATE.Core.Emulation.States;
 using System.IO;
 
@@ -14,6 +15,9 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     public const string ModeSettingName = "Mode";
     public const string MouseProtocolSettingName = "MouseProtocol";
     public const string SerialPortNameSettingName = "SerialPortName";
+    public const string LineSettingName = "Line";
+    public const string TcpPortSettingName = "TcpPort";
+    public const string RtsFlowSettingName = "RtsFlow";
     public const string MouseSensitivityDivisorXSettingName = "MouseSensitivityDivisorX";
     public const string MouseSensitivityDivisorYSettingName = "MouseSensitivityDivisorY";
     // Legacy single-axis key kept for backward compatibility.
@@ -24,9 +28,16 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     private readonly HbsMouseProtocol _mouseProtocol;
     private readonly string _serialPortName;
     private readonly HbsCard _card;
+    private readonly SerialPeerKind _peer;
+    private readonly int _tcpPort;
+    private readonly bool _rtsFlow;
 
-    public HbsExpansion(int slotIndex, HbsOperationMode mode, HbsMouseProtocol mouseProtocol, string serialPortName, int mouseSensitivityDivisorX, int mouseSensitivityDivisorY)
+    public HbsExpansion(int slotIndex, HbsOperationMode mode, HbsMouseProtocol mouseProtocol, string serialPortName, int mouseSensitivityDivisorX, int mouseSensitivityDivisorY,
+        SerialPeerKind peer = SerialPeerKind.Unplugged, int tcpPort = SerialLine.DefaultPort, bool rtsFlow = true)
     {
+        _peer = peer;
+        _tcpPort = tcpPort;
+        _rtsFlow = rtsFlow;
         _slotIndex = Math.Clamp(slotIndex, 0, 3);
         _mode = mode;
         _mouseProtocol = mouseProtocol;
@@ -39,8 +50,33 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     public string DisplayName => "Serial Interface Card";
     public bool IsDisplayMouseInputSubscribed => _mode == HbsOperationMode.MousePort;
 
+    /// <summary>The far end of the cable while the card is in, in serial mode.</summary>
+    public SerialLine? Line { get; private set; }
+
+    /// <summary>Why the chosen peer could not be set up, or null.</summary>
+    public string? LineError { get; private set; }
+
     public void Install(PortableTvcCore core)
     {
+        if (_mode == HbsOperationMode.SerialPort)
+        {
+            Line = new SerialLine { WaitsForRequestToSend = _rtsFlow };
+            try
+            {
+                Line.SetPeer(_peer, _tcpPort);
+            }
+            catch (System.Net.Sockets.SocketException exception)
+            {
+                LineError = $"TCP port {_tcpPort} cannot be used: {exception.Message}";
+            }
+
+            HbsSerialLineStore.Error = LineError;
+            HbsSerialLineStore.Line = Line;
+        }
+
+        _card.Line = Line;
+        _card.Sound = core.Sound;
+        _card.Now = () => core.Cpu.TotalTState;
         HbsStatusStore.SetProvider(() => new HbsStatusSnapshot(
             _mode,
             _mouseProtocol,
@@ -57,6 +93,14 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     {
         core.CardSlots.RemoveCard(_slotIndex);
         _card.HostInput = null;
+        _card.Line = null;
+        if (HbsSerialLineStore.Line == Line)
+        {
+            HbsSerialLineStore.Line = null;
+        }
+
+        Line?.Dispose();
+        Line = null;
         HbsStatusStore.ClearProvider();
     }
 
@@ -84,10 +128,17 @@ public enum HbsMouseProtocol
     Logitech
 }
 
-internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
+internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
 {
     private const byte MouseIdentificationByte = 0x45;
     private const int MaxMouseBytes = 8192; // as many as the UART keeps
+    private const int MaxLineBytes = 256; // taken from the host ahead of the UART
+
+    private readonly Queue<byte> _lineBytes = new(); // from the peer, part of the state
+    private readonly Func<byte[]> _pollLine;
+    private bool _isLineConnected;
+    private bool _lineWaitsForRts = true;
+    private ulong _lastClockEdges;
 
     private readonly HbsOperationMode _mode;
     private readonly HbsMouseProtocol _mouseProtocol;
@@ -107,11 +158,72 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
         _mouseProtocol = mouseProtocol;
         _serialPortName = serialPortName;
         _takeMouseBytes = TakeMouseBytes;
-        _uart.Reset(TextReader.Null, TextWriter.Null);
+        _pollLine = PollLine;
+        _uart.Reset();
     }
 
     /// <summary>Set it while the card is installed: the mouse belongs to the host.</summary>
     public PortableTvcHostInput? HostInput { get; set; }
+
+    public SerialLine? Line { get; set; }
+    public PortableTvcSound? Sound { get; set; }
+    public Func<ulong>? Now { get; set; }
+
+    bool II8251Line.IsConnected => _mode == HbsOperationMode.MousePort || _isLineConnected;
+    bool II8251Line.WaitsForRequestToSend => _mode == HbsOperationMode.SerialPort && _lineWaitsForRts;
+
+    bool II8251Line.TryTake(out byte value)
+    {
+        value = 0;
+        if (_mode != HbsOperationMode.SerialPort || _lineBytes.Count == 0)
+        {
+            return false;
+        }
+
+        value = _lineBytes.Dequeue();
+        return true;
+    }
+
+    void II8251Line.Send(byte value)
+    {
+        if (_mode == HbsOperationMode.SerialPort && HostInput?.IsReplaying != true)
+        {
+            Line?.Send(value);
+        }
+    }
+
+    /// <summary>
+    /// What changed at the host since the last look: empty if nothing, else the flags (connected, waits for RTS) and the
+    /// bytes that came.
+    /// </summary>
+    private byte[] PollLine()
+    {
+        SerialLine? line = Line;
+        bool isConnected = line?.IsConnected == true;
+        bool waitsForRts = line?.WaitsForRequestToSend ?? true;
+        byte[] bytes = isConnected ? line!.Take(MaxLineBytes - _lineBytes.Count) : [];
+        if (bytes.Length == 0 && isConnected == _isLineConnected && waitsForRts == _lineWaitsForRts)
+        {
+            return [];
+        }
+
+        return [(byte)((isConnected ? 1 : 0) | (waitsForRts ? 2 : 0)), .. bytes];
+    }
+
+    /// <summary>Runs the UART up to now on the bus clock.</summary>
+    private void CatchUp()
+    {
+        if (Sound is null || Now is null)
+        {
+            return;
+        }
+
+        Sound.AdvanceTo(Now());
+        ulong edges = Sound.TxRxClockEdges;
+        long clocks = (long)(edges - _lastClockEdges);
+        _lastClockEdges = edges;
+        _uart.Advance(clocks, this);
+    }
 
     public HbsUartRegisterSnapshot CreateUartSnapshot()
     {
@@ -119,7 +231,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
             _uart.Control,
             _uart.Command,
             _uart.Flow,
-            _uart.InterruptFlags,
+            (byte)(_uart.InterruptFlags | (((II8251Line)this).IsConnected ? 0x80 : 0)),
             _uart.IsModeWritePending,
             _uart.BaudRateFactor,
             _uart.RequestToSend,
@@ -234,7 +346,8 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
 
     public void PortRead(ushort address, ref byte data)
     {
-        data = _uart.PortRead((ushort)(address & 0x07));
+        CatchUp();
+        data = _uart.PortRead((ushort)(address & 0x07), ((II8251Line)this).IsConnected);
     }
 
     public void PortWrite(ushort address, byte data)
@@ -244,7 +357,8 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
         bool previousRequestToSend = _uart.RequestToSend;
         bool previousDataTerminalReady = _uart.DataTerminalReady;
 
-        _uart.PortWrite((ushort)(address & 0x07), data);
+        CatchUp();
+        _uart.PortWrite((ushort)(address & 0x07), data, this);
 
         if (register == 1 && !modeWritePending)
         {
@@ -255,6 +369,21 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
     /// <summary>Gives the UART what the mouse has sent, at a moment of the emulated time that can be repeated.</summary>
     public void PeriodicCallback(ulong cpuTStates)
     {
+        if (_mode == HbsOperationMode.SerialPort)
+        {
+            byte[] answer = HostInput?.Read(_pollLine) ?? PollLine();
+            if (answer.Length > 0)
+            {
+                _isLineConnected = (answer[0] & 1) != 0;
+                _lineWaitsForRts = (answer[0] & 2) != 0;
+                foreach (byte value in answer.AsSpan(1))
+                {
+                    _lineBytes.Enqueue(value);
+                }
+            }
+        }
+
+        CatchUp();
         if (_mode != HbsOperationMode.MousePort)
         {
             return;
@@ -272,6 +401,27 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
         _uart.SyncState(archive);
         archive.Sync(ref _lastInjectedReceiveByte);
         archive.Sync(ref _mouseIdentificationByteCount);
+        if (archive.IsLoading)
+        {
+            _lastClockEdges = Sound?.TxRxClockEdges ?? 0; // the count itself is not kept
+        }
+
+        if (archive.Format < 3)
+        {
+            return;
+        }
+
+        archive.Sync(ref _isLineConnected);
+        archive.Sync(ref _lineWaitsForRts);
+        byte[] lineBytes = archive.Sync(_lineBytes.ToArray(), MaxLineBytes);
+        if (archive.IsLoading)
+        {
+            _lineBytes.Clear();
+            foreach (byte value in lineBytes)
+            {
+                _lineBytes.Enqueue(value);
+            }
+        }
     }
 
     public void Reset()
@@ -282,7 +432,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState
         _pendingScaledDx = 0;
         _pendingScaledDy = 0;
         TakeMouseBytes();
-        _uart.Reset(TextReader.Null, TextWriter.Null);
+        _uart.Reset();
     }
 
     public byte GetId() => HbsExpansion.SerialCardId;
@@ -334,6 +484,27 @@ public sealed record HbsUartRegisterSnapshot(
     int PendingInputCount,
     byte LastInjectedReceiveByte,
     int MouseIdentificationByteCount);
+
+/// <summary>The serial line of the card that is in, for the window's panes.</summary>
+public static class HbsSerialLineStore
+{
+    private static SerialLine? _line;
+
+    public static SerialLine? Line
+    {
+        get => _line;
+        set
+        {
+            _line = value;
+            LineChanged?.Invoke();
+        }
+    }
+
+    /// <summary>Why the chosen peer could not be set up, or null.</summary>
+    public static string? Error { get; set; }
+
+    public static event Action? LineChanged;
+}
 
 internal static class HbsMouseProtocolEncoder
 {
