@@ -25,6 +25,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `ProgramDebuggerTests` | Stepping by source line, breakpoints on source lines through edits and builds |
 | `ListingFileTests` | Reading LST files and comparing them with the memory |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
+| `SoundTests` | Pitch, loudness and silence, and that the TVC and the sound chips make no false tones |
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |

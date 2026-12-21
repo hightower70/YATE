@@ -60,6 +60,8 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     private readonly int[] _channelCounter = new int[ChannelCount];
     private readonly int[] _channelPostScaler = new int[ChannelCount];
     private readonly int[] _channelVolume = new int[ChannelCount];
+    private readonly int[] _channelLevel = new int[ChannelCount];
+    private readonly StepSynthesizer _synthesizer = new();
     private readonly int[] _dacValues =
     {
         0, 519, 1092, 1611, 2129, 2649, 3222, 3742,
@@ -98,7 +100,7 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
         Array.Clear(_channelDivisor);
         Array.Clear(_channelCounter);
         Array.Clear(_channelPostScaler);
-        Array.Clear(_channelVolume);
+        Array.Clear(_channelVolume); // the next sample takes the steps to these levels
         _clockCounter = 0;
     }
 
@@ -115,6 +117,16 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
         archive.Sync(_channelPostScaler);
         archive.Sync(_channelVolume);
         archive.Sync(ref _clockCounter);
+        if (archive.Format >= 2)
+        {
+            archive.Sync(_channelLevel);
+        }
+        else if (archive.IsLoading)
+        {
+            Array.Clear(_channelLevel);
+        }
+
+        _synthesizer.SyncState(archive);
     }
 
     public void PortRead(ushort address, ref byte data)
@@ -137,8 +149,8 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi1.IsPortAOutput)
         {
-            _channelDivisor[0] = args.NewValue;
             AdvanceAudio();
+            _channelDivisor[0] = args.NewValue;
         }
     }
 
@@ -146,8 +158,8 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi1.IsPortBOutput)
         {
-            _channelDivisor[1] = args.NewValue;
             AdvanceAudio();
+            _channelDivisor[1] = args.NewValue;
         }
     }
 
@@ -155,8 +167,8 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi1.IsPortCLoOutput && _ppi1.IsPortCHiOutput)
         {
-            _channelDivisor[2] = args.NewValue;
             AdvanceAudio();
+            _channelDivisor[2] = args.NewValue;
         }
     }
 
@@ -164,8 +176,8 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi2.IsPortAOutput)
         {
-            _channelDivisor[3] = args.NewValue;
             AdvanceAudio();
+            _channelDivisor[3] = args.NewValue;
         }
     }
 
@@ -173,9 +185,9 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi2.IsPortBOutput)
         {
+            AdvanceAudio();
             _channelVolume[0] = _dacValues[args.NewValue & 0x0f];
             _channelVolume[1] = _dacValues[(args.NewValue >> 4) & 0x0f];
-            AdvanceAudio();
         }
     }
 
@@ -183,14 +195,14 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
     {
         if (_ppi2.IsPortCLoOutput)
         {
-            _channelVolume[2] = _dacValues[args.NewValue & 0x0f];
             AdvanceAudio();
+            _channelVolume[2] = _dacValues[args.NewValue & 0x0f];
         }
 
         if (_ppi2.IsPortCHiOutput)
         {
-            _channelVolume[3] = _dacValues[(args.NewValue >> 4) & 0x0f];
             AdvanceAudio();
+            _channelVolume[3] = _dacValues[(args.NewValue >> 4) & 0x0f];
         }
     }
 
@@ -202,40 +214,48 @@ internal sealed class SoundQuartetCard : IPortableTvcCard, IPortableTvcState
 
     private void RenderAudio(int[] buffer, int startSampleIndex, int endSampleIndex)
     {
+        uint sampleRate = (uint)_core.Sound.SampleRate;
         int samplePosition = startSampleIndex * 2;
         for (int sampleIndex = startSampleIndex; sampleIndex < endSampleIndex; sampleIndex++)
         {
+            uint before = _clockCounter;
             _clockCounter += MainClock;
-            ushort clockCycles = (ushort)(_clockCounter / _core.Sound.SampleRate);
-            _clockCounter %= (uint)_core.Sound.SampleRate;
+            int clockCycles = (int)(_clockCounter / sampleRate);
+            _clockCounter %= sampleRate;
 
-            int sample = 0;
             for (int channel = 0; channel < ChannelCount; channel++)
             {
+                SetChannelLevel(channel, 0);
                 if (_channelDivisor[channel] == 0 || _channelVolume[channel] == 0)
                 {
                     continue;
                 }
 
-                _channelCounter[channel] -= clockCycles;
-                while (_channelCounter[channel] < 0)
+                int remaining = clockCycles;
+                while (_channelCounter[channel] <= remaining)
                 {
-                    _channelCounter[channel] += _channelDivisor[channel];
-                    _channelPostScaler[channel]++;
-                    if (_channelPostScaler[channel] >= PostScalerDivision)
-                    {
-                        _channelPostScaler[channel] -= PostScalerDivision;
-                    }
+                    remaining -= _channelCounter[channel];
+                    _channelCounter[channel] = _channelDivisor[channel];
+                    _channelPostScaler[channel] = (_channelPostScaler[channel] + 1) % PostScalerDivision;
+                    SetChannelLevel(channel, StepSynthesizer.GetPhase((long)(clockCycles - remaining) * sampleRate - before, MainClock));
                 }
 
-                sample += _channelPostScaler[channel] >= PostScalerHigh
-                    ? _channelVolume[channel]
-                    : -_channelVolume[channel];
+                _channelCounter[channel] -= remaining;
             }
 
+            int sample = _synthesizer.NextSample();
             buffer[samplePosition++] += sample;
             buffer[samplePosition++] += sample;
         }
+    }
+
+    private void SetChannelLevel(int channel, int phase)
+    {
+        int level = _channelDivisor[channel] == 0 ? 0
+            : _channelPostScaler[channel] >= PostScalerHigh ? _channelVolume[channel]
+            : -_channelVolume[channel];
+        _synthesizer.AddStep(level - _channelLevel[channel], phase);
+        _channelLevel[channel] = level;
     }
 
     public static int ReadSlotIndex(IReadOnlyDictionary<string, string> settings)

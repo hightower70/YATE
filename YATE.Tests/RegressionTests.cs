@@ -10,10 +10,10 @@ namespace YATE.Tests;
 public sealed class RegressionTests
 {
     [Theory]
-    [InlineData(PortableTvcRomVersion.Basic12, "F4971FC8B66BA970", "6B109AA3E6D87D9E", "33F1909D9D6F874F", 41134002ul)]
-    [InlineData(PortableTvcRomVersion.Basic12Ru, "A1D6D414F41D52F0", "EF374A26A82CAB01", "2E4A106E3C18E50F", 41134004ul)]
-    [InlineData(PortableTvcRomVersion.Basic21, "194870ADA538239A", "83A3FB2243CAFBBA", "6B6C1AB08CBA96FF", 41134008ul)]
-    [InlineData(PortableTvcRomVersion.Basic22, "63148120F7F4221C", "D2320B3991D6AA9D", "6B6C1AB08CBA96FF", 41134008ul)]
+    [InlineData(PortableTvcRomVersion.Basic12, "F4971FC8B66BA970", "6B109AA3E6D87D9E", "2C66D4C2F8139AC3", 41134002ul)]
+    [InlineData(PortableTvcRomVersion.Basic12Ru, "A1D6D414F41D52F0", "EF374A26A82CAB01", "F795A778D7DA46BD", 41134004ul)]
+    [InlineData(PortableTvcRomVersion.Basic21, "194870ADA538239A", "83A3FB2243CAFBBA", "6E8B7D9477C31831", 41134008ul)]
+    [InlineData(PortableTvcRomVersion.Basic22, "63148120F7F4221C", "D2320B3991D6AA9D", "6E8B7D9477C31831", 41134008ul)]
     public void Session_matches_the_recorded_fingerprint(
         PortableTvcRomVersion rom, string memory, string frame, string audio, ulong tStates)
     {

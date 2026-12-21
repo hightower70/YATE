@@ -21,20 +21,27 @@ public sealed class StateArchive
 {
     private const int InitialLength = 192 * 1024; // the RAM and video memory of a TVC and a little more
 
+    /// <summary>2 added the <see cref="StepSynthesizer"/>.</summary>
+    public const int CurrentFormat = 2;
+
     private byte[] _data;
     private int _length;
     private int _position;
 
-    private StateArchive(byte[] data, int length, bool isLoading)
+    private StateArchive(byte[] data, int length, bool isLoading, int format = CurrentFormat)
     {
+        Format = format;
         _data = data;
         _length = length;
         IsLoading = isLoading;
     }
 
-    public static StateArchive ForSaving() => new(new byte[InitialLength], 0, isLoading: false);
+    public static StateArchive ForSaving(int format = CurrentFormat) => new(new byte[InitialLength], 0, isLoading: false, format);
 
-    public static StateArchive ForLoading(byte[] data) => new(data, data.Length, isLoading: true);
+    public static StateArchive ForLoading(byte[] data, int format = CurrentFormat) => new(data, data.Length, isLoading: true, format);
+
+    /// <summary>Older ones lack some values.</summary>
+    public int Format { get; }
 
     public bool IsLoading { get; }
 

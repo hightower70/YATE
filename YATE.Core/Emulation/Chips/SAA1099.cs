@@ -179,6 +179,8 @@ namespace YATE.Core.Emulation.Chips
     private SAA1099Channel[] m_channels;    /* channels */
     private SAA1099Noise[] m_noise; /* noise generators */
     private double m_sample_rate;
+    private readonly StepSynthesizer m_synthesizer_left = new();
+    private readonly StepSynthesizer m_synthesizer_right = new();
 
     #endregion
 
@@ -236,6 +238,9 @@ namespace YATE.Core.Emulation.Chips
         archive.Sync(ref noise.Freq);
         archive.Sync(ref noise.Level);
       }
+
+      m_synthesizer_left.SyncState(archive);
+      m_synthesizer_right.SyncState(archive);
     }
 
     /// <summary>
@@ -372,96 +377,109 @@ namespace YATE.Core.Emulation.Chips
     /// </summary>
     /// <param name="out_left">Left channel output data</param>
     /// <param name="out_right">Right channel output data</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RenderAudioStream(ref int out_left, ref int out_right)
     {
-      int ch;
+      UpdateOutput(0);
 
-      /* if the channels are disabled we're done */
-      if (m_all_ch_enable == 0)
+      /* if the channels are disabled the generators stand still */
+      if (m_all_ch_enable != 0)
       {
-        return;
+        RunGenerators();
       }
 
-      for (ch = 0; ch < 2; ch++)
+      out_left += m_synthesizer_left.NextSample();
+      out_right += m_synthesizer_right.NextSample();
+    }
+
+    /// <summary>From one change to the next until the time of a sample is over</summary>
+    private void RunGenerators()
+    {
+      foreach (SAA1099Channel channel in m_channels)
       {
-        switch (m_noise_params[ch])
+        if (channel.Freq == 0.0)
+          channel.Freq = GetFrequency(channel);
+      }
+
+      double time = 0;
+      while (true)
+      {
+        for (int i = 0; i < m_noise.Length; i++)
+          m_noise[i].Freq = m_noise_params[i] == 3 ? m_channels[i * 3].Freq : 62500.0 / (1 << m_noise_params[i]);
+
+        /* a counter goes down by its frequency in the time of a sample */
+        int next = -1;
+        double step = 1 - time;
+        for (int i = 0; i < 8; i++)
         {
-          case 0: m_noise[ch].Freq = 31250.0 * 2; break;
-          case 1: m_noise[ch].Freq = 15625.0 * 2; break;
-          case 2: m_noise[ch].Freq = 7812.5 * 2; break;
-          case 3: m_noise[ch].Freq = m_channels[ch * 3].Freq; break;
+          double until = i < 6 ? m_channels[i].Counter / m_channels[i].Freq : m_noise[i - 6].Counter / m_noise[i - 6].Freq;
+          if (until < step)
+          {
+            next = i;
+            step = Math.Max(0, until);
+          }
         }
-      }
 
-      /* fill all data needed */
-      int output_l = 0, output_r = 0;
+        time += step;
+        foreach (SAA1099Channel channel in m_channels)
+          channel.Counter -= channel.Freq * step;
+        foreach (SAA1099Noise noise in m_noise)
+          noise.Counter -= noise.Freq * step;
 
-      /* for each channel */
-      for (ch = 0; ch < 6; ch++)
-      {
-        if (m_channels[ch].Freq == 0.0)
-          m_channels[ch].Freq = (double)((2 * 15625) << m_channels[ch].Octave) / (511.0 - (double)m_channels[ch].Frequency);
+        if (next < 0)
+          return;
 
-        /* check the actual position in the square wave */
-        m_channels[ch].Counter -= m_channels[ch].Freq;
-        while (m_channels[ch].Counter < 0)
+        if (next < 6)
         {
           /* calculate new frequency now after the half wave is updated */
-          m_channels[ch].Freq = (double)((2 * 15625) << m_channels[ch].Octave) / (511.0 - (double)m_channels[ch].Frequency);
-
-          m_channels[ch].Counter += m_sample_rate;
-          m_channels[ch].Level ^= 1;
+          m_channels[next].Freq = GetFrequency(m_channels[next]);
+          m_channels[next].Counter += m_sample_rate;
+          m_channels[next].Level ^= 1;
 
           /* eventually clock the envelope counters */
-          if (ch == 1 && m_env_clock[0] == 0)
+          if (next == 1 && m_env_clock[0] == 0)
             saa1099_envelope(0);
-          if (ch == 4 && m_env_clock[1] == 0)
+          if (next == 4 && m_env_clock[1] == 0)
             saa1099_envelope(1);
         }
-
-
-        /* if the noise is enabled */
-        if (m_channels[ch].NoiseEnable != 0)
+        else
         {
-          /* if the noise level is high (noise 0: chan 0-2, noise 1: chan 3-5) */
-          if ((m_noise[ch / 3].Level & 1) != 0)
-          {
-            /* subtract to avoid overflows, also use only half amplitude */
-            output_l -= m_channels[ch].Amplitude[LEFT] * m_channels[ch].Envelope[LEFT] / 16 / 2;
-            output_r -= m_channels[ch].Amplitude[RIGHT] * m_channels[ch].Envelope[RIGHT] / 16 / 2;
-          }
+          SAA1099Noise noise = m_noise[next - 6];
+          noise.Counter += m_sample_rate;
+          noise.Level = (noise.Level << 1) | (((noise.Level & 0x4000) == 0) == ((noise.Level & 0x0040) == 0) ? 1 : 0);
         }
 
-        /* if the square wave is enabled */
-        if (m_channels[ch].FreqEnable != 0)
-        {
-          /* if the channel level is high */
-          if ((m_channels[ch].Level & 1) != 0)
-          {
-            output_l += m_channels[ch].Amplitude[LEFT] * m_channels[ch].Envelope[LEFT] / 16;
-            output_r += m_channels[ch].Amplitude[RIGHT] * m_channels[ch].Envelope[RIGHT] / 16;
-          }
-        }
+        UpdateOutput(Math.Min((int)(time * StepSynthesizer.Phases), StepSynthesizer.Phases - 1));
       }
+    }
 
-      for (ch = 0; ch < 2; ch++)
+    private static double GetFrequency(SAA1099Channel channel) => (double)((2 * 15625) << channel.Octave) / (511.0 - channel.Frequency);
+
+    private void UpdateOutput(int phase)
+    {
+      int output_l = 0, output_r = 0;
+
+      for (int ch = 0; ch < 6 && m_all_ch_enable != 0; ch++)
       {
-        /* check the actual position in noise generator */
-        m_noise[ch].Counter -= m_noise[ch].Freq;
-        while (m_noise[ch].Counter < 0)
+        SAA1099Channel channel = m_channels[ch];
+
+        /* if the noise is enabled and its level is high (noise 0: chan 0-2, noise 1: chan 3-5) */
+        if (channel.NoiseEnable != 0 && (m_noise[ch / 3].Level & 1) != 0)
         {
-          m_noise[ch].Counter += m_sample_rate;
-          if (((m_noise[ch].Level & 0x4000) == 0) == ((m_noise[ch].Level & 0x0040) == 0))
-            m_noise[ch].Level = (m_noise[ch].Level << 1) | 1;
-          else
-            m_noise[ch].Level <<= 1;
+          /* subtract to avoid overflows, also use only half amplitude */
+          output_l -= channel.Amplitude[LEFT] * channel.Envelope[LEFT] / 16 / 2;
+          output_r -= channel.Amplitude[RIGHT] * channel.Envelope[RIGHT] / 16 / 2;
+        }
+
+        /* if the square wave is enabled and its level is high */
+        if (channel.FreqEnable != 0 && (channel.Level & 1) != 0)
+        {
+          output_l += channel.Amplitude[LEFT] * channel.Envelope[LEFT] / 16;
+          output_r += channel.Amplitude[RIGHT] * channel.Envelope[RIGHT] / 16;
         }
       }
 
-      /* write sound data to the buffer */
-      out_left += output_l / 6;
-      out_right += output_r / 6;
+      m_synthesizer_left.SetLevel(output_l / 6, phase);
+      m_synthesizer_right.SetLevel(output_r / 6, phase);
     }
 
     public SAA1099DebugSnapshot CreateDebugSnapshot()

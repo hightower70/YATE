@@ -14,7 +14,6 @@ public static class MachineStateFile
 {
     public const string Extension = ".tvcstate";
 
-    private const int FormatVersion = 1;
     private const int MaxStateLength = 64 * 1024 * 1024; // the TVC256k alone can fill 8 MB
     private const int ChecksumLength = 8;
     private static readonly byte[] s_signature = "YATESTAT"u8.ToArray();
@@ -37,7 +36,7 @@ public static class MachineStateFile
         using (var writer = new BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
         {
             writer.Write(s_signature);
-            writer.Write(FormatVersion);
+            writer.Write(StateArchive.CurrentFormat);
             writer.Write(DescribeConfiguration(core));
             writer.Write(Checksum(state));
             writer.Write(state.Length);
@@ -58,9 +57,10 @@ public static class MachineStateFile
     {
         EnsureSupported(core);
         byte[] state;
+        int format;
         try
         {
-            state = ReadValues(core, file);
+            state = ReadValues(core, file, out format);
         }
         catch (Exception ex) when (ex is EndOfStreamException or InvalidOperationException or FormatException)
         {
@@ -70,7 +70,7 @@ public static class MachineStateFile
         byte[] before = SaveValues(core);
         try
         {
-            LoadValues(core, state);
+            LoadValues(core, state, format);
         }
         catch
         {
@@ -87,14 +87,14 @@ public static class MachineStateFile
         return archive.ToArray();
     }
 
-    internal static void LoadValues(PortableTvcCore core, byte[] state)
+    internal static void LoadValues(PortableTvcCore core, byte[] state, int format = StateArchive.CurrentFormat)
     {
-        StateArchive archive = StateArchive.ForLoading(state);
+        StateArchive archive = StateArchive.ForLoading(state, format);
         core.SyncState(archive);
         archive.EnsureComplete();
     }
 
-    private static byte[] ReadValues(PortableTvcCore core, byte[] file)
+    private static byte[] ReadValues(PortableTvcCore core, byte[] file, out int format)
     {
         using var stream = new MemoryStream(file);
         using var reader = new BinaryReader(stream);
@@ -103,10 +103,10 @@ public static class MachineStateFile
             throw new InvalidDataException("This is not a saved state of YATE.");
         }
 
-        int version = reader.ReadInt32();
-        if (version != FormatVersion)
+        format = reader.ReadInt32();
+        if (format is < 1 or > StateArchive.CurrentFormat)
         {
-            throw new InvalidDataException($"The saved state has format {version}; this version of the emulator reads format {FormatVersion}.");
+            throw new InvalidDataException($"The saved state has format {format}; this version of the emulator reads the formats up to {StateArchive.CurrentFormat}.");
         }
 
         string saved = reader.ReadString();

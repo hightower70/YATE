@@ -81,6 +81,27 @@ public sealed class CardStateTests
         }
     }
 
+    /// <summary>Format 1 did not have the sound that is still to come.</summary>
+    [Theory]
+    [MemberData(nameof(Cards))]
+    public void States_of_the_first_format_can_be_loaded(string card)
+    {
+        using var machine = new Machine(card);
+        machine.Run(steps: 10);
+        PortableTvcCore core = machine.Session.Core;
+        StateArchive saved = StateArchive.ForSaving(format: 1);
+        core.SyncState(saved);
+        ulong clock = core.TotalTStates;
+        machine.Session.RunFrames(5);
+
+        StateArchive loaded = StateArchive.ForLoading(saved.ToArray(), format: 1);
+        core.SyncState(loaded);
+        Assert.True(loaded.IsAtEnd);
+
+        Assert.Equal(clock, core.TotalTStates);
+        machine.Session.RunFrames(5);
+    }
+
     [Theory]
     [MemberData(nameof(Cards))]
     public void Any_moment_can_be_reached_again(string card)

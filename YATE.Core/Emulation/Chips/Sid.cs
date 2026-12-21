@@ -61,6 +61,7 @@ public sealed class Sid : IPortableTvcState
     private readonly byte[] _registers = new byte[RegisterCount];
     private readonly Voice[] _voices = { new(), new(), new() };
     private readonly SidFilter _filter = new();
+    private readonly StepSynthesizer _synthesizer = new();
 
     private uint _clock = DefaultClock;
     private uint _sampleRate = 44_100;
@@ -153,6 +154,8 @@ public sealed class Sid : IPortableTvcState
             archive.Sync(ref voice.HoldZero);
             archive.Sync(ref voice.Gate);
         }
+
+        _synthesizer.SyncState(archive);
     }
 
     /// <summary>Writes a SID register (0..24). vSID keeps all registers, so writes are stored.</summary>
@@ -262,52 +265,44 @@ public sealed class Sid : IPortableTvcState
 
     public void RenderAudioStream(ref int left, ref int right)
     {
+        uint before = _cycleAccumulator;
         _cycleAccumulator += _clock;
         int cycles = (int)(_cycleAccumulator / _sampleRate);
         _cycleAccumulator -= (uint)cycles * _sampleRate;
 
-        for (int i = 0; i < cycles; i++)
+        for (int i = 1; i <= cycles; i++)
         {
             ClockOscillators();
             ClockEnvelopes();
-
-            if (_filterEnabled)
-            {
-                // Feed the per-cycle voice outputs (centred, envelope-applied) into the filter.
-                _filter.Clock(
-                    (_voices[0].WaveformOutput - 2048) * _voices[0].Envelope,
-                    (_voices[1].WaveformOutput - 2048) * _voices[1].Envelope,
-                    (_voices[2].WaveformOutput - 2048) * _voices[2].Envelope);
-            }
+            _synthesizer.SetLevel(MixVoices(), StepSynthesizer.GetPhase((long)i * _sampleRate - before, _clock));
         }
 
+        int sample = _synthesizer.NextSample();
+        left += sample;
+        right += sample;
+    }
+
+    private int MixVoices()
+    {
+        // The per-cycle voice outputs, centred and with their envelopes.
+        int voice1 = (_voices[0].WaveformOutput - 2048) * _voices[0].Envelope;
+        int voice2 = (_voices[1].WaveformOutput - 2048) * _voices[1].Envelope;
+        int voice3 = (_voices[2].WaveformOutput - 2048) * _voices[2].Envelope;
         int sample;
         if (_filterEnabled)
         {
             // The filter's output already includes routing, voice-3 muting and the filter/non-filter mix.
+            _filter.Clock(voice1, voice2, voice3);
             sample = _filter.Output();
         }
         else
         {
-            sample = 0;
-            for (int v = 0; v < VoiceCount; v++)
-            {
-                if (v == 2 && _voice3Off)
-                {
-                    continue;
-                }
-
-                Voice voice = _voices[v];
-                int waveform = voice.WaveformOutput;              // 0..4095
-                sample += (waveform - 2048) * voice.Envelope;     // centre and apply envelope
-            }
+            sample = voice1 + voice2 + (_voice3Off ? 0 : voice3);
         }
 
         // sample range: 3 voices * 2048 * 255 ~= ±1.56M; scale down and apply master volume. The
         // filter path uses the same 20-bit scale so switching the filter on/off keeps the level.
-        int output = sample * _volume / (15 * 48);
-        left += output;
-        right += output;
+        return sample * _volume / (15 * 48);
     }
 
     private void ClockOscillators()

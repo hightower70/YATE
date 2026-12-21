@@ -21,7 +21,6 @@
 // SN76489 Sound Chip Emulation
 ///////////////////////////////////////////////////////////////////////////////
 
-using System.Runtime.CompilerServices;
 using YATE.Core.Emulation.Debug;
 using YATE.Core.Emulation.States;
 
@@ -67,8 +66,7 @@ public sealed class SN76489 : IPortableTvcState
 
     private readonly short[] _sample = new short[NumberOfChannels];
 
-    private bool _stereoMode = false;
-    private readonly sbyte[] _panning = new sbyte[NumberOfChannels]; // -127 ... 0 ... 127 (Left-Center-Right)
+    private readonly StepSynthesizer _synthesizer = new();
     #endregion
 
     #region · Public members ·
@@ -98,7 +96,6 @@ public sealed class SN76489 : IPortableTvcState
         Array.Fill(_counter, (ushort)0);
         Array.Fill(_output, (sbyte)1);
         Array.Fill(_amplitude, (ushort)0);
-        Array.Fill(_panning, (sbyte)0);
 
         _noiseShiftRegister = NoiseInitialState;
         _noiseOutput = (sbyte)(_noiseShiftRegister & 1);
@@ -122,8 +119,9 @@ public sealed class SN76489 : IPortableTvcState
         archive.Sync(ref _noiseShiftRegister);
         archive.Sync(ref _noiseTap);
         archive.Sync(_sample);
-        archive.Sync(ref _stereoMode);
-        archive.Sync(_panning);
+        archive.Sync(false); // there was a stereo mode,
+        archive.Sync(new sbyte[NumberOfChannels]); // which no card used
+        _synthesizer.SyncState(archive);
     }
 
     /// <summary>
@@ -171,140 +169,75 @@ public sealed class SN76489 : IPortableTvcState
     }
 
     /// <summary>
-    /// Sets panning for stereo output
-    /// </summary>
-    /// <param name="channel">Channel index to change panning [0..3]</param>
-    /// <param name="panning">Panning value [-127..127]</param>
-    public void SetPanning(byte channel, sbyte panning)
-    {
-        _panning[channel] = panning;
-    }
-
-    /// <summary>
     /// Renders audio stream
     /// </summary>
     /// <param name="left">Left channel output sample value</param>
     /// <param name="right">Right channel output sample value</param>
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void RenderAudioStream(ref int left, ref int right)
     {
         // update ClockCounter
-        _clockCounter += _clockFrequency / ClockDivisor;
-        ushort clockCycles = (ushort)(_clockCounter / _sampleRate);
-        _clockCounter -= clockCycles * _sampleRate;
+        uint clock = _clockFrequency / ClockDivisor;
+        uint before = _clockCounter;
+        _clockCounter += clock;
+        int clockCycles = (int)(_clockCounter / _sampleRate);
+        _clockCounter -= (uint)clockCycles * _sampleRate;
 
         // handle channels 0,1,2
-        for (byte i = 0; i < 3; i++)
+        for (int i = 0; i < NumberOfToneChannels; i++)
         {
-            if (_frequency[i] == 0 || _frequency[i] == 1)
+            if (_frequency[i] <= 1)
             {
                 _output[i] = 1;
+                SetSample(i, _amplitude[i], 0);
+                continue;
             }
-            else
+
+            SetSample(i, _output[i] * _amplitude[i], 0);
+            int remaining = clockCycles;
+            while (_counter[i] <= remaining)
             {
-                if (_counter[i] < clockCycles)
-                {
-                    // run clock_cycle number of sound generation cycle
-                    ushort clock = clockCycles;
-                    while (_counter[i] < clock)
-                    {
-                        // update output
-                        _output[i] = (sbyte)(-_output[i]);
-
-                        // update counter
-                        clock -= _counter[i];
-                        _counter[i] = _frequency[i];
-                    }
-                    _counter[i] -= clock;
-                }
-                else
-                {
-                    _counter[i] -= clockCycles;
-                }
+                remaining -= _counter[i];
+                _counter[i] = _frequency[i];
+                _output[i] = (sbyte)(-_output[i]);
+                SetSample(i, _output[i] * _amplitude[i], GetPhase(clockCycles - remaining));
             }
 
-            // calculate sample
-            _sample[i] = (short)(_output[i] * _amplitude[i]);
+            _counter[i] -= (ushort)remaining;
         }
 
-        // handle noise divisor (counter)
-        byte noiseRegisterShiftCount = 0;
+        // handle noise
+        SetSample(3, _noiseOutput * _amplitude[3], 0);
+        int noiseRemaining = clockCycles;
+        while (_noiseCounter <= noiseRemaining)
         {
-            noiseRegisterShiftCount = 0;
-
-            if (_noiseCounter < clockCycles)
+            noiseRemaining -= _noiseCounter;
+            _noiseCounter = (_noiseControl & 3) switch
             {
-                ushort noiseDivisor = (_noiseControl & 3) switch
-                {
-                    0 => 2 * ClockDivisor * 16,
-                    1 => 4 * ClockDivisor * 16,
-                    2 => 8 * ClockDivisor * 16,
-                    3 => (ushort)(_frequency[2] * ClockDivisor * 2),
-                    _ => 2048
-                };
+                0 => 2 * 16,
+                1 => 4 * 16,
+                2 => 8 * 16,
+                _ => (ushort)Math.Max(1, _frequency[2] * 2)
+            };
 
-                _noiseCounter = (ushort)(noiseDivisor / ClockDivisor + _noiseCounter - clockCycles);
-                noiseRegisterShiftCount = 1;
-            }
-            else
-            {
-                _noiseCounter -= clockCycles;
-            }
-        }
-
-        // handle noise register
-        while (noiseRegisterShiftCount > 0)
-        {
             // update shift register
             _noiseShiftRegister = (ushort)((_noiseShiftRegister >> 1) | (((_noiseControl & 4) != 0 ? CalculateParity(_noiseShiftRegister & _noiseTap) : _noiseShiftRegister & 1) << 15));
-
-            noiseRegisterShiftCount--;
+            _noiseOutput = (sbyte)((_noiseShiftRegister & 1) == 0 ? -1 : 1);
+            SetSample(3, _noiseOutput * _amplitude[3], GetPhase(clockCycles - noiseRemaining));
         }
 
-        // update output
-        _noiseOutput = (sbyte)((_noiseShiftRegister & 1) == 0 ? -1 : 1);
+        _noiseCounter -= (ushort)noiseRemaining;
 
-        // add noise output to the sample
-        _sample[3] = (short)(_noiseOutput * _amplitude[3]);
+        int sample = _synthesizer.NextSample();
+        left += sample;
+        right += sample;
 
-        // generate sample output
-        if (_stereoMode)
-        {
-            // stereo output
+        int GetPhase(int cycles) => StepSynthesizer.GetPhase((long)cycles * _sampleRate - before, clock);
+    }
 
-            // left channel
-            int sampleSum = 0;
-            for (byte i = 0; i < 4; i++)
-            {
-                ushort sampleWeight = (ushort)(127 - _panning[i]);
-                if (sampleWeight > 254)
-                    sampleWeight = 254;
-
-                sampleSum += _sample[i] * sampleWeight / 254;
-            }
-            left += sampleSum;
-
-            // right channel
-            sampleSum = 0;
-            for (byte i = 0; i < 4; i++)
-            {
-                ushort sampleWeight = (ushort)(_panning[i] + 127);
-                if (sampleWeight < 0)
-                    sampleWeight = 0;
-
-                sampleSum += (short)(_sample[i] * sampleWeight / 254);
-            }
-            right += sampleSum;
-        }
-        else
-        {
-            // mono output
-            int sampleSum = _sample[0] + _sample[1] + _sample[2] + _sample[3];
-
-            // sum of all channel
-            left += sampleSum;
-            right += sampleSum;
-        }
+    private void SetSample(int channel, int value, int phase)
+    {
+        _synthesizer.AddStep(value - _sample[channel], phase);
+        _sample[channel] = (short)value;
     }
 
     /// <summary>

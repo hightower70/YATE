@@ -14,7 +14,9 @@ public sealed class PortableTvcSound : IPortableTvcState
     private const int StopPitch = 0x0fff;
 
     private const int PostscalerOverflowValue = 0x0010;
-    private const int DefaultVolume = 127;
+
+    /// <summary>Leaves room for the filter, which swings an eighth over a step.</summary>
+    private const int MaxLevel = 28_000;
 
     /// <summary>A program can make a frame longer by changing the CRTC registers.</summary>
     private const int MaxFrameLengths = 4;
@@ -44,12 +46,10 @@ public sealed class PortableTvcSound : IPortableTvcState
     private readonly short[] _frameSamples;
     private readonly short[] _completedSamples;
     private readonly PortableExpansionAudioMixer _expansionAudio;
+    private readonly StepSynthesizer _synthesizer = new();
 
     private int _register;
     private int _counter;
-    private int _counterIncrement;
-    private int _counterIncrementRemainder;
-    private int _counterFraction;
     private int _postScaler;
     private ulong _interruptTimestamp;
     private ulong _renderedUntilTState;
@@ -69,9 +69,6 @@ public sealed class PortableTvcSound : IPortableTvcState
         _frameSamples = new short[sampleRate / PortableTvcCore.FramesPerSecond * MaxFrameLengths * 2];
         _completedSamples = new short[_frameSamples.Length];
         _expansionAudio = new PortableExpansionAudioMixer(sampleRate, _frameSamples);
-
-        _counterIncrement = PortableTvcCore.CpuClock / SampleRate;
-        _counterIncrementRemainder = PortableTvcCore.CpuClock % SampleRate;
 
         ports.AddPortWriter(0x04, PortWrite04H);
         ports.AddPortWriter(0x05, PortWrite05H);
@@ -139,8 +136,8 @@ public sealed class PortableTvcSound : IPortableTvcState
     {
         _register = 0;
         _counter = 0;
-        _counterFraction = 0;
         _postScaler = 0;
+        _synthesizer.Reset();
         _interruptTimestamp = _getCpuTicks();
         _renderedUntilTState = _interruptTimestamp;
         _totalRenderedSampleFrames = 0;
@@ -155,8 +152,8 @@ public sealed class PortableTvcSound : IPortableTvcState
     public void SyncState(StateArchive archive)
     {
         archive.Sync(ref _register);
-        archive.Sync(ref _counter);
-        archive.Sync(ref _counterFraction);
+        archive.Sync(ref _counter, 0, CounterOverflowValue - 1);
+        archive.Sync(0); // it was the rest of a sample
         archive.Sync(ref _postScaler);
         archive.Sync(ref _interruptTimestamp);
         archive.Sync(ref _renderedUntilTState);
@@ -168,6 +165,7 @@ public sealed class PortableTvcSound : IPortableTvcState
         SyncSamples(archive, ref _frameSampleFrames, _frameSamples);
         SyncSamples(archive, ref _completedSampleFrames, _completedSamples);
         _expansionAudio.SyncState(archive);
+        _synthesizer.SyncState(archive);
         UpdateInterruptDue();
     }
 
@@ -202,21 +200,44 @@ public sealed class PortableTvcSound : IPortableTvcState
             return;
         }
 
-        ulong targetSampleFrame = cpuTicks * (ulong)SampleRate / PortableTvcCore.CpuClock;
-        ulong currentSampleFrame = _renderedUntilTState * (ulong)SampleRate / PortableTvcCore.CpuClock;
-
-        ulong sampleFramesToRender = targetSampleFrame > currentSampleFrame
-            ? targetSampleFrame - currentSampleFrame
-            : 0;
-
-        for (ulong i = 0; i < sampleFramesToRender; i++)
+        if (_register != StopPitch)
         {
-            RenderOneSampleFrame();
+            AdvanceCounter(cpuTicks);
         }
 
+        RenderUntil(cpuTicks);
         _expansionAudio.SetAvailableFrameSamples(_frameSampleFrames);
         _expansionAudio.AdvanceAll(cpuTicks);
-        _renderedUntilTState = cpuTicks;
+    }
+
+    private void AdvanceCounter(ulong cpuTicks)
+    {
+        ulong elapsed = cpuTicks - _renderedUntilTState;
+        ulong untilOverflow = (ulong)(CounterOverflowValue - _counter);
+        if (elapsed < untilOverflow)
+        {
+            _counter += (int)elapsed;
+            return;
+        }
+
+        ulong period = (ulong)(CounterOverflowValue - _register);
+        ulong overflows = (elapsed - untilOverflow) / period + 1;
+        _counter = _register + (int)((elapsed - untilOverflow) % period);
+        if ((_port05 & 0x10) == 0)
+        {
+            _postScaler = (int)(((ulong)_postScaler + overflows) % PostscalerOverflowValue);
+            return;
+        }
+
+        for (ulong time = _renderedUntilTState + untilOverflow; overflows > 0; overflows--, time += period)
+        {
+            _postScaler = (_postScaler + 1) % PostscalerOverflowValue;
+            if ((_postScaler & 0x0007) == 0)
+            {
+                RenderUntil(time);
+                UpdateLevel();
+            }
+        }
     }
 
     /// <summary>When the generator requests its next interrupt.</summary>
@@ -252,6 +273,7 @@ public sealed class PortableTvcSound : IPortableTvcState
 
         _port05 = data;
         SetPitch((_register & 0x00ff) | ((data << 8) & 0x0f00));
+        UpdateLevel();
     }
 
     private void SetPitch(int pitch)
@@ -259,6 +281,7 @@ public sealed class PortableTvcSound : IPortableTvcState
         if (_register == StopPitch && pitch != StopPitch)
         {
             _interruptTimestamp = _getCpuTicks(); // the counter starts again
+            _counter = pitch;
         }
 
         _register = pitch;
@@ -271,6 +294,7 @@ public sealed class PortableTvcSound : IPortableTvcState
 
         _port06 = data;
         _dacValue = _dacValues[(data >> 2) & 0x0f];
+        UpdateLevel();
     }
 
     private void PortRead5BH(ushort address, ref byte data)
@@ -281,66 +305,33 @@ public sealed class PortableTvcSound : IPortableTvcState
         _counter = _register;
         _postScaler = 0;
         _interruptTimestamp = timestamp;
+        UpdateLevel();
         UpdateInterruptDue();
     }
 
-    private void RenderOneSampleFrame()
+    private void RenderUntil(ulong cpuTicks)
     {
-        _counter += _counterIncrement;
-        _counterFraction += _counterIncrementRemainder;
-        if (_counterFraction >= SampleRate)
+        ulong sampleFrames = cpuTicks * (ulong)SampleRate / PortableTvcCore.CpuClock - _renderedUntilTState * (ulong)SampleRate / PortableTvcCore.CpuClock;
+        _renderedUntilTState = cpuTicks;
+        for (ulong i = 0; i < sampleFrames; i++)
         {
-            _counterFraction -= SampleRate;
-            _counter++;
-        }
-
-        while (_counter >= CounterOverflowValue)
-        {
-            if (_register == StopPitch)
+            short sample = (short)Math.Clamp(_synthesizer.NextSample(), short.MinValue, short.MaxValue);
+            if (_frameSampleFrames < _frameSamples.Length / 2)
             {
-                _counter = 0;
-            }
-            else
-            {
-                _counter = _counter - CounterOverflowValue + _register;
-                _postScaler++;
-                if (_postScaler >= PostscalerOverflowValue)
-                {
-                    _postScaler -= PostscalerOverflowValue;
-                }
+                _frameSamples[_frameSampleFrames * 2] = sample;
+                _frameSamples[_frameSampleFrames * 2 + 1] = sample;
+                _frameSampleFrames++;
             }
         }
 
-        int dacValue = _dacValue * DefaultVolume / 128;
-        int sample = (_port05 & 0x10) != 0
-            ? ((_postScaler & 0x0008) == 0 ? -dacValue : dacValue)
-            : dacValue;
-
-        short pcmSample = ClampToInt16(sample);
-        if (_frameSampleFrames < _frameSamples.Length / 2)
-        {
-            int sampleIndex = _frameSampleFrames * 2;
-            _frameSamples[sampleIndex] = pcmSample;
-            _frameSamples[sampleIndex + 1] = pcmSample;
-            _frameSampleFrames++;
-            _expansionAudio.SetAvailableFrameSamples(_frameSampleFrames);
-        }
-
-        _totalRenderedSampleFrames++;
+        _totalRenderedSampleFrames += sampleFrames;
     }
 
-    private static short ClampToInt16(int sample)
+    /// <summary>The tone switches the amplitude on and off, from now on.</summary>
+    private void UpdateLevel()
     {
-        if (sample > short.MaxValue)
-        {
-            return short.MaxValue;
-        }
-
-        if (sample < short.MinValue)
-        {
-            return short.MinValue;
-        }
-
-        return (short)sample;
+        long time = (long)(_renderedUntilTState * (ulong)SampleRate % PortableTvcCore.CpuClock);
+        bool isLow = (_port05 & 0x10) != 0 && (_postScaler & 0x0008) == 0;
+        _synthesizer.SetLevel(isLow ? 0 : _dacValue * MaxLevel / _dacValues[^1], StepSynthesizer.GetPhase(time, PortableTvcCore.CpuClock));
     }
 }
