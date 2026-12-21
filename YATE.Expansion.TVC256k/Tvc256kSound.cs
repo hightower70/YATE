@@ -68,7 +68,12 @@ internal sealed class Tvc256kSound : IPortableTvcState
 
     public void SyncState(StateArchive archive) => _sid.SyncState(archive);
 
-    private byte ReadSid(byte register) => _sid.ReadRegister(register - Tvc256kRegisters.REG_SID_BASE);
+    private byte ReadSid(byte register)
+    {
+        AdvanceAudio(); // the wave and the envelope of the third voice change all the time
+
+        return _sid.ReadRegister(register - Tvc256kRegisters.REG_SID_BASE);
+    }
 
     private void WriteSid(byte register, byte value)
     {

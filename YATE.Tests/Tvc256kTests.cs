@@ -35,6 +35,25 @@ public sealed class Tvc256kTests : IDisposable
         _files.Dispose();
     }
 
+    // --- Sound ---
+
+    [Fact]
+    public void The_third_voice_is_read_as_it_is_at_that_moment()
+    {
+        Set(0xef, 0x40); // 1 kHz
+        Set(0xf4, 0xf0);
+        Set(0xf2, 0x21); // sawtooth
+        var waves = new HashSet<byte>();
+        ulong start = _core.TotalTStates;
+        while (_core.TotalTStates - start < 3000) // one period, much shorter than a frame
+        {
+            _core.StepInstruction();
+            waves.Add(Get(0xfb));
+        }
+
+        Assert.True(waves.Count > 10, $"{waves.Count} values");
+    }
+
     // --- Files ---
 
     [Theory]
