@@ -26,7 +26,7 @@ const string Usage =
     """
     yate build <file> [options]     Assembles a .asm file or a .yateproj project into the folder build beside it.
     yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file, a tape (.wav, .ttp) or a saved
-                                    state (.tvcstate) without a window.
+                                    state (.tvcstate, WinTVC's .tvs) without a window.
     yate mcp [options]              Offers the emulator to a language model (Model Context Protocol on stdin and stdout).
     yate debug [file] [options]     Runs the machine in real time, without a window, for debuggers: gdb, DeZog in VS Code,
                                     or the text monitor over telnet or netcat. Takes the files and options of run.
@@ -376,6 +376,10 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
         else if (extension == MachineStateFile.Extension)
         {
             machine.Session.LoadState(File.ReadAllBytes(file!));
+        }
+        else if (extension == WinTvcSnapshot.Extension)
+        {
+            machine.Session.LoadWinTvcSnapshot(File.ReadAllBytes(file!));
         }
         else if (extension is ".wav" or ".ttp")
         {

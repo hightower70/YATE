@@ -16,7 +16,7 @@ public partial class MainWindow
 {
     private const int RewindSeconds = 5;
 
-    private static readonly FilePickerFileType StateFiles = new("Saved states") { Patterns = ["*" + MachineStateFile.Extension] };
+    private static readonly FilePickerFileType StateFiles = new("Saved states (YATE, WinTVC)") { Patterns = ["*" + MachineStateFile.Extension, "*" + WinTvcSnapshot.Extension] };
     private static readonly FilePickerFileType TapeFiles = new("Tapes") { Patterns = ["*.cas", "*.CAS", "*.ttp", "*.TTP", "*.wav", "*.WAV"] };
     private static readonly FilePickerFileType SoundFiles = new("Sound files") { Patterns = ["*.wav"] };
 
@@ -50,7 +50,15 @@ public partial class MainWindow
         bool wasRunning = PauseForUser();
         try
         {
-            _session.LoadState(File.ReadAllBytes(file));
+            if (Path.GetExtension(file).Equals(WinTvcSnapshot.Extension, StringComparison.OrdinalIgnoreCase))
+            {
+                _session.LoadWinTvcSnapshot(File.ReadAllBytes(file));
+            }
+            else
+            {
+                _session.LoadState(File.ReadAllBytes(file));
+            }
+
             ShowMoment($"State loaded: {Path.GetFileName(file)}");
 
             return true;

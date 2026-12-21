@@ -376,6 +376,18 @@ public sealed partial class McpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_WinTvc_snapshot_is_loaded_as_a_state()
+    {
+        using var other = new TvcMachine();
+        other.PowerOn();
+        other.Session.RunFrames(10);
+        File.WriteAllBytes(Path.Combine(_folder.Path, "game.tvs"), WinTvcSnapshotTests.Write(other.Core));
+
+        Assert.Contains("The state is loaded", await Text("state", ("action", "load"), ("path", "game.tvs")));
+        Assert.Contains("bytes free", await Text("screen_text"));
+    }
+
+    [Fact]
     public async Task A_video_records_while_the_machine_runs()
     {
         Assert.Contains("Not recording", await Text("video"));

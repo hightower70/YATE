@@ -116,7 +116,7 @@ public partial class MainWindow
         {
             switch (Path.GetExtension(file).ToLowerInvariant())
             {
-                case MachineStateFile.Extension:
+                case MachineStateFile.Extension or WinTvcSnapshot.Extension:
                     if (!LoadState(file))
                     {
                         return;

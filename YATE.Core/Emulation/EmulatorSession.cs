@@ -418,6 +418,25 @@ public sealed class EmulatorSession : IDisposable
         }
     }
 
+    /// <summary>Takes a WinTVC snapshot (.tvs) on a machine switched off and on, see <see cref="WinTvcSnapshot"/>.</summary>
+    /// <exception cref="InvalidDataException">It is not one; the machine is as it was.</exception>
+    public void LoadWinTvcSnapshot(byte[] file)
+    {
+        lock (SyncRoot)
+        {
+            if (WinTvcSnapshot.Check(file) is { } error)
+            {
+                throw new InvalidDataException(error);
+            }
+
+            CancelFastBoot();
+            History.Clear();
+            WinTvcSnapshot.Load(Core, file);
+            Debugger.CancelGoal();
+            StopTyping();
+        }
+    }
+
     private DebugStop? TryQuickStep()
     {
         lock (SyncRoot)

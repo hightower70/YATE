@@ -16,6 +16,7 @@ yate run game.asm --frames 500 --screenshot game.png --wav game.wav --notes
 yate run game.asm --until gameover --frames 3000
 yate run game.wav --save-state game.tvcstate
 yate run game.tvcstate --frames 500 --profile
+yate run game.tvs --frames 500 --screenshot game.png
 yate mcp --folder D:\Projects\MyGame
 yate debug game.asm --gdb --dezog --monitor
 ```
@@ -50,7 +51,7 @@ To watch a model work, or to use the machine together, let it use the emulator w
 | `run`, `step`, `breakpoints`, `trace` | Debug by address, symbol or source line |
 | `registers`, `memory`, `disassemble`, `symbols`, `io_state` | Look inside, and change registers and RAM |
 | `screenshot`, `screen_text`, `audio` | What a person would see and hear; notes and a spectrogram for models that cannot listen |
-| `go_back`, `state` | Undo instructions or time, find the last write to an address; save and load the whole machine |
+| `go_back`, `state` | Undo instructions or time, find the last write to an address; save and load the whole machine, load WinTVC's snapshots |
 | `profile` | Where the time goes, by routine, source line or instruction |
 | `memory_picture` | Memory as graphics: hidden video pages, sprites, character sets |
 | `port_log` | Every IN and OUT with its time, raster position and meaning |

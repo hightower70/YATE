@@ -66,10 +66,10 @@ public sealed partial class TvcTools
     }, cancellationToken);
 
     [McpServerTool(Name = "state", Destructive = true)]
-    [Description("Saves the whole machine into a .tvcstate file, or continues from one. A state fits only the same ROM, model and cards.")]
+    [Description("Saves the whole machine into a .tvcstate file, or continues from one. A state fits only the same ROM, model and cards. Also loads WinTVC's snapshots (.tvs): CPU, RAM, video memory and ports on this machine's model and ROM, switched off and on.")]
     public Task<string> State(
         [Description("save or load")] string action,
-        [Description("Path of the .tvcstate file")] string path,
+        [Description("Path of the .tvcstate file, or a .tvs file to load")] string path,
         CancellationToken cancellationToken = default) => DoAsync(() =>
     {
         switch (action)
@@ -83,7 +83,15 @@ public sealed partial class TvcTools
                 bool wasRunning = _machine.Pause();
                 try
                 {
-                    _machine.Session.LoadState(state);
+                    if (Path.GetExtension(path).Equals(WinTvcSnapshot.Extension, StringComparison.OrdinalIgnoreCase))
+                    {
+                        _machine.Session.LoadWinTvcSnapshot(state);
+                    }
+                    else
+                    {
+                        _machine.Session.LoadState(state);
+                    }
+
                     _machine.Sound.Clear();
                     _host?.OnMachineChanged(hasMoved: true);
                 }
