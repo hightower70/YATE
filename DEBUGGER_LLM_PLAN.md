@@ -33,11 +33,11 @@ The headless and LLM part comes **before** the debugger windows. It needs the sa
 | 3 | Reading memory can change the machine | `KiloCartExpansion.ReadCartridge` switches page on read; `SDCartExpansion.ReadCartridge` reads from its coprocessor | A memory window or disassembler would disturb the program |
 | 4 | The run loop lives in `MainWindow.axaml.cs` | `RunEmulationLoop`, `_coreLock`, `InjectKey` with wall-clock delays | Cannot run without the window; typing is not repeatable |
 | 5 | Build results never reach the emulator | `IEmulatorMemory` has no implementation; `CompileResult.DebugInfo` is not used by the host | No "build and run", no source-level debugging |
-| 6 | No automated tests | No test project in the solution | Engine changes are risky |
+| 6 | No automated tests (solved in phase 0) | No test project in the solution | Engine changes are risky |
 
 Also relevant: there are no breakpoints or save states, and history is two instructions deep.
 
-**Safety:** `YATE.Core`, `YATE.AvaloniaHost` and all `YATE.Expansion.*` folders are not in git yet. They should be committed before any refactoring.
+**Safety:** the Avalonia port was not in git when this was written; phase 0 committed it.
 
 ## 3. What to borrow
 
@@ -134,10 +134,11 @@ A typical session: `build` -> `load_program` -> `breakpoints` -> `run` -> `scree
 
 Each phase ends with a working emulator and a check that proves it.
 
-### Phase 0: Safety net
+### Phase 0: Safety net (done 2026-12-21)
 - Commit the current port. Add `YATE.Tests`.
 - Tests: boot of all ROM versions, typing, frame and audio hashes, and a Z80 instruction test (ZEXDOC).
 - **Done when:** the tests pass on the unchanged emulator.
+- Result: branch `avalonia-port`, project `YATE.Tests`. The Z80 passes ZEXDOC and ZEXALL completely. Problems 1 and 2 have skipped tests, which phase 1 switches on.
 
 ### Phase 1: Engine foundation
 - Make the frame loop resumable at any instruction; stepping and running share it (fixes 1).
