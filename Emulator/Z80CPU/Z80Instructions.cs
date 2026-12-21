@@ -597,6 +597,36 @@ namespace YATE.Emulator.Z80CPU
 			Registers.WZ = (ushort)(Registers.WZ + 1);
 		}
 
+		// A block instruction that repeats takes bits 3 and 5 of the flags from PC (David Banks, 2018)
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		void RepeatFlags()
+		{
+			Registers.F = (byte)((Registers.F & ~(Tables.FLAG_3 | Tables.FLAG_5)) | ((Registers.PC >> 8) & (Tables.FLAG_3 | Tables.FLAG_5)));
+		}
+
+		// The I/O ones change H and P/V too, and WZ is the instruction's address + 1 (as MAME has it)
+		[MethodImpl(MethodImplOptions.AggressiveInlining)]
+		void RepeatIOFlags(byte data)
+		{
+			RepeatFlags();
+			byte b = Registers.B;
+			byte f = Registers.F;
+			if ((f & Tables.FLAG_C) != 0)
+			{
+				f = (byte)(f & ~Tables.FLAG_H);
+				int other = (data & 0x80) != 0 ? b - 1 : b + 1;
+				if (Tables.parity_table[other & 0x07] == 0) f ^= Tables.FLAG_P;
+				if ((b & 0x0f) == ((data & 0x80) != 0 ? 0x00 : 0x0f)) f |= Tables.FLAG_H;
+			}
+			else if (Tables.parity_table[b & 0x07] == 0)
+			{
+				f ^= Tables.FLAG_P;
+			}
+
+			Registers.F = f;
+			Registers.WZ = (ushort)(Registers.PC + 1);
+		}
+
 		/*undocumented flag effects for block output operations*/
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
 		void OUT_BL(byte pbyte)
@@ -726,6 +756,7 @@ namespace YATE.Emulator.Z80CPU
 			{
 				Registers.PC -= 2;
 				Registers.WZ = (ushort)(Registers.PC + 1);
+				RepeatFlags();
 
 				CPUSetTState(t2);
 			}
@@ -764,6 +795,7 @@ namespace YATE.Emulator.Z80CPU
 			{
 				Registers.PC -= 2;
 				Registers.WZ = (ushort)(Registers.PC + 1);
+				RepeatFlags();
 
 				CPUSetTState(t2);
 			}
@@ -786,9 +818,11 @@ namespace YATE.Emulator.Z80CPU
 					((initemp & 0x80) != 0 ? Tables.FLAG_N : (byte)0)
 					| Tables.sz53_table[Registers.B]
 					);
+			IN_BL(initemp, 1);
 			if (Registers.B != 0)
 			{
 				Registers.PC -= 2;
+				RepeatIOFlags(initemp);
 
 				CPUSetTState(t2);
 			}
@@ -796,7 +830,6 @@ namespace YATE.Emulator.Z80CPU
 			{
 				CPUSetTState(t1);
 			}
-			IN_BL(initemp, 1);
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -811,9 +844,11 @@ namespace YATE.Emulator.Z80CPU
 					((outitemp & 0x80) != 0 ? Tables.FLAG_N : (byte)0)
 					| Tables.sz53_table[Registers.B]
 					);
+			OUT_BL(outitemp);
 			if (Registers.B != 0)
 			{
 				Registers.PC -= 2;
+				RepeatIOFlags(outitemp);
 
 				CPUSetTState(t2);
 			}
@@ -821,7 +856,6 @@ namespace YATE.Emulator.Z80CPU
 			{
 				CPUSetTState(t1);
 			}
-			OUT_BL(outitemp);
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -842,6 +876,7 @@ namespace YATE.Emulator.Z80CPU
 			{
 				Registers.PC -= 2;
 				Registers.WZ = (ushort)(Registers.PC + 1);
+				RepeatFlags();
 
 				CPUSetTState(t2);
 			}
@@ -879,6 +914,7 @@ namespace YATE.Emulator.Z80CPU
 			{
 				Registers.PC -= 2;
 				Registers.WZ = (ushort)(Registers.PC + 1);
+				RepeatFlags();
 
 				CPUSetTState(t2);
 			}
@@ -900,9 +936,11 @@ namespace YATE.Emulator.Z80CPU
 					((initemp & 0x80) != 0 ? Tables.FLAG_N : (byte)0)
 					| Tables.sz53_table[Registers.B]
 					);
+			IN_BL(initemp, -1);
 			if (Registers.B != 0)
 			{
 				Registers.PC -= 2;
+				RepeatIOFlags(initemp);
 
 				CPUSetTState(t2);
 			}
@@ -910,7 +948,6 @@ namespace YATE.Emulator.Z80CPU
 			{
 				CPUSetTState(t1);
 			}
-			IN_BL(initemp, -1);
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -925,9 +962,11 @@ namespace YATE.Emulator.Z80CPU
 					((outitemp & 0x80) != 0 ? Tables.FLAG_N : (byte)0)
 					| Tables.sz53_table[Registers.B]
 					);
+			OUT_BL(outitemp);
 			if (Registers.B != 0)
 			{
 				Registers.PC -= 2;
+				RepeatIOFlags(outitemp);
 
 				CPUSetTState(t2);
 			}
@@ -935,7 +974,6 @@ namespace YATE.Emulator.Z80CPU
 			{
 				CPUSetTState(t1);
 			}
-			OUT_BL(outitemp);
 		}
 
 		[MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1035,7 +1073,7 @@ namespace YATE.Emulator.Z80CPU
 		{
 			Registers.F = (byte)(
 					(Registers.F & (Tables.FLAG_P | Tables.FLAG_Z | Tables.FLAG_S))
-					| ((Registers.A | Registers.F) & (Tables.FLAG_3 | Tables.FLAG_5))
+					| (((Q ^ Registers.F) | Registers.A) & (Tables.FLAG_3 | Tables.FLAG_5))
 					| Tables.FLAG_C
 					);
 		}
@@ -1046,7 +1084,7 @@ namespace YATE.Emulator.Z80CPU
 			Registers.F = (byte)(
 					(Registers.F & (Tables.FLAG_P | Tables.FLAG_Z | Tables.FLAG_S))
 					| ((Registers.F & Tables.FLAG_C) != 0 ? Tables.FLAG_H : Tables.FLAG_C)
-					| ((Registers.A | Registers.F) & (Tables.FLAG_3 | Tables.FLAG_5))
+					| (((Q ^ Registers.F) | Registers.A) & (Tables.FLAG_3 | Tables.FLAG_5))
 					);
 		}
 

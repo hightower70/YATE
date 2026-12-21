@@ -44,6 +44,12 @@ namespace YATE.Emulator.Z80CPU
 		public bool Halted;
 
 		/// <summary>
+		/// The flags as the last instruction set them, or 0 if it did not set them: SCF and CCF take bits 3 and 5 from it
+		/// (the "Q" of the real chip, found by Patrik Rak).
+		/// </summary>
+		public byte Q;
+
+		/// <summary>
 		/// Interrupt mode
 		/// </summary>
 		public IMMode IM;
@@ -136,6 +142,10 @@ namespace YATE.Emulator.Z80CPU
 			if (m_prefix == 0)
 			{
 				m_opcodes_base[opcode]();
+				if (m_prefix == 0)
+				{
+					Q = SetsFlags(opcode) ? Registers.F : (byte)0;
+				}
 			}
 			else
 			{
@@ -147,6 +157,7 @@ namespace YATE.Emulator.Z80CPU
 				else
 				{
 					OperationDelegate ofn;
+					bool bitTable = m_prefix == 0xCB;
 
 					switch (m_prefix)
 					{
@@ -158,6 +169,7 @@ namespace YATE.Emulator.Z80CPU
 								m_tmpbyte_s = (sbyte)((d & 0x80) != 0 ? -(((~d) & 0x7f) + 1) : d);
 								opcode = READ_OP();
 								ofn = m_prefix == 0xDD ? m_opcodes_ddcb[opcode] : m_opcodes_fdcb[opcode];
+								bitTable = true;
 							}
 							else
 							{
@@ -178,6 +190,8 @@ namespace YATE.Emulator.Z80CPU
 							throw new SystemException(string.Format("Invalid prefix {0:X2}", m_prefix));
 					}
 					ofn();
+					bool setsFlags = m_prefix == 0xED ? EDSetsFlags(opcode) : bitTable ? opcode < 0x80 : SetsFlags(opcode);
+					Q = setsFlags ? Registers.F : (byte)0;
 					m_prefix = 0;
 				}
 			}
@@ -188,6 +202,23 @@ namespace YATE.Emulator.Z80CPU
 
 			return m_T_state;
 		}
+
+		// The instructions without a prefix (and with DD or FD) that set the flags; POP AF and EX AF,AF' do not count
+		private static bool SetsFlags(byte opcode) => opcode switch
+		{
+			>= 0x80 and <= 0xbf => true,
+			0x07 or 0x0f or 0x17 or 0x1f or 0x27 or 0x2f or 0x37 or 0x3f => true,
+			0x09 or 0x19 or 0x29 or 0x39 => true,
+			< 0x40 when (opcode & 0x07) is 4 or 5 => true, // INC and DEC
+			0xc6 or 0xce or 0xd6 or 0xde or 0xe6 or 0xee or 0xf6 or 0xfe => true,
+			_ => false
+		};
+
+		// IN r,(C), ADC/SBC HL, NEG, LD A,I/R, RRD, RLD and the block instructions
+		private static bool EDSetsFlags(byte opcode) =>
+			(opcode & 0xc7) is 0x40 or 0x42 or 0x44 ||
+			opcode is 0x57 or 0x5f or 0x67 or 0x6f ||
+			(opcode & 0xe4) == 0xa0;
 
 		/// <summary>
 		/// Gets the general purpose registers of the CPU
@@ -203,6 +234,7 @@ namespace YATE.Emulator.Z80CPU
 		public void Reset()
 		{
 			IFF1 = IFF2 = 0;
+			Q = 0;
 			IM = IMMode.IM0;
 			m_noint_once = m_reset_PV_on_int = Halted = false;
 			m_int_vector_req = 0;
@@ -240,6 +272,7 @@ namespace YATE.Emulator.Z80CPU
 
 			Registers.PC = 0x0066;
 			Registers.WZ = Registers.PC; // FIXME: is that really so?
+			Q = 0;
 
 			m_doing_opcode = false;
 
@@ -270,6 +303,7 @@ namespace YATE.Emulator.Z80CPU
 			// (this bug was fixed in CMOS version of z80)
 			if (m_reset_PV_on_int) { Registers.F = (byte)(Registers.F & ~Tables.FLAG_P); }
 			m_reset_PV_on_int = false;
+			Q = 0; // accepting it sets no flags; in IM 0 the instruction on the bus sets Q again
 
 			m_int_vector_req = 1;
 			m_doing_opcode = true;

@@ -47,6 +47,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CompilerDebugInfoTests` | Source lines and symbols from real SDCC (.noi, .cdb, .map) and z88dk (.map) output; stepping a program by its C lines in the monitor |
 | `TvPictureTests` | The PAL TV and black and white TV signal path on the processor: a plain colour comes through, colour smears wider than brightness, a black and white set's dots, no colour with the switch on black and white, the delay line against a hue error, port 59h |
 | `WinTvcSnapshotTests` | WinTVC's .tvs snapshots, made from FreeTVC's description of the layout: one of a BASIC program running, which another machine continues from the same registers, RAM, video memory, ports and 6845; both video banks on a 64k+; wrong sizes and missing sections refused without touching the machine |
+| `Z80SingleStepTests` | The CPU against 97 files of SingleStepTests/z80, 97 000 single instructions from random states: every register (WZ, R and Q too), memory, the ports written and the T-states. One known difference: YATE keeps PC on a HALT |
 | `VideoRecordingTests` | MP4 recording with Windows' encoders and with ffmpeg (when YATE_FFMPEG or the PATH has one): the tracks, size, frame rate and length read from the file; the picture's lines and video colours |
 | `FrameBlendingTests` | Blending the two frames around each refresh: even steps at 60, 75 and 144 Hz with late frames, no blending at 50 and 100 Hz, sharpness, a stopped machine, mixing in light |
 | `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client |
@@ -54,6 +55,15 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 
 Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.
+
+`Z80SingleStepTests` is skipped unless `YATE_SST_DIR` names a folder with the `v1` JSON files of [SingleStepTests/z80](https://github.com/SingleStepTests/z80) (MIT, commit `ebe1875d48f374bcfd4b505d8eb8ee751568b5f7`). It needs only the 97 files it lists, the ones FreeTVC runs (about 77 MB):
+
+```powershell
+$names = Select-String -Path YATE.Tests\Z80SingleStepTests.cs -Pattern '"([0-9a-f]{2}( [0-9a-f_]{2}){0,3})"' -AllMatches |
+    ForEach-Object { $_.Matches.Groups | Where-Object Name -eq 1 | ForEach-Object Value } | Sort-Object -Unique
+$base = 'https://raw.githubusercontent.com/SingleStepTests/z80/ebe1875d48f374bcfd4b505d8eb8ee751568b5f7/v1'
+foreach ($n in $names) { Invoke-WebRequest "$base/$([uri]::EscapeDataString($n)).json" -OutFile "$env:YATE_SST_DIR\$n.json" }
+```
 
 The tests that start the ROM of the SD Dual are skipped unless `roms/SDDual/vtdos_cr.bin` is there or `YATE_SDDUAL_ROM` has its path. The ROM is not in the repository.
 

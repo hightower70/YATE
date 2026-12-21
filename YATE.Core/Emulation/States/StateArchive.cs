@@ -21,8 +21,11 @@ public sealed class StateArchive
 {
     private const int InitialLength = 192 * 1024; // the RAM and video memory of a TVC and a little more
 
-    /// <summary>2 added the <see cref="StepSynthesizer"/>, 4 the output stage of a SID and the time of a SID card's bus.</summary>
-    public const int CurrentFormat = 4;
+    /// <summary>
+    /// 2 added the <see cref="StepSynthesizer"/>, 4 the output stage of a SID and the time of a SID card's bus, 5 the Z80's
+    /// Q.
+    /// </summary>
+    public const int CurrentFormat = 5;
 
     private byte[] _data;
     private int _length;

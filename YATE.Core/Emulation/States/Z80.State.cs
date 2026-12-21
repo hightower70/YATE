@@ -45,5 +45,9 @@ public sealed partial class Z80 : IPortableTvcState
         archive.Sync(ref m_prefix);
         archive.Sync(ref m_tmpbyte);
         archive.Sync(ref m_tmpbyte_s);
+        if (archive.Format >= 5)
+        {
+            archive.Sync(ref Q);
+        }
     }
 }
