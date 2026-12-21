@@ -22,6 +22,13 @@
         ExtendClientAreaTitleBarHeightHint="0"
         Focusable="True"
         UseLayoutRounding="True">
+    <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="/Assets/ToolbarIcons.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Window.Resources>
     <!-- Pane view templates live in App.axaml (Application.DataTemplates) so floated Dock host
          windows can resolve them too; keeping them here would leave floated panes empty. -->
     <Grid Margin="0,7,0,0" Background="Transparent">
@@ -170,6 +177,10 @@
                             <Separator x:Name="ConfigExpansionSeparator" IsVisible="False" />
                         </MenuItem>
                         <MenuItem Header="_View">
+                            <MenuItem Header="Tool_bars">
+                                <MenuItem x:Name="EmulationToolbarMenuItem" Header="_Emulation" />
+                                <MenuItem x:Name="DebugToolbarMenuItem" Header="_Debug" />
+                            </MenuItem>
                             <MenuItem Header="_Theme">
                                 <MenuItem x:Name="DarkThemeMenuItem" Header="_Dark" Click="OnDarkThemeMenuItemClick" />
                                 <MenuItem x:Name="LightThemeMenuItem" Header="_Light" Click="OnLightThemeMenuItemClick" />
@@ -217,23 +228,69 @@
                         </MenuItem>
                     </Menu>
 
-                    <Border DockPanel.Dock="Top"
-                            Background="{DynamicResource YatePanelBackgroundBrush}"
-                            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
-                            BorderThickness="0,1,0,1"
-                            Padding="8">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <Button x:Name="RunButton" Classes="emulator-command" Content="Start" Focusable="False" Click="OnRunClick" />
-                            <Button Classes="emulator-command" Content="Step" Focusable="False" Click="OnStepClick" ToolTip.Tip="Step into (F11): a source line, or an instruction in the disassembly" />
-                            <Button Classes="emulator-command" Content="Over" Focusable="False" Click="OnStepOverClick" ToolTip.Tip="Step over calls (F10)" />
-                            <Button Classes="emulator-command" Content="Out" Focusable="False" Click="OnStepOutClick" ToolTip.Tip="Run until the current routine returns (Shift+F11)" />
-                            <Button Classes="emulator-command" Content="Reset" Focusable="False" Click="OnResetClick" />
-                            <Button x:Name="PauseModelButton" Classes="emulator-command" IsVisible="False" Focusable="False" Click="OnPauseModelClick"
-                                    ToolTip.Tip="Stop what the language model is doing and refuse its calls, or let it go on" />
-                        </StackPanel>
-                    </Border>
+                    <Panel x:Name="ToolbarStore" DockPanel.Dock="Top" IsVisible="False">
+                        <views:Toolbar x:Name="EmulationToolbar">
+                            <Button x:Name="RunButton" Classes="toolbar-button" Focusable="False" Click="OnRunClick">
+                                <Panel>
+                                    <Viewbox x:Name="RunIcon" Width="24" Height="24">
+                                        <Canvas Width="16" Height="16">
+                                            <Path Classes="toolbar-icon" Data="{StaticResource RunIcon}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                    <Viewbox x:Name="PauseIcon" IsVisible="False" Width="24" Height="24">
+                                        <Canvas Width="16" Height="16">
+                                            <Path Classes="toolbar-icon" Data="{StaticResource PauseIcon}" />
+                                        </Canvas>
+                                    </Viewbox>
+                                </Panel>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnResetClick" ToolTip.Tip="Reset">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource ResetIcon}" Canvas.Left="3" Canvas.Top="3" Width="10" Height="10" Stretch="Uniform" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <LayoutTransformControl>
+                                <Button x:Name="PauseModelButton" Classes="emulator-command" IsVisible="False" Focusable="False" Click="OnPauseModelClick"
+                                        ToolTip.Tip="Stop what the language model is doing and refuse its calls, or let it go on" />
+                            </LayoutTransformControl>
+                        </views:Toolbar>
+                        <views:Toolbar x:Name="DebugToolbar">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepClick" ToolTip.Tip="Step into (F11): a source line, or an instruction in the disassembly">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource StepIntoIcon}" />
+                                        <Path Classes="toolbar-arrow" Data="{StaticResource StepIntoArrow}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOverClick" ToolTip.Tip="Step over calls (F10)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource StepOverIcon}" />
+                                        <Path Classes="toolbar-arrow" Data="{StaticResource StepOverArrow}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnStepOutClick" ToolTip.Tip="Run until the current routine returns (Shift+F11)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource StepOutIcon}" />
+                                        <Path Classes="toolbar-arrow" Data="{StaticResource StepOutArrow}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                        </views:Toolbar>
+                    </Panel>
 
-                    <ContentControl x:Name="MainDockHost" />
+                    <DockPanel x:Name="ToolbarArea">
+                        <views:ToolbarTray x:Name="TopToolbarTray" DockPanel.Dock="Top" Background="{DynamicResource YatePanelBackgroundBrush}" />
+                        <views:ToolbarTray x:Name="BottomToolbarTray" DockPanel.Dock="Bottom" Background="{DynamicResource YatePanelBackgroundBrush}" />
+                        <views:ToolbarTray x:Name="LeftToolbarTray" DockPanel.Dock="Left" Orientation="Vertical" Background="{DynamicResource YatePanelBackgroundBrush}" />
+                        <views:ToolbarTray x:Name="RightToolbarTray" DockPanel.Dock="Right" Orientation="Vertical" Background="{DynamicResource YatePanelBackgroundBrush}" />
+                        <ContentControl x:Name="MainDockHost" />
+                    </DockPanel>
                 </DockPanel>
             </DockPanel>
         </Border>

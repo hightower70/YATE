@@ -194,6 +194,15 @@ public partial class MainWindow : Window
         UpdateDiagnosticsPanel("Portable core ready");
         ConnectLanguageModel();
         InitializeLoading();
+        InitializeToolbars();
+        ShowRunState(isRunning: false);
+        Opened += (_, _) =>
+        {
+            if (!_isRunning)
+            {
+                OnRunClick(null, new RoutedEventArgs());
+            }
+        };
     }
 
     private void OnActivated(object? sender, EventArgs e)
@@ -1591,8 +1600,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _isRunning = true;
-        RunButton.Content = "Stop";
+        ShowRunState(isRunning: true);
         StartEmulation();
     }
 
@@ -1615,8 +1623,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        _isRunning = true;
-        RunButton.Content = "Stop";
+        ShowRunState(isRunning: true);
         StartEmulation();
     }
 
@@ -1624,6 +1631,7 @@ public partial class MainWindow : Window
     {
         SaveWindowPlacement();
         SaveDockLayout();
+        SaveToolbars();
     }
 
     private void OnClosed(object? sender, EventArgs e)

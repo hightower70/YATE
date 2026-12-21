@@ -76,7 +76,9 @@ public partial class MainWindow : IDebuggerHost
     private void ShowRunState(bool isRunning)
     {
         _isRunning = isRunning;
-        RunButton.Content = isRunning ? "Stop" : "Start";
+        RunIcon.IsVisible = !isRunning;
+        PauseIcon.IsVisible = isRunning;
+        ToolTip.SetTip(RunButton, isRunning ? "Pause (Shift+F5)" : "Start");
     }
 
     /// <summary>Called by the emulation thread.</summary>

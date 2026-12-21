@@ -30,6 +30,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string DebuggerElementName = "Debugger";
     private const string LanguageModelElementName = "LanguageModel";
     private const string LoadingElementName = "Loading";
+    private const string ToolbarsElementName = "Toolbars";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -381,6 +382,44 @@ internal sealed class AvaloniaWindowPlacementSettings
         SetElementValue(model, "Token", settings.Token);
         SetElementValue(model, "Folder", settings.Folder);
         SetElementValue(model, "AllowCommands", settings.AllowCommands.ToString(CultureInfo.InvariantCulture));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    internal ToolbarPlacement LoadToolbarPlacement(string name)
+    {
+        try
+        {
+            XElement? toolbar = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(ToolbarsElementName)?
+                .Element(name);
+
+            return new ToolbarPlacement(
+                ReadBool(toolbar?.Element("Visible")?.Value, false),
+                Enum.TryParse(toolbar?.Element("Side")?.Value, out ToolbarSide side) && Enum.IsDefined(side) ? side : ToolbarSide.Top,
+                ReadDouble(toolbar?.Element("Left")?.Value, 0),
+                ReadDouble(toolbar?.Element("Top")?.Value, 0));
+        }
+        catch
+        {
+            return default;
+        }
+    }
+
+    internal void SaveToolbarPlacement(string name, ToolbarPlacement placement)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        GetOrCreateElement(GetOrCreateElement(general, ToolbarsElementName), name).ReplaceNodes(
+            new XElement("Visible", placement.IsVisible.ToString(CultureInfo.InvariantCulture)),
+            new XElement("Side", placement.Side),
+            new XElement("Left", placement.X.ToString(CultureInfo.InvariantCulture)),
+            new XElement("Top", placement.Y.ToString(CultureInfo.InvariantCulture)));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);
@@ -1259,6 +1298,18 @@ public readonly record struct CpmDiskImageEditorSettings(
     PortableCpmDiskFormat? Format)
 {
     public static CpmDiskImageEditorSettings Default => new(string.Empty, null);
+}
+
+/// <summary>Where a toolbar is: X or Y along an edge of the window, or both on the screen when it floats.</summary>
+internal readonly record struct ToolbarPlacement(bool IsVisible, ToolbarSide Side, double X, double Y);
+
+internal enum ToolbarSide
+{
+    Top,
+    Bottom,
+    Left,
+    Right,
+    Floating
 }
 
 /// <param name="CassetteFolder">Where LOAD and SAVE work, or empty for the tape.</param>

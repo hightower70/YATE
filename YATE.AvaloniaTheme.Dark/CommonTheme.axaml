@@ -24,6 +24,28 @@
         <Setter Property="Background" Value="{DynamicResource YateWindowCloseButtonHoverBrush}" />
     </Style>
 
+    <Style Selector="Button.toolbar-button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+        <Setter Property="Padding" Value="3" />
+    </Style>
+
+    <Style Selector="Button.toolbar-button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandHoverBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="Button.toolbar-button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandPressedBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="Path.toolbar-icon">
+        <Setter Property="Fill" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="Path.toolbar-arrow">
+        <Setter Property="Fill" Value="#FFF67400" />
+    </Style>
+
     <Style Selector="Button.emulator-command">
         <Setter Property="Background" Value="{DynamicResource YateCommandBackgroundBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource YateCommandBorderBrush}" />
