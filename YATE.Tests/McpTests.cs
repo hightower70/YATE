@@ -360,6 +360,21 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Contains("main:", await Text("disassemble", ("address", "main"), ("count", 1)));
     }
 
+    [Fact]
+    public async Task A_program_built_elsewhere_is_debugged_by_its_C_lines()
+    {
+        // A loop as a C compiler might make it, with its NoICE file: line 3 at 6000h, line 4 at 6005h, line 5 at 6006h.
+        File.WriteAllBytes(Path.Combine(_folder.Path, "prog.bin"), [0x3e, 0x41, 0x32, 0x2a, 0x60, 0x3c, 0x18, 0xf8]);
+        File.WriteAllText(Path.Combine(_folder.Path, "prog.c"), "void main(void) {\n  for (;;) {\n    value = 'A';\n    value++;\n  }\n}\n");
+        File.WriteAllText(Path.Combine(_folder.Path, "prog.noi"),
+            "DEF _main 0x6000\nDEF C$prog.c$3$0_0$1 0x6000\nDEF C$prog.c$4$0_0$1 0x6005\nDEF C$prog.c$5$0_0$1 0x6006\n");
+
+        Assert.Contains("6000", await Text("load_program", ("path", "prog.bin"), ("address", "6000"), ("debug_info", "prog.noi")));
+        Assert.Contains("prog.c:4", await Text("step", ("line", true)));
+        Assert.Contains("prog.c:5", await Text("step", ("line", true)));
+        Assert.Contains("_main", await Text("symbols"));
+    }
+
     private async Task<CallToolResult> Call(string tool, params (string Name, object Value)[] arguments) =>
         await _client.CallToolAsync(tool, arguments.ToDictionary(argument => argument.Name, argument => (object?)argument.Value));
 

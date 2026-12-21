@@ -190,6 +190,9 @@
                             <MenuItem Header="Step Bac_k" c:Shortcuts.Command="Debug.StepBack" Click="OnStepBackClick" />
                             <MenuItem Header="Step Back O_ver" c:Shortcuts.Command="Debug.StepBackOver" Click="OnStepBackOverClick" />
                             <MenuItem Header="_Run Back to a Breakpoint" c:Shortcuts.Command="Debug.RunBack" Click="OnRunBackClick" />
+                            <Separator />
+                            <MenuItem Header="_Load Debug Information..." c:Shortcuts.Command="Debug.LoadDebugInfo" Click="OnLoadDebugInfoClick"
+                                      ToolTip.Tip="Source lines and labels of a program built elsewhere, for example in C: SDCC .noi, .cdb or .map, z88dk .map, sjasmplus listing" />
                         </MenuItem>
                         <MenuItem x:Name="ConfigMenuItem" Header="_Config">
                             <MenuItem Header="TVC _Setup..." c:Shortcuts.Command="Config.Setup" Click="OnSetupMenuItemClick" />

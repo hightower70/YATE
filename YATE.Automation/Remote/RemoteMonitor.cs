@@ -1,9 +1,11 @@
 using System.Globalization;
 using System.Text;
 using YATE.Automation.Capture;
+using YATE.Automation.Debugging;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
 using YATE.Emulator.Z80CPU;
+using YATE.Ide.Contracts;
 
 namespace YATE.Automation.Remote;
 
@@ -51,6 +53,8 @@ public sealed class RemoteMonitor(RemoteMachine machine)
         ("scrsh", "scrsh \"file.png\"", "Saves the picture"),
         ("dump", "dump \"file\"", "Saves the state of the machine"),
         ("undump", "undump \"file\"", "Loads a state of the machine"),
+        ("lstep lnext", "lstep | lnext", "Steps to another source line, into calls or over them"),
+        ("ll", "ll \"file\"", "Takes source lines and labels of the program in memory from a debug file: SDCC .noi/.cdb/.map, z88dk .map, sjasmplus listing"),
         ("quit", "quit [exit code]", "Ends the connection; yate debug ends too")
     ];
 
@@ -195,6 +199,10 @@ public sealed class RemoteMonitor(RemoteMachine machine)
             case "n" or "next":
                 StartStep(StepKind.Over, output);
                 break;
+            case "lstep" or "lnext":
+                Check(machine.Machine.Program.DebugInfo is not null, "There are no source lines: build the program, or load its debug file with ll.");
+                StartStep(name == "lstep" ? StepKind.Into : StepKind.Over, output, bySourceLine: true);
+                break;
             case "ret" or "return":
                 StartStep(StepKind.Out, output);
                 break;
@@ -266,6 +274,12 @@ public sealed class RemoteMonitor(RemoteMachine machine)
                 Need(args, 1);
                 SaveFile(Unquote(args[0]), machine.Session.SaveState());
                 break;
+            case "ll":
+                Need(args, 1);
+                IDebugInfo debugInfo = DebugFile.Load(Path.GetFullPath(Unquote(args[0])));
+                machine.Machine.Program.Attach(debugInfo);
+                output.Append($"{debugInfo.Symbols.Count} labels and the lines of {machine.Machine.Program.SourceFiles.Count} source files.\n");
+                break;
             case "undump":
                 Need(args, 1);
                 machine.Session.LoadState(File.ReadAllBytes(Unquote(args[0])));
@@ -291,10 +305,10 @@ public sealed class RemoteMonitor(RemoteMachine machine)
         }
     }
 
-    private void StartStep(StepKind kind, StringBuilder output)
+    private void StartStep(StepKind kind, StringBuilder output, bool bySourceLine = false)
     {
         _stopsAtResume = machine.StopCount;
-        if (machine.StartStep(kind) is { } stop)
+        if (machine.StartStep(kind, bySourceLine ? machine.Machine.Program.FindSource : null) is { } stop)
         {
             output.Append(DescribeInstruction(stop.ProgramCounter)).Append('\n');
         }
@@ -575,11 +589,13 @@ public sealed class RemoteMonitor(RemoteMachine machine)
         _ => stop.Reason.ToString().ToLowerInvariant()
     };
 
+    /// <summary>The instruction, after its source line if the program has one there.</summary>
     private string DescribeInstruction(ushort address)
     {
         _nextListing = address;
+        string line = FormatLine(machine.Debugger.Disassembler.Disassemble(address));
 
-        return FormatLine(machine.Debugger.Disassembler.Disassemble(address));
+        return machine.Machine.Program.FindSource(address) is { } source ? $"{source}  {source.ReadText()}\n{line}" : line;
     }
 
     private static string FormatLine(DisassemblyLine line)

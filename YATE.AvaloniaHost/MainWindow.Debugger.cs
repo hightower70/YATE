@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Dock.Avalonia.Controls;
@@ -211,6 +213,26 @@ public partial class MainWindow : IDebuggerHost
     private void OnStepBackClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: false, IsCodeViewFocused(CommandWindow));
     private void OnStepBackOverClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: true, IsCodeViewFocused(CommandWindow));
     private void OnRunBackClick(object? sender, RoutedEventArgs e) => _debugger.RunBack();
+
+    private async void OnLoadDebugInfoClick(object? sender, RoutedEventArgs e)
+    {
+        string? path = await PickFileToOpenAsync(
+            "Debug information of the program in memory",
+            new FilePickerFileType("Debug files of SDCC, z88dk and sjasmplus") { Patterns = ["*.noi", "*.cdb", "*.map", "*.lst"] });
+        if (path is null)
+        {
+            return;
+        }
+
+        try
+        {
+            UpdateDiagnosticsPanel(_debugger.AttachDebugFile(path));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException)
+        {
+            UpdateDiagnosticsPanel(ex.Message);
+        }
+    }
 
     private void OnRunClick(object? sender, RoutedEventArgs e)
     {

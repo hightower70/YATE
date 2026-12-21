@@ -43,6 +43,8 @@ const string Usage =
       --rom <1.2|2.1|2.2>   ROM version. Default: 2.2.
       --model <name>        32k, 64k, 64k_paging or 64k_plus. Default: 64k.
       --cassette <folder>   LOAD and SAVE use the CAS files of this folder. Without it a program can only load files beside it.
+      --debug-info <file>   Source lines and symbols of a program built elsewhere: SDCC's .noi, .cdb or .map (--debug),
+                            z88dk's .map (-debug -m), or a sjasmplus listing (--lst).
       --clock-stretching    The CPU waits for the video memory, as in the real machine.
       --profile             Print the routines that took the most time.
       --save-state <file>   Save the machine at the end, to go on from there with yate run.
@@ -127,7 +129,7 @@ async Task<int> RunAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette"],
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette", "--debug-info"],
         ["--text", "--notes", "--clock-stretching", "--profile"]);
     int frames = options.GetNumber("--frames", 250);
     using TvcMachine? machine = await CreateMachineAsync(options, options.RequiredFile);
@@ -189,7 +191,7 @@ async Task<int> DebugAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--address", "--entry", "--rom", "--model", "--cassette", "--monitor-port", "--gdb-port", "--dezog-port", "--commands"],
+        ["--sjasmplus", "--address", "--entry", "--rom", "--model", "--cassette", "--debug-info", "--monitor-port", "--gdb-port", "--dezog-port", "--commands"],
         ["--clock-stretching", "--monitor", "--gdb", "--dezog", "--console"]);
     var ports = new List<(RemoteProtocol Protocol, int Port)>();
     foreach ((RemoteProtocol protocol, string name) in (ReadOnlySpan<(RemoteProtocol, string)>)[(RemoteProtocol.Monitor, "--monitor"), (RemoteProtocol.Gdb, "--gdb"), (RemoteProtocol.Dzrp, "--dezog")])
@@ -331,6 +333,7 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
                 : throw new DirectoryNotFoundException($"The folder {folder} does not exist.");
         }
 
+        IDebugInfo? debugInfo = options.Get("--debug-info") is { } debugFile ? DebugFile.Load(debugFile) : null;
         if (build is not null || extension == ".bin")
         {
             IReadOnlyList<LoadSegment> segments = build?.Segments ??
@@ -340,7 +343,7 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
                 throw new InvalidOperationException("The program has no code.");
             }
 
-            machine.LoadProgram(segments, build?.DebugInfo);
+            machine.LoadProgram(segments, debugInfo ?? build?.DebugInfo);
             ushort entry = options.Get("--entry") is { } text ? machine.ParseAddress(text).Address : (ushort)segments[0].LoadAddress;
             if (machine.StartProgram(entry, cancellation.Token).Reason != DebugStopReason.AddressReached)
             {
@@ -357,7 +360,9 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
         }
         else if (extension is ".wav" or ".ttp")
         {
-            if (!machine.LoadTape(PortableTvcTapeFile.Load(file!), cancellation.Token))
+            bool autoStart = machine.LoadTape(PortableTvcTapeFile.Load(file!), cancellation.Token);
+            Attach(machine, debugInfo);
+            if (!autoStart)
             {
                 machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
             }
@@ -365,7 +370,12 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
         else if (file is not null)
         {
             machine.LoadBasic(file);
+            Attach(machine, debugInfo);
             machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+        }
+        else
+        {
+            Attach(machine, debugInfo);
         }
     }
     catch
@@ -426,4 +436,12 @@ static void PrintDiagnostic(Diagnostic diagnostic)
     string place = diagnostic.File is null ? string.Empty : $"{diagnostic.File}({diagnostic.Line}): ";
     string severity = diagnostic.Severity == DiagnosticSeverity.Info ? string.Empty : $"{diagnostic.Severity.ToString().ToLowerInvariant()}: ";
     (diagnostic.Severity == DiagnosticSeverity.Error ? Console.Error : Console.Out).WriteLine($"{place}{severity}{diagnostic.Message}");
+}
+
+static void Attach(TvcMachine machine, IDebugInfo? debugInfo)
+{
+    if (debugInfo is not null)
+    {
+        machine.Program.Attach(debugInfo);
+    }
 }

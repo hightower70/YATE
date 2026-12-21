@@ -61,6 +61,19 @@ public sealed class ProgramDebugger
         SourceBreakpoints.Resolve();
     }
 
+    /// <summary>
+    /// Takes the source lines and symbols of a program that is already in memory, loaded some other way, for example a
+    /// C program from a .bin or .cas file with its compiler's debug file.
+    /// </summary>
+    public void Attach(IDebugInfo debugInfo)
+    {
+        Unload();
+        DebugInfo = debugInfo;
+        _sourceFiles = FindSourceFiles(debugInfo);
+        AddSymbols(debugInfo, ProgramSymbols);
+        SourceBreakpoints.Resolve();
+    }
+
     /// <summary>Forgets the program, for example after a cold reset. Breakpoints on source lines wait for the next one.</summary>
     public void Unload()
     {

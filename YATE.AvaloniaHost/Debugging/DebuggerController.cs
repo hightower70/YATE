@@ -401,6 +401,26 @@ public sealed class DebuggerController
         Dispatcher.UIThread.Post(() => pane.GoTo(address), DispatcherPriority.Background);
     }
 
+    /// <summary>Takes source lines and symbols for the program in memory from a debug file, and shows the PC's line.</summary>
+    /// <returns>What was loaded, for the status bar.</returns>
+    /// <exception cref="FormatException">The file is not a debug file YATE can read.</exception>
+    public string AttachDebugFile(string path)
+    {
+        IDebugInfo info = DebugFile.Load(path);
+        lock (Session.SyncRoot)
+        {
+            Program.Attach(info);
+        }
+
+        RefreshPanes();
+        if (!_host.IsRunning && Program.FindSource(Session.Core.Cpu.Registers.PC) is { } source && File.Exists(source.File))
+        {
+            _ = ShowSourceAsync(source);
+        }
+
+        return $"{Path.GetFileName(path)}: {info.Symbols.Count} labels and the lines of {Program.SourceFiles.Count} source files";
+    }
+
     /// <summary>Breakpoints, names or the memory have changed.</summary>
     public void RefreshPanes()
     {

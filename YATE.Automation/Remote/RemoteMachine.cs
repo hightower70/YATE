@@ -70,7 +70,8 @@ public sealed class RemoteMachine : IDisposable
     }
 
     /// <summary>Makes a step; the result is null if the machine goes on in real time until the step is done.</summary>
-    public DebugStop? StartStep(StepKind kind) => Session.StartStep(kind);
+    /// <param name="getLine">With the program's source lines, the step goes on until the line changes.</param>
+    public DebugStop? StartStep(StepKind kind, Func<ushort, object?>? getLine = null) => Session.StartStep(kind, getLine);
 
     public void Quit(int exitCode) => QuitRequested?.Invoke(exitCode);
 

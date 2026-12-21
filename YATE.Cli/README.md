@@ -70,6 +70,22 @@ To watch a model work, or to use the machine together, let it use the emulator w
 - The servers need no password: any program on this computer can connect, and through the monitor read and write your files. They take no connections from other computers, and they close a connection that starts like a web request.
 - One gdb or DeZog client at a time. When it disconnects, its breakpoints go and the machine runs on.
 
+### Programs written in C
+
+`--debug-info <file>` takes the source lines and symbols of a program built elsewhere, with `yate run` and `yate debug`:
+
+| Compiler | File | Made with |
+|---|---|---|
+| SDCC | `.noi`, `.cdb` or `.map` | `--debug` |
+| z88dk | `.map` | `-debug -m` (zcc or z80asm) |
+| sjasmplus | listing | `--lst` |
+
+```
+yate debug game.bin --address 6000 --debug-info game.noi --monitor
+```
+
+The monitor's `lstep` and `lnext` step by C lines, `ll "file"` loads a debug file later, and every stop shows the source line. MCP's `load_program` takes the file as `debug_info`; in the window it is Debug > Load Debug Information. Names of files in a debug file are taken from its folder. Locals and variables in registers are not read.
+
 ### Safety
 
 - Tools read and write only in the folders given with `--folder` (default: the current folder).

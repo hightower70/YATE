@@ -43,6 +43,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |
 | `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |
 | `McpTests` | The MCP server through a real client, with a complete write, debug and check session |
+| `CompilerDebugInfoTests` | Source lines and symbols from real SDCC (.noi, .cdb, .map) and z88dk (.map) output; stepping a program by its C lines in the monitor |
 | `FrameBlendingTests` | Blending the two frames around each refresh: even steps at 60, 75 and 144 Hz with late frames, no blending at 50 and 100 Hz, sharpness, a stopped machine, mixing in light |
 | `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client |
 | `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, pausing, files, states, connections |

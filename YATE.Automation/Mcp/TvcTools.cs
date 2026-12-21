@@ -162,10 +162,11 @@ public sealed partial class TvcTools : IDisposable
         [Description("For .bin: load address, for example 1A00")] string? address = null,
         [Description("First instruction of machine code: address or symbol. Default: the start of the first segment")] string? entry = null,
         [Description("False only loads the program")] bool start = true,
+        [Description("For a program built elsewhere, its debug file for source lines and symbols: SDCC's .noi, .cdb or .map (--debug), z88dk's .map (-debug -m), or a sjasmplus listing (--lst)")] string? debug_info = null,
         CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         IReadOnlyList<LoadSegment> segments;
-        IDebugInfo? debugInfo = null;
+        IDebugInfo? debugInfo = debug_info is null ? null : DebugFile.Load(_workspace.Resolve(debug_info));
         if (path is null)
         {
             BuildResult build = _build ?? throw new InvalidOperationException("There is no successful build yet.");
@@ -196,6 +197,11 @@ public sealed partial class TvcTools : IDisposable
                     bool wasRunning = _machine.Pause();
                     _machine.PowerOn();
                     bool autoStart = _machine.LoadBasic(file);
+                    if (debugInfo is not null)
+                    {
+                        _machine.Program.Attach(debugInfo);
+                    }
+
                     _host?.OnMachineChanged(hasMoved: true);
                     if (wasRunning)
                     {
