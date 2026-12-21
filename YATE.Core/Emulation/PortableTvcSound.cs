@@ -11,6 +11,9 @@ public sealed class PortableTvcSound
     private const int PostscalerOverflowValue = 0x0010;
     private const int DefaultVolume = 127;
 
+    /// <summary>A program can make a frame longer by changing the CRTC registers.</summary>
+    private const int MaxFrameLengths = 4;
+
     private readonly int[] _dacValues =
     {
         0,
@@ -34,6 +37,7 @@ public sealed class PortableTvcSound
     private readonly PortableTvcInterrupt _interrupt;
     private readonly Func<ulong> _getCpuTicks;
     private readonly short[] _frameSamples;
+    private readonly short[] _completedSamples;
     private readonly PortableExpansionAudioMixer _expansionAudio;
 
     private int _register;
@@ -46,6 +50,7 @@ public sealed class PortableTvcSound
     private ulong _renderedUntilTState;
     private ulong _totalRenderedSampleFrames;
     private int _frameSampleFrames;
+    private int _completedSampleFrames;
     private int _dacValue;
     private byte _port04;
     private byte _port05;
@@ -56,7 +61,8 @@ public sealed class PortableTvcSound
         _interrupt = interrupt;
         _getCpuTicks = getCpuTicks;
         SampleRate = sampleRate;
-        _frameSamples = new short[(sampleRate / PortableTvcCore.FramesPerSecond + 4) * 2];
+        _frameSamples = new short[sampleRate / PortableTvcCore.FramesPerSecond * MaxFrameLengths * 2];
+        _completedSamples = new short[_frameSamples.Length];
         _expansionAudio = new PortableExpansionAudioMixer(sampleRate, _frameSamples);
 
         _counterIncrement = PortableTvcCore.CpuClock / SampleRate;
@@ -76,14 +82,18 @@ public sealed class PortableTvcSound
 
     public int SampleRate { get; }
     public ulong TotalRenderedSampleFrames => _totalRenderedSampleFrames;
-    public int LastFrameSampleFrames => _frameSampleFrames;
+    public int LastFrameSampleFrames => _completedSampleFrames;
     public byte Port04 => _port04;
     public byte Port05 => _port05;
     public byte Port06 => _port06;
     public double CurrentBaudRate => CalculateBaudRate(_port04, _port05);
     public PortableExpansionAudioMixer ExpansionAudio => _expansionAudio;
 
-    public ReadOnlySpan<short> FrameSamples => _frameSamples.AsSpan(0, _frameSampleFrames * 2);
+    /// <summary>
+    /// The interleaved stereo samples of the last completed frame. They stay until the next one is completed, because the
+    /// last instruction of a frame can reach into the next.
+    /// </summary>
+    public ReadOnlySpan<short> FrameSamples => _completedSamples.AsSpan(0, _completedSampleFrames * 2);
 
     public AudioDebugSnapshot CreateDebugSnapshot()
     {
@@ -111,6 +121,13 @@ public sealed class PortableTvcSound
     {
         _frameSampleFrames = 0;
         _expansionAudio.BeginFrame(_renderedUntilTState * (ulong)SampleRate / PortableTvcCore.CpuClock);
+    }
+
+    public void EndFrame(ulong cpuTicks)
+    {
+        AdvanceTo(cpuTicks);
+        _frameSamples.AsSpan(0, _frameSampleFrames * 2).CopyTo(_completedSamples);
+        _completedSampleFrames = _frameSampleFrames;
     }
 
     public void Reset()

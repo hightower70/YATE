@@ -7,6 +7,7 @@ using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Input;
 using YATE.AvaloniaHost.Ide;
+using YATE.Automation.Building;
 using YATE.AvaloniaHost.Ide.Project;
 using YATE.Ide.Contracts;
 

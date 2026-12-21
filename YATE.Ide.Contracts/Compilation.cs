@@ -35,6 +35,9 @@ public sealed class CompileRequest
     /// <summary>Toolchain-specific settings (e.g. output format, extra flags), keyed by name.</summary>
     public IReadOnlyDictionary<string, string> Settings { get; init; } =
         new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>When false, the toolchain must not let the source start programs on this computer.</summary>
+    public bool AllowCommands { get; init; } = true;
 }
 
 /// <summary>Result of a build.</summary>
@@ -95,4 +98,7 @@ public interface IDebugInfo
 
     /// <summary>The symbol table: name → value/address.</summary>
     IReadOnlyDictionary<string, int> Symbols { get; }
+
+    /// <summary>True for a label, false for a constant whose value need not be an address.</summary>
+    bool IsLabel(string symbol) => true;
 }

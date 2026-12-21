@@ -200,7 +200,7 @@ public sealed class PortableTvcCore
         }
 
         _frameActive = false;
-        Sound.AdvanceTo(Cpu.TotalTState);
+        Sound.EndFrame(Cpu.TotalTState);
         Diagnostics.TotalFrames++;
         Diagnostics.LastFrameTStates = Cpu.TotalTState - _frameStartTStates;
         Diagnostics.LastFrameInstructions = Diagnostics.TotalInstructions - _frameStartInstructions;

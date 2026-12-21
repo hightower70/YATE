@@ -1,10 +1,6 @@
-using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
 using System.Xml.Linq;
 
-namespace YATE.AvaloniaHost.Ide.Project;
+namespace YATE.Automation.Building;
 
 /// <summary>
 /// An IDE project: which toolchain/target builds it, its source files and include dirs, and toolchain

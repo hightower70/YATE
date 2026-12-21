@@ -1,0 +1,236 @@
+using System.Text;
+using ModelContextProtocol.Server;
+using YATE.Automation;
+using YATE.Automation.Building;
+using YATE.Automation.Capture;
+using YATE.Automation.Mcp;
+using YATE.Cli;
+using YATE.Core.Emulation;
+using YATE.Core.Emulation.Debugging;
+using YATE.Ide.Contracts;
+using YATE.Ide.Plugin.Sjasmplus;
+
+const int Ok = 0;
+const int BuildFailed = 1;
+const int WrongUsage = 2;
+const int CannotRun = 3;
+const int NotReached = 4;
+const int MaxNotes = 1000;
+const string SjasmplusVariable = "YATE_SJASMPLUS";
+const string Usage =
+    """
+    yate build <file> [options]     Assembles a .asm file or a .yateproj project into the folder build beside it.
+    yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file without a window.
+    yate mcp [options]              Offers the emulator to a language model (Model Context Protocol on stdin and stdout).
+
+    Options for all:
+      --sjasmplus <path>    The assembler. Default: the environment variable YATE_SJASMPLUS, else sjasmplus on the PATH.
+
+    run:
+      --frames <n>          Emulated time in frames, 50 per second. Default: 250.
+      --until <address>     Stop at a hex address, a symbol or a line such as main.asm:12. Exit code 4 if it is not reached.
+      --type <text>         Type this after the start; \n is RETURN.
+      --address <hex>       Load address of a .bin file.
+      --entry <address>     First instruction of machine code. Default: the start of the program.
+      --rom <1.2|2.1|2.2>   ROM version. Default: 2.2.
+      --model <name>        32k, 64k, 64k_paging or 64k_plus. Default: 64k.
+      --screenshot <png>    Save the picture at the end.
+      --wav <wav>           Save the sound.
+      --text                Print the text screen at the end.
+      --notes               Print the notes that were heard.
+
+    mcp:
+      --folder <path>       A folder the model may use, can be given several times. Default: the current folder.
+      --allow-commands      Let projects run commands on this computer. Without it, build commands and the assembler's
+                            directives that start programs or write files are refused. The assembler can still read any
+                            file a source includes.
+
+    Exit codes: 0 done, 1 build failed, 2 wrong usage, 3 cannot load or run, 4 --until not reached.
+    """;
+
+Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+using var cancellation = new CancellationTokenSource();
+Console.CancelKeyPress += (_, e) =>
+{
+    e.Cancel = true;
+    cancellation.Cancel();
+};
+
+try
+{
+    string[] rest = args.Skip(1).ToArray();
+    switch (args.FirstOrDefault())
+    {
+        case "build":
+            return await BuildAsync(rest);
+        case "run":
+            return await RunAsync(rest);
+        case "mcp":
+            return await ServeAsync(rest);
+        case null or "help" or "--help" or "-h":
+            Console.WriteLine(Usage);
+            return args.Length == 0 ? WrongUsage : Ok;
+        default:
+            throw new UsageException($"Unknown command '{args[0]}'.");
+    }
+}
+catch (UsageException ex)
+{
+    Console.Error.WriteLine($"{ex.Message} Try yate --help.");
+    return WrongUsage;
+}
+catch (OperationCanceledException)
+{
+    Console.Error.WriteLine("Cancelled.");
+    return CannotRun;
+}
+catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
+                               or NotSupportedException or FormatException or ArgumentException or System.Xml.XmlException)
+{
+    Console.Error.WriteLine(ex.Message);
+    return CannotRun;
+}
+
+async Task<int> BuildAsync(string[] arguments)
+{
+    var options = new CommandLine(arguments, ["--sjasmplus"], []);
+    BuildResult result = await BuildFileAsync(options);
+
+    return result.Success ? Ok : BuildFailed;
+}
+
+async Task<int> RunAsync(string[] arguments)
+{
+    var options = new CommandLine(
+        arguments,
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav"],
+        ["--text", "--notes"]);
+    string file = options.RequiredFile;
+    string extension = Path.GetExtension(file).ToLowerInvariant();
+    int frames = options.GetNumber("--frames", 250);
+    BuildResult? build = null;
+    if (extension is ".asm" or AsmProject.FileExtension)
+    {
+        build = await BuildFileAsync(options);
+        if (!build.Success)
+        {
+            return BuildFailed;
+        }
+    }
+
+    using var machine = new TvcMachine(
+        options.Get("--rom") is { } rom ? TvcMachine.ParseRom(rom) : PortableTvcRomVersion.Basic22,
+        options.Get("--model") is { } model ? TvcMachine.ParseModel(model) : PortableTvcHardwareVersion.Tvc64k);
+    if (build is not null || extension == ".bin")
+    {
+        IReadOnlyList<LoadSegment> segments = build?.Segments ??
+            [new LoadSegment(machine.ParseAddress(options.Get("--address") ?? throw new UsageException("A .bin file needs --address.")).Address, File.ReadAllBytes(file))];
+        if (segments.Count == 0)
+        {
+            throw new InvalidOperationException("The program has no code.");
+        }
+
+        machine.LoadProgram(segments, build?.DebugInfo);
+        ushort entry = options.Get("--entry") is { } text ? machine.ParseAddress(text).Address : (ushort)segments[0].LoadAddress;
+        if (machine.StartProgram(entry, cancellation.Token).Reason != DebugStopReason.AddressReached)
+        {
+            throw new InvalidOperationException($"The program did not start at {entry:X4}.");
+        }
+    }
+    else if (extension == ".rom")
+    {
+        machine.SetCartridge(File.ReadAllBytes(file));
+    }
+    else
+    {
+        machine.LoadBasic(file);
+        machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+    }
+
+    // Typed keys go in while the machine runs, so --until also works during them.
+    machine.Session.TypeKeys(KeyboardText.Parse((options.Get("--type") ?? string.Empty).Replace("\\n", "\n")));
+    DebugStop stop = options.Get("--until") is { } until
+        ? machine.Session.RunTo(machine.ParseAddress(until), (ulong)frames * TvcMachine.TStatesPerFrame, cancellation.Token)
+        : machine.Session.RunFrames(frames, cancellation.Token);
+    cancellation.Token.ThrowIfCancellationRequested();
+
+    if (options.Get("--screenshot") is { } picture)
+    {
+        File.WriteAllBytes(picture, Screenshot.Take(machine.Core).ToPng());
+    }
+
+    short[] sound = machine.Sound.Samples.ToArray();
+    if (options.Get("--wav") is { } wav)
+    {
+        File.WriteAllBytes(wav, SoundRecorder.ToWav(sound));
+    }
+
+    if (options.Has("--text"))
+    {
+        Console.WriteLine(string.Join('\n', machine.ReadTextScreen()).TrimEnd('\n'));
+    }
+
+    if (options.Has("--notes"))
+    {
+        Console.WriteLine(SoundReport.DescribeSound(sound, machine.Sound.StartTime, MaxNotes));
+    }
+
+    if (options.Has("--until") && stop.Reason != DebugStopReason.AddressReached)
+    {
+        Console.Error.WriteLine($"{options.Get("--until")} was not reached; the machine is at {stop.ProgramCounter:X4}.");
+        return NotReached;
+    }
+
+    return Ok;
+}
+
+async Task<int> ServeAsync(string[] arguments)
+{
+    var options = new CommandLine(arguments, ["--sjasmplus", "--folder"], ["--allow-commands"]);
+    if (options.File is not null)
+    {
+        throw new UsageException($"Unexpected argument '{options.File}'.");
+    }
+
+    IReadOnlyList<string> folders = options.GetAll("--folder");
+    var buildOptions = new BuildOptions { PluginSettings = PluginSettings(options), AllowCommands = options.Has("--allow-commands") };
+    using var tools = new TvcTools(
+        new Workspace(folders.Count > 0 ? folders : [Environment.CurrentDirectory]), new SjasmplusPlugin().ProjectTypes, buildOptions);
+    await using var transport = new StdioServerTransport("yate");
+
+    // Standard output belongs to the protocol from here on.
+    Console.SetOut(Console.Error);
+    await TvcMcpServer.RunAsync(transport, tools, cancellation.Token);
+
+    return Ok;
+}
+
+async Task<BuildResult> BuildFileAsync(CommandLine options)
+{
+    AsmProject project = ProjectFiles.Open(options.RequiredFile);
+    IProjectType projectType = new SjasmplusPlugin().ProjectTypes.FirstOrDefault(type => type.Id == project.ProjectTypeId)
+        ?? throw new InvalidOperationException($"Projects of type '{project.ProjectTypeId}' are not supported.");
+    BuildResult result = await BuildService.BuildAsync(
+        project, projectType, new BuildOptions { PluginSettings = PluginSettings(options), AllowCommands = true }, PrintDiagnostic, cancellation.Token);
+    (result.Success ? Console.Out : Console.Error).WriteLine(result.Summary);
+
+    return result;
+}
+
+static Dictionary<string, string> PluginSettings(CommandLine options)
+{
+    var settings = new Dictionary<string, string>();
+    if ((options.Get("--sjasmplus") ?? Environment.GetEnvironmentVariable(SjasmplusVariable)) is { Length: > 0 } path)
+    {
+        settings[SjasmplusPlugin.ExecutablePathSetting] = path;
+    }
+
+    return settings;
+}
+
+static void PrintDiagnostic(Diagnostic diagnostic)
+{
+    string place = diagnostic.File is null ? string.Empty : $"{diagnostic.File}({diagnostic.Line}): ";
+    string severity = diagnostic.Severity == DiagnosticSeverity.Info ? string.Empty : $"{diagnostic.Severity.ToString().ToLowerInvariant()}: ";
+    (diagnostic.Severity == DiagnosticSeverity.Error ? Console.Error : Console.Out).WriteLine($"{place}{severity}{diagnostic.Message}");
+}

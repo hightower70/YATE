@@ -17,6 +17,9 @@ public sealed class SjasmplusPlugin : IYateToolPlugin
         ProjectTypes = new IProjectType[] { new SjasmplusProjectType(_toolchain) };
     }
 
+    /// <summary>Key of the setting with the path of the assembler.</summary>
+    public const string ExecutablePathSetting = SjasmplusToolchain.ExecutablePathSetting;
+
     public string Id => "sjasmplus";
 
     public string DisplayName => "sjasmplus toolchain";

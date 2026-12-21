@@ -6,6 +6,14 @@ using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
+public delegate void AudioFrameHandler(ReadOnlySpan<short> samples);
+
+/// <summary>A key to press for a number of frames, at least 1.</summary>
+public readonly record struct TypedKey(HostKey Key, HostKeyModifiers Modifiers = HostKeyModifiers.None, int Frames = TypedKey.DefaultFrames)
+{
+    public const int DefaultFrames = 2;
+}
+
 /// <summary>
 /// Owns a machine and the thread that runs it in real time. It has no user interface, so the main window, tests
 /// and tools drive the machine in the same way. Hold <see cref="SyncRoot"/> while using <see cref="Core"/>.
@@ -17,15 +25,15 @@ public sealed class EmulatorSession : IDisposable
     private const int AudioQueueSampleFrames = PortableTvcSound.DefaultSampleRate / 2;
     private const int AudioTargetBufferedSampleFrames = PortableTvcSound.DefaultSampleRate / 5;
     private const int AudioStartPrefillSampleFrames = PortableTvcSound.DefaultSampleRate / 10;
-    private const int KeyFrames = 2;
+    private const int KeyFrames = TypedKey.DefaultFrames;
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
-    private readonly Queue<HostKey> _typedKeys = new();
+    private readonly Queue<TypedKey> _typedKeys = new();
     private IHostAudioOutput? _audioOutput;
     private PortableTvcFastBoot? _fastBoot;
     private CancellationTokenSource? _cancellation;
     private Thread? _thread;
-    private HostKey _typedKey;
+    private TypedKey _typedKey;
     private int _typedKeyFrame;
 
     public EmulatorSession(PortableTvcCore? core = null)
@@ -43,6 +51,12 @@ public sealed class EmulatorSession : IDisposable
 
     /// <summary>The sound device did not start; the machine runs without sound. Raised on the emulation thread.</summary>
     public event Action<Exception>? AudioFailed;
+
+    /// <summary>
+    /// The interleaved stereo samples of a completed frame, valid only during the call. Raised holding
+    /// <see cref="SyncRoot"/>.
+    /// </summary>
+    public event AudioFrameHandler? AudioFrameReady;
 
     /// <summary>
     /// The debugger stopped the machine, and the thread has ended. Raised on the emulation thread. Not raised by
@@ -168,6 +182,29 @@ public sealed class EmulatorSession : IDisposable
         return RunToStop(maxTStates, cancellationToken);
     }
 
+    /// <summary>Like <see cref="Run"/>, for a number of frames. A frame that is already partly done counts as one.</summary>
+    public DebugStop RunFrames(int frames, CancellationToken cancellationToken = default)
+    {
+        ThrowIfRunning();
+        CompleteFastBoot(cancellationToken);
+        for (int i = 0; i < frames && !cancellationToken.IsCancellationRequested; i++)
+        {
+            lock (SyncRoot)
+            {
+                if (RunDebuggedFrame(ulong.MaxValue) is { } stop)
+                {
+                    return stop;
+                }
+            }
+        }
+
+        lock (SyncRoot)
+        {
+            return Debugger.CreateStop(
+                cancellationToken.IsCancellationRequested ? DebugStopReason.Cancelled : DebugStopReason.LimitReached);
+        }
+    }
+
     public DebugStop RunTo(TvcAddress address, ulong maxTStates, CancellationToken cancellationToken = default)
     {
         ThrowIfRunning();
@@ -248,16 +285,21 @@ public sealed class EmulatorSession : IDisposable
     }
 
     /// <summary>Types keys one after the other while the machine runs, timed in emulated frames.</summary>
-    public void TypeKeys(params HostKey[] keys)
+    public void TypeKeys(params HostKey[] keys) => TypeKeys(keys.Select(key => new TypedKey(key)));
+
+    public void TypeKeys(IEnumerable<TypedKey> keys)
     {
         lock (SyncRoot)
         {
-            foreach (HostKey key in keys)
+            foreach (TypedKey key in keys)
             {
                 _typedKeys.Enqueue(key);
             }
         }
     }
+
+    /// <summary>Some keys given to <see cref="TypeKeys(IEnumerable{TypedKey})"/> are still to be pressed or released.</summary>
+    public bool IsTyping => _typedKeys.Count > 0 || _typedKeyFrame > 0;
 
     /// <summary>
     /// Runs one frame without the debugger: typed keys, machine and sound. Call it only while the session is stopped.
@@ -272,7 +314,7 @@ public sealed class EmulatorSession : IDisposable
             }
 
             PortableTvcFrameResult result = Core.RunFrame();
-            AudioQueue.Enqueue(Core.Sound.FrameSamples);
+            QueueAudio(frameCompleted: true);
 
             return result;
         }
@@ -355,6 +397,7 @@ public sealed class EmulatorSession : IDisposable
         if (frameCompleted)
         {
             AudioQueue.Enqueue(Core.Sound.FrameSamples);
+            AudioFrameReady?.Invoke(Core.Sound.FrameSamples);
         }
     }
 
@@ -471,15 +514,30 @@ public sealed class EmulatorSession : IDisposable
                 return;
             }
 
-            Core.Keyboard.KeyDown(_typedKey, HostKeyModifiers.None);
+            HostKey modifierKey = ModifierKey(_typedKey.Modifiers);
+            Core.Keyboard.KeyDown(modifierKey, _typedKey.Modifiers);
+            Core.Keyboard.KeyDown(_typedKey.Key, _typedKey.Modifiers);
         }
-        else if (_typedKeyFrame == KeyFrames)
+        else if (_typedKeyFrame == _typedKey.Frames)
         {
-            Core.Keyboard.KeyUp(_typedKey, HostKeyModifiers.None);
+            Core.Keyboard.KeyUp(_typedKey.Key, _typedKey.Modifiers);
+            Core.Keyboard.KeyUp(ModifierKey(_typedKey.Modifiers), _typedKey.Modifiers);
         }
 
-        _typedKeyFrame = (_typedKeyFrame + 1) % (2 * KeyFrames);
+        _typedKeyFrame = (_typedKeyFrame + 1) % (_typedKey.Frames + KeyFrames);
     }
+
+    /// <summary>
+    /// The key the TVC has to see as well. AltGr, which is Alt with Control, only selects a character of the PC keyboard;
+    /// the key mapping turns it into the right TVC keys.
+    /// </summary>
+    private static HostKey ModifierKey(HostKeyModifiers modifiers) => modifiers switch
+    {
+        HostKeyModifiers.Shift => HostKey.LeftShift,
+        HostKeyModifiers.Control => HostKey.LeftCtrl,
+        HostKeyModifiers.Alt => HostKey.LeftAlt,
+        _ => HostKey.None
+    };
 
     private void ReleaseTypedKeys()
     {

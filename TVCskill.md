@@ -26,6 +26,78 @@ This skill file will later serve as the foundation for a full Z80 programming ag
 
 ---
 
+# 1.A Quick Start
+
+Everything in this chapter was checked by running it in YATE.
+
+## A program
+
+```
+    ORG 1A00h           ; 1A00h to BFFFh is free after power on
+start:
+    LD C,1              ; system call VMODE: 0, 1, 2 = GRAPHICS 2, 4, 16
+    RST 30h
+    DB 04h
+    LD BC,0503h         ; BTEXT: column 5, row 3; both start at 1
+    RST 30h
+    DB 03h
+    LD DE,text          ; VID_BKOUT: address, length
+    LD BC,textend-text
+    RST 30h
+    DB 02h
+    LD HL,1234          ; the result of USR
+    RET                 ; back to BASIC
+text: DB "Hello TVC"
+textend:
+```
+
+- BASIC starts it with `PRINT USR(6656)`. SP is then near 1696h, the interrupts are on, and U0, U1, U2 and SYS are paged in.
+- System calls are `RST 30h` with the function number in the next byte. The table is in "TVC System Calls (OS Entry Points)".
+- `HALT` waits for the next interrupt, normally 50 per second.
+
+## Video memory
+
+It is not visible to the CPU until it is paged in at 8000h, in the place of U2. Code and stack must not be in U2 then.
+
+```
+    LD A,50h            ; video memory at 8000h
+    LD (0003h),A        ; the interrupt handler restores paging from here
+    OUT (02h),A
+    ...
+    LD A,70h            ; back to U2
+    LD (0003h),A
+    OUT (02h),A
+```
+
+- 240 lines of 64 bytes from the top: line y starts at `8000h + 64 * y`. The pixel formats are in "Pixel Encoding Diagrams".
+- In a 640 x 288 screenshot of YATE, byte b of line y is at x = 62 + 8 * b in picture row 22 + y; the rest is border.
+
+## Drawing with system calls
+
+- `BABS` (06h) takes **DE = Y and BC = X**, from 0,0 at the bottom left to about 1023 x 959 in every mode.
+- `BON` (08h) puts the pen down, `BABS` then draws a line to the new position, `BOFF` (09h) lifts it.
+
+## Colours
+
+- Palette ports 60h to 63h, and the four bytes that DE points to for `PAL` (0Ch), have the bits `0 I 0 G 0 R 0 B`: 00h black, 11h dark cyan, 15h grey, 55h white.
+- The border port 00h has the same bits one place higher: `I 0 G 0 R 0 B 0`.
+
+## Sound
+
+- Frequency = 195312.5 / (4096 - pitch) Hz, pitch 0 to 4095. A4 (440 Hz) is pitch 0E44h.
+- `TONE_SET` (33h): DE = pitch, C = volume 0 to 15, B = length in 1/50 s. It returns at once; the interrupt ends the tone.
+- Directly: port 04h = low byte of the pitch, port 05h = high four bits, + 10h for tone on, port 06h bits 2 to 5 = volume. Bits 0 and 1 of port 06h are the video mode, so keep them; the system's copy of the port is at 0B13h.
+
+## Keyboard
+
+- `KBD_CHIN` (91h) waits for a key and returns its code in C.
+- `KBD_STATUS` (93h) returns C = FFh if a key is waiting.
+- Directly: write the row to bits 0 to 3 of port 03h (keep the other bits; the system's copy is at 0811h), then read port 58h. A bit is 0 while its key is pressed. The rows are in "5.5 Keyboard Matrix".
+
+---
+
+# 1.B Z80 and sjasmplus
+
 ## 2. Z80 CPU — Registers and Fundamentals
 
 The Zilog Z80 is an 8‑bit microprocessor with a 16‑bit address space and a rich instruction set.  
@@ -166,7 +238,6 @@ Examples:
 - `JP nn` — 10T  
 - `CALL nn` — 17T  
 
-A full timing table is included in Chapter 3.
 
 ---
 
@@ -326,8 +397,8 @@ This section summarizes registers, addressing modes, instruction categories, exe
 
 ### 3.4.6 Block Transfer and Search Instructions
 
-- `LDI` — **12T**  
-- `LDIR` — **12T per iteration**  
+- `LDI` — **16T**  
+- `LDIR` — **21T per iteration**, 16T for the last  
 - `LDD` — **12T**  
 - `LDDR` — **12T per iteration**  
 - `CPI` — **12T**  
@@ -565,11 +636,11 @@ ClearReg B
 
 
 #### Local Labels Inside Macros
-Use `@` prefix:
+Use a `.` prefix; each use of the macro gets its own label:
 MACRO Delay count
-@loop:
+.loop:
 DEC count
-JR NZ, @loop
+JR NZ, .loop
 ENDM
 
 
@@ -579,9 +650,9 @@ ENDM
 
 sjasmplus supports C-like structures for data layout.
 STRUCT Sprite
-X   DB ?
-Y   DB ?
-Tile DB ?
+X   DB 0
+Y   DB 0
+Tile DB 0
 ENDSTRUCT
 
 
@@ -594,7 +665,7 @@ MySprite Sprite 10, 20, 5
 ### 4.7 Equates and Constants
 
 #### EQU — Define Constant
-SCREEN_ADDR EQU 0x4000
+SCREEN_ADDR EQU 0x8000
 
 
 ---
@@ -617,7 +688,7 @@ LD HL, SCREEN_ADDR + (32 * 8)
 ### 4.9 Sections and Output Control
 
 #### DEVICE — Target CPU
-DEVICE ZXSPECTRUM48
+DEVICE NOSLOT64K
 
 
 #### OUTPUT — Set Output File
@@ -645,16 +716,8 @@ The assembler stops on fatal errors.
 
 ### 4.11 sjasmplus-Specific Features
 
-#### Virtual Assembler Mode
-Allows assembling code without affecting the main output.
-
-VIRTUAL
-; temporary code
-ENDVIRTUAL
-
-
 #### ASSERT
-ASSERT SCREEN_ADDR < 0x8000
+ASSERT SCREEN_ADDR < 0xC000
 
 
 #### REPT — Repeat Block
@@ -666,23 +729,30 @@ ENDR
 ---
 
 ### 4.12 Example sjasmplus Program
-DEVICE ZXSPECTRUM48
-ORG 0x8000
 
-SCREEN_ADDR EQU 0x4000
+```
+    ORG 1A00h
 
-MACRO ClearScreen
-LD HL, SCREEN_ADDR
-LD DE, SCREEN_ADDR+1
-LD BC, 6912-1
-LD (HL), 0
-LDIR
-ENDM
+SCREEN_ADDR EQU 8000h
+
+    MACRO ClearScreen
+    LD HL, SCREEN_ADDR
+    LD DE, SCREEN_ADDR+1
+    LD BC, 240*64-1
+    LD (HL), 0
+    LDIR
+    ENDM
 
 Start:
-ClearScreen
-JP Start
-
+    LD A, 50h           ; video memory at 8000h
+    LD (0003h), A
+    OUT (02h), A
+    ClearScreen
+    LD A, 70h           ; RAM again
+    LD (0003h), A
+    OUT (02h), A
+    RET
+```
 
 ---
 
@@ -748,8 +818,8 @@ The Z80 sees a **64 KB logical address space**, divided into **four 16 KB pa
 |-------|--------------|
 | B7-B6 | PAGE3 select |
 | B5    | PAGE2 select |
-| B4-3  | PAGE1 select |
-| B2    | PAGE0 select |
+| B4-B3 | PAGE0 select |
+| B2    | PAGE1 select |
 | B1–B0 | not used     |
 
 | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
@@ -782,13 +852,16 @@ Example mappings for different port 02h values:
 | Port | Function |
 |------|----------|
 | 00h | Border color |
-| 01h | Video mode |
+| 01h | Printer data |
 | 02h | Memory paging |
 | 03h | EXT/IOMEM slot select |
-| 05h | Sound interrupt enable |
+| 04h | Sound pitch, low byte |
+| 05h | Sound pitch, high 4 bits; bit 4 tone on; bit 5 sound interrupt enable |
+| 06h | Bits 0-1 video mode, bits 2-5 volume |
 | 07h | Cursor/sound interrupt acknowledge |
 | 0Fh | Video page select (TVC 64k+) |
-| 58h–5Bh | Interface interrupt enable/ack |
+| 58h–5Bh | Write: interface interrupt enable/ack |
+| 58h | Read: keyboard row selected by port 03h bits 0-3 |
 | 59h | Interrupt source |
 | 5Ah | Interface card ID |
 | 60h–63h | Palette registers |
@@ -827,8 +900,8 @@ Bits: **I G R B**
 
 Video RAM is **15 KB used + 1 KB unused**:
 
-- Used: **0000h–BBFFh**  
-- Unused: **BC00h–BFFFh**
+- Used: **0000h–3BFFh**  
+- Unused: **3C00h–3FFFh**
 
 Unused when the vertical resolution is the default, 240 row.
 
@@ -858,20 +931,23 @@ Unused when the vertical resolution is the default, 240 row.
 
 ## 5.5 Keyboard Matrix
 
-The keyboard is an **8×8 matrix**, scanned during the cursor interrupt.
+The keyboard is a matrix of **9 rows × 8 bits**, scanned during the cursor interrupt.
 
 ### 5.5.1 Matrix Rows
 
-| Row | Keys |
-|-----|------|
-| 0 | INS, ESC, Q, W, E, R, T, Z |
-| 1 | U, I, O, P, Ú, DEL, @, – |
-| 2 | A, S, D, F, G, H, J, K |
-| 3 | L, É, Á, Ü, RETURN, Y, X, C |
-| 4 | V, B, N, M, ?, :, LOCK, SHIFT |
-| 5 | SHIFT, CTRL, ALT |
-| 6 | Numeric row |
-| 7 | Function keys |
+| Row | Bit 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
+|-----|---|---|---|---|---|---|---|---|
+| 0 | 4 | 1 | Í | 6 | 0 | 2 | 3 | 5 |
+| 1 | 7 | Ö | Ó | * | Ü | 9 | 8 | ^ |
+| 2 | R | Q | @ | Z | ; | W | E | T |
+| 3 | U | P | Ú | [ | Ő | O | I | ] |
+| 4 | F | A | < | H | \ | S | D | G |
+| 5 | J | É | Ű | RETURN | Á | L | K | DEL |
+| 6 | V | Y | LOCK | N | SHIFT | X | C | B |
+| 7 | M | - | SPACE | CTRL | ESC | . | , | ALT |
+| 8 | | Left | Right | Acceleration | Fire | Down | Up | INS |
+
+Row 8 also has joystick 1, row 9 has joystick 2 in the same bits.
 
 ---
 
@@ -983,13 +1059,15 @@ The Videoton TV‑Computer uses a non‑standard paging system controlled by POR
 
 ## 5.A.2 PORT 02h — Memory Paging Bits
 
-| Bit | Meaning          |
-|-----|------------------|
-| B7  | LAP3 select      |
-| B6  | LAP2 select      |
-| B5  | LAP1 select      |
-| B4  | LAP0 select      |
-| B3–B0 | EXT/IOMEM decode |
+| Bits | Meaning |
+|------|---------|
+| B7–B6 | LAP3 select |
+| B5    | LAP2 select |
+| B4–B3 | LAP0 select |
+| B2    | LAP1 select |
+| B1–B0 | not used |
+
+The values are in chapter 5.2.2.
 
 ### 5.A.2.1 Safe Paging Rules
 
@@ -1027,7 +1105,7 @@ OUT (02h), A
 | Bits | Meaning                |
 |------|-------------------------|
 | B7..B6 | CSTL0–CSTL3 select    |
-| B5..B0 | Other hardware flags  |
+| B3..B0 | Keyboard row to read at port 58h |
 
 Mirror register: **0811h**  
 Always update the mirror before writing PORT 03h.
@@ -1051,12 +1129,12 @@ Always update the mirror before writing PORT 03h.
 | Port | Dir | Function                         |
 |------|-----|----------------------------------|
 | 00h  | OUT | Border color                     |
-| 01h  | OUT | Video mode                       |
+| 01h  | OUT | Printer data                     |
 | 02h  | OUT | Memory paging                    |
-| 03h  | OUT | EXT/IOMEM slot select            |
-| 04h  | IN  | Keyboard row read                |
-| 05h  | OUT | Sound interrupt enable           |
-| 06h  | OUT | Video mode (duplicate)           |
+| 03h  | OUT | EXT/IOMEM slot select (bits 6-7), keyboard row (bits 0-3) |
+| 04h  | OUT | Sound pitch, low byte            |
+| 05h  | OUT | Sound pitch, high 4 bits; bit 4 tone on; bit 5 sound interrupt enable |
+| 06h  | OUT | Video mode (bits 0-1), volume (bits 2-5) |
 | 07h  | OUT | Cursor/sound interrupt ACK       |
 | 0Fh  | OUT | Video page select (64k+)         |
 
@@ -1081,6 +1159,7 @@ Always update the mirror before writing PORT 03h.
 | Port | Dir | Function                         |
 |------|-----|----------------------------------|
 | 58h–5Bh | OUT | Interface interrupt enable/ack |
+| 58h  | IN  | Keyboard row                     |
 | 59h  | IN  | Interrupt source                 |
 | 5Ah  | IN  | Interface card ID                |
 
@@ -1108,7 +1187,7 @@ Always update the mirror before writing PORT 03h.
 
 ### GRAPHICS 16 (4‑bit)
 - 2 pixels per byte  
-- palette index = 4‑bit value
+- the value is the colour itself (bits I, G, R, B); the palette is not used
 
 ## 5.C.3 Video RAM Layout
 
@@ -1118,8 +1197,8 @@ Video RAM uses 15 KB, last 1 KB unused.
 
 | Range        | Meaning          |
 |--------------|------------------|
-| 0000h–BBFFh  | Active video RAM |
-| BC00h–BFFFh  | Unused           |
+| 0000h–3BFFh  | Active video RAM |
+| 3C00h–3FFFh  | Unused           |
 
 ## 5.C.4 CRT Controller Registers (6845)
 
@@ -1149,21 +1228,12 @@ Video RAM uses 15 KB, last 1 KB unused.
 
 ## 5.D.1 Keyboard Matrix
 
-| Row | Keys                                   |
-|-----|----------------------------------------|
-| 0   | INS ESC Q W E R T Z                    |
-| 1   | U I O P Ú DEL @ –                      |
-| 2   | A S D F G H J K                        |
-| 3   | L É Á Ü RETURN Y X C                   |
-| 4   | V B N M ? : LOCK SHIFT                 |
-| 5   | SHIFT CTRL ALT                         |
-| 6   | 0–9                                    |
-| 7   | F0–F9                                  |
+The table is in "5.5 Keyboard Matrix".
 
 ## 5.D.2 Row/Column Behavior
 
-- CPU selects row via internal latch  
-- Reads columns via PORT 04h  
+- CPU selects the row with bits 0–3 of PORT 03h  
+- Reads the columns via PORT 58h  
 - Bit = 0 means key pressed
 
 ## 5.D.3 Modifier Logic
@@ -1242,6 +1312,7 @@ JP INT_EXIT   ; system routine at 0B41h
 ## 5.G.1 Clear Screen (GRAPHICS 2/4/16)
 
 ```
+; The video memory has to be paged in at 8000h, see "Quick Start"
 ClearScreen:
     LD HL, 8000h
     LD DE, 8001h
@@ -1254,39 +1325,47 @@ ClearScreen:
 ## 5.G.2 Plot Pixel (GRAPHICS 2)
 
 ```
-; Input: H=row, L=column
+; Input: E = line 0-239, HL = column 0-511, video memory at 8000h
 PlotPixel:
-    LD A, H
-    SLA A
-    SLA A
-    SLA A
-    SLA A
-    ADD A, H
-    ADD A, H
-    LD E, A
-    LD D, 80h
-    LD A, L
-    SRL A
-    SRL A
-    SRL A
-    ADD A, E
-    LD E, A
     LD A, L
     AND 7
     LD B, A
-    LD A, (DE)
-    SET B, A
-    LD (DE), A
+    INC B
+    SRL H
+    RR L
+    SRL L
+    SRL L               ; HL = byte in the line, 0-63
+    LD D, 80h/64        ; DE * 64 = 8000h + 64 * line
+    EX DE, HL
+    ADD HL, HL
+    ADD HL, HL
+    ADD HL, HL
+    ADD HL, HL
+    ADD HL, HL
+    ADD HL, HL
+    ADD HL, DE
+    LD A, 1
+.shift:
+    RRCA                ; the leftmost pixel is bit 7
+    DJNZ .shift
+    OR (HL)
+    LD (HL), A
     RET
 ```
 
 ## 5.G.3 Read Keyboard
 
 ```
+; Input: A = row 0-9. Output: A = keys of that row, 1 = pressed
 ReadKey:
-    IN A, (04h)
+    LD B, A
+    LD A, (0811h)       ; copy of port 03h
+    AND 0F0h
+    OR B
+    LD (0811h), A
+    OUT (03h), A
+    IN A, (58h)
     CPL
-    AND 0FFh
     RET
 ```
 
@@ -1300,6 +1379,8 @@ OUT (02h), A
 
 ## 5.10 Full OS RAM Variable Map (0800h–0BFFh)
 
+**Not verified.** Several addresses of this list contradict the ROM. Prefer chapter "5.F" and, in YATE, the `symbols` tool.
+
 These variables reside in U0 RAM (LAP0) and are used internally by the TV‑Computer OS.
 
 > “Az operációs rendszer változói a 0‑ás memórialapon helyezkednek el.”
@@ -1311,7 +1392,7 @@ These variables reside in U0 RAM (LAP0) and are used internally by the TV‑Comp
 | 0800h   | SYSFLAGS        | System state flags                     |
 | 0801h   | KEYBUF          | Keyboard buffer pointer                |
 | 0802h   | KEYLEN          | Keyboard buffer length                 |
-| 0803h   | P_SAVE          | Saved paging state                     |
+| 0003h   | P_SAVE          | Saved paging state                     |
 | 0804h   | IRQ_STAT        | Interrupt enable mask                  |
 | 0805h   | INT_DES         | Interrupt device service mask          |
 | 0806h   | INT_FLAG        | Internal interrupt flag                |
@@ -1319,7 +1400,7 @@ These variables reside in U0 RAM (LAP0) and are used internally by the TV‑Comp
 | 0808h   | INTINC_H        | Interrupt counter high byte            |
 | 0811h   | PORT03_MIRROR   | Mirror of PORT 03h                     |
 | 0812h   | PORT05_MIRROR   | Mirror of PORT 05h                     |
-| 0813h   | PORT06_MIRROR   | Mirror of PORT 06h                     |
+| 0B13h   | PORT06_MIRROR   | Mirror of PORT 06h                     |
 | 0814h   | PORT07_MIRROR   | Mirror of PORT 07h                     |
 | 0817h   | ST_LIMIT        | Stack lower limit                      |
 | 0819h   | HI_MEM          | Highest usable RAM                     |
@@ -1407,81 +1488,39 @@ These variables reside in U0 RAM (LAP0) and are used internally by the TV‑Comp
 
 # 6. TVC System Calls (OS Entry Points)
 
-The Videoton TV‑Computer OS provides several callable routines located in fixed ROM addresses.  
-These allow assembly programs to interact with the system without re‑implementing basic functionality.
+The system is called with `RST 30h` followed by the function number as a byte. Bit 7 of the number is the direction: set
+for input. The video functions are described in "System Video Calls". Table for ROM 2.x, from freeTVC's ROM documentation:
 
-> “A rendszerhívások a ROM meghatározott címein találhatók.”
+| Code | Name | Parameters and result |
+|------|------|-----------------------|
+| 01h | VID_CHOUT | C = character, drawn at the graphics text position |
+| 02h | VID_BKOUT | DE = text, BC = length |
+| 03h | BTEXT | B = column, C = row, both from 1 |
+| 04h | VMODE | C = 0, 1, 2 for GRAPHICS 2, 4, 16 |
+| 05h | CLS | |
+| 06h | BABS | DE = Y, BC = X |
+| 07h | BREL | DE = change of Y, BC = change of X |
+| 08h | BON | |
+| 09h | BOFF | |
+| 0Ah | FILL | |
+| 0Bh | DEFC | C = character, DE = 10 bytes |
+| 0Ch | PAL | DE = 4 bytes |
+| 91h | KBD_CHIN | waits; C = character |
+| 93h | KBD_STATUS | C = FFh if a key is waiting |
+| 21h / A1h | ED_CHOUT / ED_CHIN | screen editor, C = character |
+| 22h / A2h | ED_BKOUT / ED_BKIN | screen editor, DE = address, BC = length |
+| 23h | CPOS | cursor of the screen editor |
+| 33h | TONE_SET | DE = pitch, C = volume, B = length in 1/50 s |
+| 41h | PAR_CHOUT | printer, C = character |
+| 51h / D1h | CAS_CHOUT / CAS_CHIN | cassette, one character |
+| 52h / D2h | CAS_BKOUT / CAS_BKIN | cassette, DE = address, BC = length |
+| 53h / D3h | CAS_CRTE / CAS_OPEN | |
+| 54h / D4h | CAS_CLOSE | |
+| 61h / E1h | SER_CHOUT / SER_CHIN | RS232 card |
 
-## 6.1 Calling Convention
+`RST 30h` returns an error number in A, 0 if there was none.
 
-- All system calls are invoked with `CALL address`.
-- Registers may be modified unless otherwise noted.
-- Some calls require parameters in specific registers.
-
----
-
-## 6.2 Screen and Cursor Routines
-
-| Address | Name            | Description                         |
-|---------|-----------------|--------------------------------------|
-| 0A00h   | SCR_CHAR        | Print character in A at cursor       |
-| 0A03h   | SCR_CRLF        | Carriage return + line feed          |
-| 0A06h   | SCR_SCROLL      | Scroll screen up one line            |
-| 0A09h   | SCR_HOME        | Move cursor to top-left              |
-| 0A0Ch   | SCR_POS         | Set cursor position (H=row, L=col)   |
-| 0A0Fh   | SCR_CLEAR       | Clear screen                         |
-
----
-
-## 6.3 Keyboard Routines
-
-| Address | Name            | Description                         |
-|---------|-----------------|--------------------------------------|
-| 0A20h   | KBD_GET         | Wait for keypress, return ASCII in A |
-| 0A23h   | KBD_READY       | Check if key available (Z=1 if none) |
-| 0A26h   | KBD_SCAN        | Scan keyboard matrix                 |
-
----
-
-## 6.4 Cassette Routines
-
-| Address | Name            | Description                         |
-|---------|-----------------|--------------------------------------|
-| 0A40h   | CAS_OPEN        | Open cassette file                   |
-| 0A43h   | CAS_READ        | Read block into buffer               |
-| 0A46h   | CAS_WRITE       | Write block from buffer              |
-| 0A49h   | CAS_CLOSE       | Close cassette file                  |
-| 0A4Ch   | CAS_VERIFY      | Verify block                         |
-
----
-
-## 6.5 Serial (RS232) Routines
-
-| Address | Name            | Description                         |
-|---------|-----------------|--------------------------------------|
-| 0A60h   | SER_OPEN        | Initialize serial port               |
-| 0A63h   | SER_READ        | Read byte from serial                |
-| 0A66h   | SER_WRITE       | Write byte to serial                 |
-| 0A69h   | SER_CLOSE       | Disable serial port                  |
-
----
-
-## 6.6 System Utility Routines
-
-| Address | Name            | Description                         |
-|---------|-----------------|--------------------------------------|
-| 0A80h   | SYS_DELAY       | Delay routine (BC = duration)        |
-| 0A83h   | SYS_MEMTEST     | Test RAM pages                       |
-| 0A86h   | SYS_WARM        | Warm start                           |
-| 0A89h   | SYS_COLD        | Cold start                           |
-
----
-
-## 6.7 Notes for the Agent
-
-- System calls simplify program design.
-- They preserve compatibility with BASIC and OS behavior.
-- They should be used instead of direct hardware access when possible.
+There are no fixed call addresses in RAM: 0A00h to 0AFFh is the work area of the video system.
 
 # 7. TVC File Formats
 
@@ -2034,8 +2073,8 @@ Parameters are passed in registers as described below.
 | BTEXT | 03h | B = column, C = line | Set text cursor position |
 | VID_CHOUT | 01h | C = character code | Write one character |
 | VID_BKOUT | 02h | DE = text address, BC = length | Write text block |
-| BABS | 06h | DE = X, BC = Y | Set absolute pixel position |
-| BREL | 07h | DE = ΔX, BC = ΔY | Set relative pixel position |
+| BABS | 06h | DE = Y, BC = X | Set absolute position, 0,0 is the bottom left |
+| BREL | 07h | DE = ΔY, BC = ΔX | Set relative position |
 | BON | 08h | — | Pen ON (draw pixel) |
 | BOFF | 09h | — | Pen OFF |
 | FILL | 0Ah | — | Flood fill from current position |
@@ -2067,8 +2106,8 @@ DB 02h
 ## 8.5 Example: Set Pixel Position
 
 ```
-LD DE, 200     ; X
-LD BC, 100     ; Y
+LD DE, 200     ; Y, from the bottom
+LD BC, 100     ; X
 RST 30h
 DB 06h
 ```
@@ -2271,9 +2310,8 @@ Where:
 ; A  = image height (lines)
 
 PUT_IMAGE:
-    LD BC, 64        ; bytes per screen line
-
 LineLoop:
+    LD BC, 64        ; bytes per screen line; LDI takes 4 off
     LDI              ; copy 4 bytes (image width = 4)
     LDI
     LDI

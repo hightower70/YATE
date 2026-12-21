@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -8,9 +7,8 @@ using System.Threading.Tasks;
 using System.Windows.Input;
 using Avalonia.Controls;
 using Avalonia.Platform.Storage;
-using YATE.AvaloniaHost.Ide.Project;
+using YATE.Automation.Building;
 using YATE.AvaloniaHost.ViewModels;
-using YATE.Core.Emulation.Files;
 using YATE.Ide.Contracts;
 
 namespace YATE.AvaloniaHost.Ide;
@@ -26,7 +24,6 @@ public sealed class IdeController
     private const string NewFileTemplate = "; New TVC assembly program\r\n\r\n    org $1a00\r\n\r\nstart:\r\n    ret\r\n";
 
     private AsmProject? _project;
-    private IReadOnlyList<LoadSegment> _lastBuild = Array.Empty<LoadSegment>();
 
     public IdeController()
     {
@@ -239,7 +236,6 @@ public sealed class IdeController
     private void OpenProject(AsmProject project)
     {
         _project = project;
-        _lastBuild = Array.Empty<LoadSegment>();
         ProjectManagerViewModel.SetProject(project);
         ErrorsViewModel.Clear();
         SetStatus(project.Name);
@@ -315,198 +311,13 @@ public sealed class IdeController
             return;
         }
 
-        // 1. Pre-build commands (e.g. a sprite/asset generator).
-        if (!await RunCommandsAsync(_project.PreBuild, "pre-build"))
-        {
-            SetStatus($"{_project.Name} — pre-build FAILED");
-            return;
-        }
-
-        // 2. Assemble. In file-list mode the IDE generates the master unit from the ordered Files.
-        BuildTarget target = projectType.Targets.FirstOrDefault(t =>
-                                 string.Equals(t.Id, _project.TargetId, StringComparison.OrdinalIgnoreCase))
-                             ?? projectType.Targets.FirstOrDefault()
-                             ?? new BuildTarget(_project.TargetId, _project.TargetId);
-
         IYateToolPlugin? plugin = IdePlugins.Instance.FindPluginForProjectType(_project.ProjectTypeId);
-        var settings = new Dictionary<string, string>(
-            plugin is null ? new Dictionary<string, string>() : IdePluginSettings.Instance.GetAll(plugin.Id),
-            StringComparer.OrdinalIgnoreCase);
-        foreach (KeyValuePair<string, string> setting in _project.Settings)
+        var options = new BuildOptions
         {
-            settings[setting.Key] = setting.Value;
-        }
-
-        string mainFile = _project.IsFileListMode ? GenerateFileListMaster() : _project.ResolveAbsolute(_project.MainFile);
-
-        var request = new CompileRequest
-        {
-            ProjectDirectory = _project.Directory,
-            MainFile = mainFile,
-            Target = target,
-            IncludeDirectories = _project.IncludeDirectories.Select(_project.ResolveAbsolute).ToList(),
-            Settings = settings,
+            PluginSettings = plugin is null ? new Dictionary<string, string>() : IdePluginSettings.Instance.GetAll(plugin.Id),
+            AllowCommands = true,
         };
-
-        CompileResult result;
-        try
-        {
-            result = await projectType.Toolchain.CompileAsync(request);
-        }
-        catch (Exception ex)
-        {
-            ErrorsViewModel.Add($"Build failed: {ex.Message}", DiagnosticSeverity.Error);
-            SetStatus($"{_project.Name} — build FAILED");
-            return;
-        }
-
-        foreach (Diagnostic diagnostic in result.Diagnostics)
-        {
-            ErrorsViewModel.Add(diagnostic);
-        }
-
-        if (!result.Success)
-        {
-            SetStatus($"{_project.Name} — build FAILED");
-            return;
-        }
-
-        // 3. Write outputs (bin + optional CAS).
-        _lastBuild = result.Segments;
-        try
-        {
-            string binPath = await WriteBinAsync(result.Segments);
-            ErrorsViewModel.Add($"Output: {binPath}");
-
-            if (_project.EmitsCas)
-            {
-                string casPath = await WriteCasAsync(result.Segments, binPath);
-                ErrorsViewModel.Add($"CAS: {casPath}");
-            }
-        }
-        catch (Exception ex)
-        {
-            ErrorsViewModel.Add($"Writing output failed: {ex.Message}", DiagnosticSeverity.Error);
-            SetStatus($"{_project.Name} — build FAILED");
-            return;
-        }
-
-        // 4. Post-build commands.
-        if (!await RunCommandsAsync(_project.PostBuild, "post-build"))
-        {
-            SetStatus($"{_project.Name} — post-build FAILED");
-            return;
-        }
-
-        int bytes = result.Segments.Sum(s => s.Data.Length);
-        int load = result.Segments.FirstOrDefault()?.LoadAddress ?? 0;
-        SetStatus($"{_project.Name} — build OK ({bytes} bytes @ ${load:X4})");
-    }
-
-    /// <summary>Runs each shell command in the project directory, echoing output to the error list.</summary>
-    private async Task<bool> RunCommandsAsync(IReadOnlyList<string> commands, string phase)
-    {
-        foreach (string command in commands)
-        {
-            ErrorsViewModel.Add($"[{phase}] {command}");
-            (int exitCode, string output) = await RunShellAsync(command, _project!.Directory);
-            foreach (string line in output.Split('\n'))
-            {
-                if (!string.IsNullOrWhiteSpace(line))
-                {
-                    ErrorsViewModel.Add(line.TrimEnd());
-                }
-            }
-
-            if (exitCode != 0)
-            {
-                ErrorsViewModel.Add($"[{phase}] command failed (exit {exitCode}): {command}", DiagnosticSeverity.Error);
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static async Task<(int ExitCode, string Output)> RunShellAsync(string commandLine, string workingDirectory)
-    {
-        var startInfo = new ProcessStartInfo
-        {
-            FileName = OperatingSystem.IsWindows() ? "cmd.exe" : "/bin/sh",
-            WorkingDirectory = workingDirectory,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        };
-        startInfo.ArgumentList.Add(OperatingSystem.IsWindows() ? "/c" : "-c");
-        startInfo.ArgumentList.Add(commandLine);
-
-        using var process = new Process { StartInfo = startInfo };
-        process.Start();
-        Task<string> stdout = process.StandardOutput.ReadToEndAsync();
-        Task<string> stderr = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
-        return (process.ExitCode, await stdout + await stderr);
-    }
-
-    /// <summary>
-    /// Generates <c>build/_generated_master.asm</c> that <c>include</c>s the project's Files in order
-    /// (absolute paths), so the ordered file list is the compilation unit — no includes in the sources.
-    /// </summary>
-    private string GenerateFileListMaster()
-    {
-        string buildDir = Path.Combine(_project!.Directory, "build");
-        Directory.CreateDirectory(buildDir);
-        string masterPath = Path.Combine(buildDir, "_generated_master.asm");
-
-        var builder = new StringBuilder();
-        builder.AppendLine("; Auto-generated by the YATE IDE from the project file list. Do not edit.");
-        foreach (string file in _project.Files)
-        {
-            string absolute = _project.ResolveAbsolute(file).Replace('\\', '/');
-            builder.AppendLine($"    include \"{absolute}\"");
-        }
-
-        File.WriteAllText(masterPath, builder.ToString());
-        return masterPath;
-    }
-
-    private async Task<string> WriteCasAsync(IReadOnlyList<LoadSegment> segments, string binPath)
-    {
-        byte[] data = segments.Count == 1
-            ? segments[0].Data
-            : await File.ReadAllBytesAsync(binPath);
-
-        byte[] cas = PortableTvcCasWriter.Wrap(data, autoStart: true);
-        string casPath = Path.ChangeExtension(binPath, ".cas");
-        await File.WriteAllBytesAsync(casPath, cas);
-        return casPath;
-    }
-
-    /// <summary>Writes the build's segments to <c>build/&lt;main&gt;.bin</c>. Returns the absolute path.</summary>
-    private async Task<string> WriteBinAsync(IReadOnlyList<LoadSegment> segments)
-    {
-        string relative = Path.Combine("build", Path.GetFileNameWithoutExtension(_project!.MainFile) + ".bin");
-        string outputPath = _project.ResolveAbsolute(relative);
-        Directory.CreateDirectory(Path.GetDirectoryName(outputPath) ?? _project.Directory);
-
-        if (segments.Count <= 1)
-        {
-            await File.WriteAllBytesAsync(outputPath, segments.FirstOrDefault()?.Data ?? Array.Empty<byte>());
-        }
-        else
-        {
-            // Multiple ORG segments: write each next to the main output as <name>.<addr>.bin.
-            string stem = Path.Combine(
-                Path.GetDirectoryName(outputPath) ?? _project.Directory,
-                Path.GetFileNameWithoutExtension(outputPath));
-            foreach (LoadSegment segment in segments)
-            {
-                await File.WriteAllBytesAsync($"{stem}.{segment.LoadAddress:X4}.bin", segment.Data);
-            }
-        }
-
-        return outputPath;
+        BuildResult result = await BuildService.BuildAsync(_project, projectType, options, ErrorsViewModel.Add);
+        SetStatus(result.Summary);
     }
 }

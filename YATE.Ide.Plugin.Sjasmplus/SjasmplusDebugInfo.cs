@@ -11,23 +11,26 @@ internal sealed class SjasmplusDebugInfo : IDebugInfo
     private readonly Dictionary<int, (string File, int Line)> _byAddress = new();
     private readonly Dictionary<string, int> _byLocation = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, int> _symbols = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _constants = new(StringComparer.Ordinal);
 
     public IReadOnlyDictionary<string, int> Symbols => _symbols;
-
-    /// <summary>Lowest address recorded (≈ the first ORG), or null if none — used as a raw-image load address.</summary>
-    public int? LowestAddress { get; private set; }
 
     public void AddLocation(int address, string absoluteFile, int line)
     {
         _byAddress[address] = (absoluteFile, line);
         _byLocation.TryAdd(LocationKey(absoluteFile, line), address); // first address on a line wins
-        if (LowestAddress is null || address < LowestAddress)
+    }
+
+    public void AddSymbol(string name, int value, bool isLabel)
+    {
+        _symbols[name] = value;
+        if (!isLabel)
         {
-            LowestAddress = address;
+            _constants.Add(name);
         }
     }
 
-    public void AddSymbol(string name, int value) => _symbols[name] = value;
+    public bool IsLabel(string symbol) => !_constants.Contains(symbol);
 
     public bool TryGetLocation(int address, out string file, out int line)
     {

@@ -32,7 +32,7 @@ The headless and LLM part comes **before** the debugger windows. It needs the sa
 | 2 | A step can stop inside an instruction | `LD IX,1234h` took two steps, stopping after the `DDh` prefix | Wrong PC and disassembly for all DD/FD/CB/ED instructions |
 | 3 | Reading memory can change the machine | `KiloCartExpansion.ReadCartridge` switches page on read; `SDCartExpansion.ReadCartridge` reads from its coprocessor | A memory window or disassembler would disturb the program |
 | 4 | The run loop lives in `MainWindow.axaml.cs` | `RunEmulationLoop`, `_coreLock`, `InjectKey` with wall-clock delays | Cannot run without the window; typing is not repeatable |
-| 5 | Build results never reach the emulator | `IEmulatorMemory` has no implementation; `CompileResult.DebugInfo` is not used by the host | No "build and run", no source-level debugging |
+| 5 | Build results never reach the emulator (solved for `yate` in phase 3; the window follows in phase 4) | `IEmulatorMemory` has no implementation; `CompileResult.DebugInfo` is not used by the host | No "build and run", no source-level debugging |
 | 6 | No automated tests (solved in phase 0) | No test project in the solution | Engine changes are risky |
 
 Also relevant: there are no breakpoints or save states, and history is two instructions deep.
@@ -153,9 +153,12 @@ Each phase ends with a working emulator and a check that proves it.
 - Result: `YATE.Core/Emulation/Debugging`, reached through `EmulatorSession.Debugger`. Speed without breakpoints is unchanged (median +1 %, within the noise). ROM symbols and system call names come from FreeTVC; SYS 2.1 gets names only for the parts it shares with 2.2, and the Russian 1.2 only for an extension ROM that is recognised.
 - Rules worth knowing: breakpoints do not apply while a fast boot skips the logo; a run always leaves the breakpoint it stands on; memory and port breakpoints stop after the instruction that made the access; a banked breakpoint works wherever its bank is paged in. The debugger windows are phase 4, so breakpoints cannot be set in the GUI yet.
 
-### Phase 3: Command line and MCP (first LLM milestone)
+### Phase 3: Command line and MCP (first LLM milestone) (done 2026-12-21)
 - `yate run/build/mcp`, all section 5 tools except snapshots; the build service without UI (fixes 5).
 - **Done when:** an LLM, using only the tools, writes a program, fixes a compile error, finds a planted bug with a breakpoint, and confirms the picture and a melody.
+- **Result:** done with a model that had only the tools and the guide; `YATE.Tests/McpTests.cs` repeats such a session with the real assembler, including the compile error. Use and setup: `YATE.Cli/README.md`.
+- **Fixed on the way:** sound of a whole frame was lost when the last instruction of the frame reached into the next; ports 04h-07h kept their last value under the wrong key; many errors in `TVCskill.md` (key matrix, paging, system calls, examples). Its chapters 6 to 22 were not checked completely.
+- **Left open:** expansion cards in `yate`; tones are up to 0.8 % sharp, because the sound counter wraps at 4095 instead of 4096; `Resources/DefaultKeyMapping.txt` maps Tab (fire) to the same bit as joystick down.
 
 ### Phase 4: Debugger windows
 - Disassembly with breakpoints in the margin, breakpoint list, memory view (existing hex editor control), call stack, watches, symbols.
@@ -174,9 +177,9 @@ Each phase ends with a working emulator and a check that proves it.
 
 | Point | Handling |
 |---|---|
-| Expansion plug-ins mix emulation and Avalonia code in one DLL | Loading them headless probably works because no window is created, but this is untested. Check in phase 3; split the DLLs only if needed |
-| sjasmplus is not on this machine's PATH | Phase 3 needs its path set, or a bundled copy |
-| sjasmplus may write line information only when the source uses `DEVICE`. The project template has none, and without that data the load address falls back to 0 | Taken from FreeTVC's documentation, not tested here. Check at the start of phase 3 |
+| Expansion plug-ins mix emulation and Avalonia code in one DLL | KiloCart, MultiCart and SDCart work without a window in the tests. `yate` does not offer cards yet; that needs a way to choose and configure them |
+| sjasmplus is not on this machine's PATH | `yate` takes it from `--sjasmplus` or the environment variable `YATE_SJASMPLUS` |
+| sjasmplus may write line information only when the source uses `DEVICE`. The project template has none, and without that data the load address falls back to 0 | Confirmed with sjasmplus 1.24.1. Solved: the plug-in passes a `DEVICE` line before the source, and takes the load addresses from the assembler's HEX output |
 | Clock stretching changes timing for all programs | Make it a setting, and compare with known-good results before making it the default |
 | `MainWindow.axaml.cs` is 3,658 lines | Move code out only where a phase needs it |
 

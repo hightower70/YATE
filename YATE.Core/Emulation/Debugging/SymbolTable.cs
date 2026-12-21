@@ -6,8 +6,9 @@ using System.Reflection;
 namespace YATE.Core.Emulation.Debugging;
 
 /// <param name="Address">CPU address as written in the source.</param>
+/// <param name="IsLabel">False for a constant: it can be looked up, but does not name an address.</param>
 /// <param name="Home">Where the address lives, for symbols that belong to one bank.</param>
-public sealed record Symbol(string Name, ushort Address, TvcAddress? Home, string Source, string Comment)
+public sealed record Symbol(string Name, ushort Address, TvcAddress? Home, string Source, string Comment, bool IsLabel = true)
 {
     public TvcAddress Location => Home ?? new TvcAddress(Address);
 }
@@ -48,7 +49,7 @@ public sealed class SymbolTable
         _byName[symbol.Name] = symbol;
 
         // The first name of an address is the best one within a source; a later source replaces it.
-        if (!_byLocation.TryGetValue(symbol.Location, out Symbol? old) || old.Source != symbol.Source)
+        if (symbol.IsLabel && (!_byLocation.TryGetValue(symbol.Location, out Symbol? old) || old.Source != symbol.Source))
         {
             _byLocation[symbol.Location] = symbol;
         }

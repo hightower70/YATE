@@ -8,14 +8,13 @@ public sealed class PortableTvcPorts : IZ80Port
     public delegate void PortWriteHandler(ushort address, byte data);
     public delegate void PortResetHandler();
 
-    private readonly byte[] _lastWrittenValues = new byte[AddressSpaceSize];
+    private readonly byte[] _lastWrittenValues = new byte[PortCount];
     private readonly PortReadHandler[] _readHandlers = new PortReadHandler[PortCount];
     private readonly PortWriteHandler[] _writeHandlers = new PortWriteHandler[PortCount];
     private readonly PortResetHandler[] _resetHandlers = new PortResetHandler[PortCount];
     private Z80 _cpu;
 
     public const int PortCount = 256;
-    private const int AddressSpaceSize = 0x10000;
 
     public void SetCPU(Z80 in_cpu)
     {
@@ -32,13 +31,13 @@ public sealed class PortableTvcPorts : IZ80Port
 
     public void Write(ushort addr, byte value)
     {
-        _lastWrittenValues[addr] = value;
+        _lastWrittenValues[addr & 0xff] = value; // the high byte is only what B or A happens to hold
         _writeHandlers[addr & 0xff]?.Invoke(addr, value);
     }
 
     public byte GetLastWrittenValue(ushort addr)
     {
-        return _lastWrittenValues[addr];
+        return _lastWrittenValues[addr & 0xff];
     }
 
     public void Reset()

@@ -125,6 +125,15 @@ public sealed class PortableTvcVideo
     }
 
     public uint FrameCounter => _frameCounter;
+
+    /// <summary>The value of port 06h; bits 0 and 1 select 2, 4, 16 and 16 colours.</summary>
+    public byte GraphicsModePort => _graphicsModePort;
+
+    /// <summary>The value of port 00h.</summary>
+    public byte BorderColorPort => _borderColorPort;
+
+    /// <summary>The values of ports 60h to 63h.</summary>
+    public ReadOnlySpan<byte> PalettePorts => _palettePorts;
     public byte[] M6845Registers => _registers;
     public byte M6845RegisterAddress => _registerAddress;
     public TvcInterruptMarkerMode InterruptMarkerMode

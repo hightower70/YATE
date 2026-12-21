@@ -12,4 +12,7 @@
   <ItemGroup>
     <EmbeddedResource Include="Resources\Z80.xshd" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="YATE.Tests" />
+  </ItemGroup>
 </Project>

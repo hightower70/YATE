@@ -1,6 +1,6 @@
 # YATE.Tests
 
-Automated tests of `YATE.Core`, without a window.
+Automated tests of `YATE.Core`, `YATE.Automation` and the sjasmplus plug-in, without a window.
 
 ```powershell
 dotnet test YATE.Tests -c Release --filter "Category!=Slow"
@@ -21,6 +21,12 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `DebuggerTests` | Every breakpoint type, stepping, limits, trace; debugging changes nothing in the machine |
 | `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
+| `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |
+| `CaptureTests` | PNG and WAV files, note recognition on generated tones |
+| `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |
+| `McpTests` | The MCP server through a real client, with a complete write, debug and check session |
+
+Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.
 
 If a fingerprint changes, find out why first. Update the value only when the change was intended.
 

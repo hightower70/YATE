@@ -86,19 +86,12 @@ internal static class SjasmplusSldParser
             return;
         }
 
-        // The data field carries the label, sometimes as "module,macro,name" or "..,name"; take the
-        // last non-empty comma segment as the symbol name.
-        string data = fields[FieldData].Trim();
-        string name = data;
-        int comma = data.LastIndexOf(',');
-        if (comma >= 0 && comma < data.Length - 1)
+        // "module,label,local,+flag,+flag...", for example "gfx,draw,loop,+local,+used" for gfx.draw.loop.
+        string[] parts = fields[FieldData].Trim().Split(',');
+        string name = string.Join('.', parts.TakeWhile(part => !part.StartsWith('+')).Where(part => part.Length > 0));
+        if (name.Length > 0 && !parts.Contains("+module") && !parts.Contains("+endmod"))
         {
-            name = data[(comma + 1)..];
-        }
-
-        if (name.Length > 0)
-        {
-            info.AddSymbol(name, value);
+            info.AddSymbol(name, value, isLabel: !parts.Contains("+equ"));
         }
     }
 

@@ -33,6 +33,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
+    <ProjectReference Include="..\YATE.Automation\YATE.Automation.csproj" />
     <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
     <ProjectReference Include="..\YATE.Expansion.GameCard\YATE.Expansion.GameCard.csproj" />
     <ProjectReference Include="..\YATE.Expansion.HBE\YATE.Expansion.HBE.csproj" />
