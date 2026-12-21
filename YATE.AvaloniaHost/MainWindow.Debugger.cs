@@ -91,6 +91,11 @@ public partial class MainWindow : IDebuggerHost
             {
                 // A text that the user is changing stays in the editor, and the end of a timed run is no place to look at.
                 bool disturbs = isByModel && _ideController.EditorViewModel.IsModified;
+                if (_stateBeforeFullScreen is not null && stop.Reason != DebugStopReason.LimitReached)
+                {
+                    SwitchFullScreen(); // to the windows of the debugger
+                }
+
                 _debugger.OnStopped(stop, showCode: stop.Reason != DebugStopReason.LimitReached && !disturbs);
             }
         });
@@ -228,21 +233,34 @@ public partial class MainWindow : IDebuggerHost
         }
     }
 
-    /// <summary>Handles the keys of the debugger, in the main window and in floating ones.</summary>
+    /// <summary>Handles the keys for commands, in the main window and in floating ones.</summary>
     private void HandleDebugKey(TopLevel window, KeyEventArgs e)
     {
+        if (e is { Key: Key.Enter, KeyModifiers: KeyModifiers.Alt }) // not for the TVC, which knows both keys
+        {
+            SwitchFullScreen();
+            e.Handled = true;
+            return;
+        }
+
         Action? command = (e.Key, e.KeyModifiers) switch
         {
             (Key.F5, KeyModifiers.None) => () => _ = _debugger.ContinueAsync(),
             (Key.F5, KeyModifiers.Control) => () => _ = _debugger.BuildAndRunAsync(),
             (Key.F5, KeyModifiers.Shift) => PauseByUser,
             (Key.F5, KeyModifiers.Control | KeyModifiers.Shift) => _debugger.RunBack,
+            (Key.F6, KeyModifiers.None) => SaveGame,
+            (Key.F6, KeyModifiers.Shift) => LoadNewestGame,
+            (Key.F7, KeyModifiers.None) => () => ChangeVolume(-VolumeStep),
+            (Key.F8, KeyModifiers.None) => () => ChangeVolume(VolumeStep),
+            (Key.F8, KeyModifiers.Shift) => SwitchMute,
             (Key.F9, KeyModifiers.Control) => Rewind,
             (Key.F10, KeyModifiers.Control | KeyModifiers.Shift) => () => _debugger.StepBack(over: true, IsCodeViewFocused(window)),
             (Key.F11, KeyModifiers.Control) => () => _debugger.StepBack(over: false, IsCodeViewFocused(window)),
             (Key.F10, KeyModifiers.None) => () => _debugger.Step(StepKind.Over, IsCodeViewFocused(window)),
             (Key.F11, KeyModifiers.None) => () => _debugger.Step(StepKind.Into, IsCodeViewFocused(window)),
             (Key.F11, KeyModifiers.Shift) => () => _debugger.Step(StepKind.Out, IsCodeViewFocused(window)),
+            (Key.F12, KeyModifiers.None) => TakeScreenshot,
             _ => null
         };
         if (command is null || (ReferenceEquals(window, this) && IsKeyOfTvc(e)))

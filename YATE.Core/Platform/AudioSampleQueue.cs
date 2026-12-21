@@ -10,6 +10,8 @@ public sealed class AudioSampleQueue
     private int _readIndex;
     private int _writeIndex;
     private int _sampleCount;
+    private float _volume = 1;
+    private float _playedVolume = 1;
 
     public AudioSampleQueue(int capacitySampleFrames, int channelCount)
     {
@@ -26,6 +28,25 @@ public sealed class AudioSampleQueue
             lock (_sync)
             {
                 return _sampleCount / ChannelCount;
+            }
+        }
+    }
+
+    /// <summary>1 leaves the samples as they are. It acts on what is played, so there is no delay.</summary>
+    public float Volume
+    {
+        get
+        {
+            lock (_sync)
+            {
+                return _volume;
+            }
+        }
+        set
+        {
+            lock (_sync)
+            {
+                _volume = value;
             }
         }
     }
@@ -91,11 +112,30 @@ public sealed class AudioSampleQueue
                 UnderrunCount++;
             }
 
+            ApplyVolume(destination.AsSpan(0, requestedSamples));
+
             if (requestedSamples < destination.Length)
             {
                 Array.Clear(destination, requestedSamples, destination.Length - requestedSamples);
             }
         }
+    }
+
+    /// <summary>A new volume is reached at the end of the samples, because a jump would click.</summary>
+    private void ApplyVolume(Span<short> samples)
+    {
+        if (_volume == 1 && _playedVolume == 1)
+        {
+            return;
+        }
+
+        float step = (_volume - _playedVolume) * ChannelCount / Math.Max(samples.Length, 1);
+        for (int i = 0; i < samples.Length; i++)
+        {
+            samples[i] = (short)Math.Clamp(samples[i] * (_playedVolume + step * (i / ChannelCount + 1)), short.MinValue, short.MaxValue);
+        }
+
+        _playedVolume = _volume;
     }
 
     private void EnsureFreeSpace(int requiredSamples)

@@ -31,6 +31,7 @@
     </Window.Resources>
     <!-- Pane view templates live in App.axaml (Application.DataTemplates) so floated Dock host
          windows can resolve them too; keeping them here would leave floated panes empty. -->
+    <Panel>
     <Grid Margin="0,7,0,0" Background="Transparent">
         <Border x:Name="WindowFrame"
                 Background="{DynamicResource YateWindowFrameBackgroundBrush}"
@@ -136,10 +137,21 @@
                             <MenuItem Header="_Start / Stop" Click="OnRunClick" />
                             <MenuItem Header="_Reset" Click="OnResetClick" />
                             <Separator />
+                            <MenuItem Header="Save _Game..." InputGesture="F6" Click="OnSaveGameClick" />
+                            <MenuItem Header="Load _Newest Save" InputGesture="Shift+F6" Click="OnLoadNewestGameClick" />
+                            <MenuItem x:Name="SavedGamesMenuItem" Header="Sa_ved Games" SubmenuOpened="OnSavedGamesMenuOpened">
+                                <MenuItem Header="None yet" IsEnabled="False" />
+                            </MenuItem>
+                            <Separator />
                             <MenuItem Header="S_ave State..." Click="OnSaveStateMenuItemClick" />
                             <MenuItem Header="_Load State..." Click="OnLoadStateMenuItemClick" />
                             <MenuItem Header="Go _Back 5 Seconds" InputGesture="Ctrl+F9" Click="OnRewindMenuItemClick" />
                             <Separator />
+                            <MenuItem Header="So_und">
+                                <MenuItem x:Name="MuteMenuItem" Header="Sound _Off" InputGesture="Shift+F8" Click="OnMuteClick" />
+                                <MenuItem Header="_Louder" InputGesture="F8" Click="OnLouderClick" />
+                                <MenuItem Header="_Quieter" InputGesture="F7" Click="OnQuieterClick" />
+                            </MenuItem>
                             <MenuItem Header="_Tape" SubmenuOpened="OnTapeMenuOpened">
                                 <MenuItem x:Name="TapeStatusMenuItem" Header="No tape" IsEnabled="False" />
                                 <Separator />
@@ -177,9 +189,14 @@
                             <Separator x:Name="ConfigExpansionSeparator" IsVisible="False" />
                         </MenuItem>
                         <MenuItem Header="_View">
+                            <MenuItem Header="_Full Screen" InputGesture="Alt+Enter" Click="OnFullScreenClick" />
+                            <MenuItem Header="Save _Screenshot" InputGesture="F12" Click="OnScreenshotClick" />
+                            <MenuItem Header="_Open the Screenshots Folder" Click="OnScreenshotFolderClick" />
+                            <Separator />
                             <MenuItem Header="Tool_bars">
                                 <MenuItem x:Name="EmulationToolbarMenuItem" Header="_Emulation" />
                                 <MenuItem x:Name="DebugToolbarMenuItem" Header="_Debug" />
+                                <MenuItem x:Name="EverydayToolbarMenuItem" Header="_Saves, Picture and Sound" />
                             </MenuItem>
                             <MenuItem Header="_Theme">
                                 <MenuItem x:Name="DarkThemeMenuItem" Header="_Dark" Click="OnDarkThemeMenuItemClick" />
@@ -282,6 +299,46 @@
                                 </Viewbox>
                             </Button>
                         </views:Toolbar>
+                        <views:Toolbar x:Name="EverydayToolbar">
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnSaveGameClick" ToolTip.Tip="Save the game under a name (F6)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource SaveGameIcon}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnLoadNewestGameClick" ToolTip.Tip="Load the newest save of this game (Shift+F6)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource LoadGameIcon}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnScreenshotClick" ToolTip.Tip="Save a picture of the screen (F12)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource ScreenshotIcon}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnFullScreenClick" ToolTip.Tip="Full screen (Alt+Enter)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path Classes="toolbar-icon" Data="{StaticResource FullScreenIcon}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Button Classes="toolbar-button" Focusable="False" Click="OnMuteClick" ToolTip.Tip="Sound on or off (Shift+F8)">
+                                <Viewbox Width="24" Height="24">
+                                    <Canvas Width="16" Height="16">
+                                        <Path x:Name="SpeakerIcon" Classes="toolbar-icon" Data="{StaticResource SpeakerIcon}" />
+                                        <Path x:Name="MutedIcon" Classes="toolbar-icon" IsVisible="False" Data="{StaticResource MutedIcon}" />
+                                    </Canvas>
+                                </Viewbox>
+                            </Button>
+                            <Slider x:Name="VolumeSlider" Maximum="100" Value="100" SmallChange="10" LargeChange="10" Focusable="False"
+                                    HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Volume (F7 and F8)" />
+                        </views:Toolbar>
                     </Panel>
 
                     <DockPanel x:Name="ToolbarArea">
@@ -304,4 +361,6 @@
         <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
         <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
     </Grid>
+    <Border x:Name="FullScreenHost" Background="Black" IsVisible="False" />
+    </Panel>
 </Window>

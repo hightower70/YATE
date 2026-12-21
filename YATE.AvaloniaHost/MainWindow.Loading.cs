@@ -90,9 +90,11 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>For every program that is now in the machine.</summary>
     private void AddRecentFile(string file)
     {
         file = Path.GetFullPath(file);
+        _programName = _savedGames.FindGame(file) ?? Path.GetFileNameWithoutExtension(file);
         IEnumerable<string> others = _loadingSettings.RecentFiles.Where(other => !other.Equals(file, StringComparison.OrdinalIgnoreCase));
         SaveLoadingSettings(_loadingSettings with { RecentFiles = others.Prepend(file).Take(MaxRecentFiles).ToArray() });
     }

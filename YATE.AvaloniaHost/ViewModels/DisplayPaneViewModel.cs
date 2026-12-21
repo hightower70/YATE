@@ -11,6 +11,7 @@ public sealed class DisplayPaneViewModel : ViewModelBase
 
     private object? _videoSource;
     private bool _isMouseCaptureEnabled;
+    private string? _notice;
 
     public object? VideoSource
     {
@@ -22,6 +23,13 @@ public sealed class DisplayPaneViewModel : ViewModelBase
     {
         get => _isMouseCaptureEnabled;
         set => SetProperty(ref _isMouseCaptureEnabled, value);
+    }
+
+    /// <summary>A message over the picture.</summary>
+    public string? Notice
+    {
+        get => _notice;
+        set => SetProperty(ref _notice, value);
     }
 
     public void RefreshVideoSource()

@@ -19,10 +19,10 @@ public partial class TextPromptDialog : Window
 
     public TextPromptDialog(string title, string prompt, string initialValue = "")
     {
-        Title = title;
         Prompt = prompt;
         Value = initialValue;
         InitializeComponent();
+        Title = title;
         DataContext = this;
 
         // Focus the box and pre-select the name (excluding extension) once shown.

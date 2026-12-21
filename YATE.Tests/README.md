@@ -13,7 +13,6 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `BootTests` | Every ROM boots to BASIC; a typed command runs |
 | `RegressionTests` | Exact fingerprints of memory, picture, sound and time; two identical runs match |
 | `HardwareTests` | Interrupt mode 2, readable 6845 registers, ports with several addresses, the sound interrupt |
-| `SoundTests` | Tone frequency, silence at the prompt |
 | `ProgramFileTests` | A BASIC program through a CAS file and back |
 | `Z80ExerciserTests` | ZEXDOC and ZEXALL, 67 instruction groups each |
 | `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
@@ -27,6 +26,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 | `SoundTests` | Pitch, loudness and silence, and that the TVC and the sound chips make no false tones |
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
+| `SavedGameTests` | Named saves of each game, any name as a file name, the volume |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |

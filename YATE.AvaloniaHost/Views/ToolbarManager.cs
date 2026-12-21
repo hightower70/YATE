@@ -57,6 +57,22 @@ internal sealed class ToolbarManager
 
     public void SetVisible(Toolbar toolbar, bool isVisible) => Place(toolbar, GetPlacement(toolbar) with { IsVisible = isVisible });
 
+    /// <summary>For a time in which the floating toolbars would be in the way.</summary>
+    public void SetFloatingVisible(bool isVisible)
+    {
+        foreach (Window window in _windows.Values)
+        {
+            if (isVisible)
+            {
+                window.Show(_owner);
+            }
+            else
+            {
+                window.Hide();
+            }
+        }
+    }
+
     private void Place(Toolbar toolbar, ToolbarPlacement placement)
     {
         (toolbar.Parent as Panel)?.Children.Remove(toolbar);

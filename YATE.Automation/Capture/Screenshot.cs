@@ -46,6 +46,18 @@ public sealed class Screenshot
 
     public byte[] ToPng() => PngWriter.Write(_pixels, Width, Height);
 
+    /// <summary>With every line twice, as high as the display.</summary>
+    public byte[] ToPngAsDisplayed()
+    {
+        var pixels = new int[2 * _pixels.Length];
+        for (int y = 0; y < 2 * Height; y++)
+        {
+            Array.Copy(_pixels, y / 2 * Width, pixels, y * Width, Width);
+        }
+
+        return PngWriter.Write(pixels, Width, 2 * Height);
+    }
+
     /// <summary>Says in words where this picture differs from an earlier one.</summary>
     public string DescribeChanges(Screenshot? earlier)
     {

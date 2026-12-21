@@ -195,6 +195,7 @@ public partial class MainWindow : Window
         ConnectLanguageModel();
         InitializeLoading();
         InitializeToolbars();
+        InitializeEverydayControls();
         ShowRunState(isRunning: false);
         Opened += (_, _) =>
         {
@@ -964,7 +965,8 @@ public partial class MainWindow : Window
 
     private void SaveWindowPlacement()
     {
-        WindowState state = WindowState == WindowState.Minimized ? WindowState.Normal : WindowState;
+        WindowState state = _stateBeforeFullScreen ?? WindowState;
+        state = state == WindowState.Minimized ? WindowState.Normal : state;
         WindowPlacement placement = new(
             state,
             _normalWindowPlacement.Width,
@@ -1285,6 +1287,7 @@ public partial class MainWindow : Window
         {
             _tvcCore.Memory.ClearCartridge();
             _hasCartridgeFile = false;
+            _programName = NoProgramName;
             _session.ColdReset();
             _debugger.OnColdReset();
         }
@@ -1632,6 +1635,7 @@ public partial class MainWindow : Window
         SaveWindowPlacement();
         SaveDockLayout();
         SaveToolbars();
+        _windowPlacementSettings.SaveVolume(VolumeSlider.Value);
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -1721,6 +1725,7 @@ public partial class MainWindow : Window
                     ApplyTvcConfigurationToCore(newTvcSettings);
                     ApplyExpansionSettingsToCore(newExpansionSettings);
                     _session.ColdReset();
+                    _programName = NoProgramName;
                     _debugger.OnColdReset();
                     RefreshDisplayMouseCaptureState();
                     _audioQueue.Clear();
@@ -3439,8 +3444,9 @@ public partial class MainWindow : Window
 
     private bool IsDisplayDocumentActive()
     {
-        return _displayDocument is not null &&
-               string.Equals(_documentDock?.ActiveDockable?.Id, _displayDocument.Id, StringComparison.OrdinalIgnoreCase);
+        return _stateBeforeFullScreen is not null ||
+               (_displayDocument is not null &&
+                string.Equals(_documentDock?.ActiveDockable?.Id, _displayDocument.Id, StringComparison.OrdinalIgnoreCase));
     }
 
     private bool IsKeyboardFocusInEditableControl()

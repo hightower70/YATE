@@ -31,6 +31,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string LanguageModelElementName = "LanguageModel";
     private const string LoadingElementName = "Loading";
     private const string ToolbarsElementName = "Toolbars";
+    private const string VolumeElementName = "Volume";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -420,6 +421,37 @@ internal sealed class AvaloniaWindowPlacementSettings
             new XElement("Side", placement.Side),
             new XElement("Left", placement.X.ToString(CultureInfo.InvariantCulture)),
             new XElement("Top", placement.Y.ToString(CultureInfo.InvariantCulture)));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    /// <returns>0 to 100.</returns>
+    internal double LoadVolume()
+    {
+        const double full = 100;
+        try
+        {
+            string? volume = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(VolumeElementName)?.Value;
+
+            return Math.Clamp(ReadDouble(volume, full), 0, full);
+        }
+        catch
+        {
+            return full;
+        }
+    }
+
+    internal void SaveVolume(double volume)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        GetOrCreateElement(general, VolumeElementName).Value = volume.ToString(CultureInfo.InvariantCulture);
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);

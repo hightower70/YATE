@@ -44,6 +44,13 @@ public sealed class Toolbar : StackPanel
         {
             text.LayoutTransform = orientation == Orientation.Horizontal ? null : new RotateTransform(90);
         }
+
+        foreach (Slider slider in Children.OfType<Slider>())
+        {
+            const double length = 90;
+            slider.Orientation = orientation;
+            (slider.Width, slider.Height) = orientation == Orientation.Horizontal ? (length, double.NaN) : (double.NaN, length);
+        }
     }
 }
 

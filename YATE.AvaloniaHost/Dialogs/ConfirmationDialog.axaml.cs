@@ -16,11 +16,11 @@ public partial class ConfirmationDialog : Window
 
     public ConfirmationDialog(string title, string message, string confirmText = "OK", string cancelText = "Cancel")
     {
-        Title = title;
         Message = message;
         ConfirmText = confirmText;
         CancelText = cancelText;
         InitializeComponent();
+        Title = title;
         DataContext = this;
     }
 

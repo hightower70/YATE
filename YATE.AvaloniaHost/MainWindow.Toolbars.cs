@@ -24,7 +24,8 @@ public partial class MainWindow
         _toolbarItems = new Dictionary<string, (Toolbar, MenuItem)>
         {
             ["Emulation"] = (EmulationToolbar, EmulationToolbarMenuItem),
-            ["Debug"] = (DebugToolbar, DebugToolbarMenuItem)
+            ["Debug"] = (DebugToolbar, DebugToolbarMenuItem),
+            ["Everyday"] = (EverydayToolbar, EverydayToolbarMenuItem)
         };
         ToolbarStore.Children.Clear(); // they were only declared there
         foreach ((string name, (Toolbar toolbar, MenuItem menuItem)) in _toolbarItems)

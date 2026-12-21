@@ -1,4 +1,6 @@
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
 using YATE.AvaloniaHost.Platform;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Platform;
@@ -10,10 +12,27 @@ public partial class EmulatorDisplayPane : Avalonia.Controls.UserControl
 {
     private ViewModels.DisplayPaneViewModel? _viewModel;
     private Avalonia.Point? _lastPointerPosition;
+    private readonly bool _isFullScreen;
 
     public EmulatorDisplayPane()
+        : this(isFullScreen: false)
     {
+    }
+
+    /// <param name="isFullScreen">Only the picture, as large as there is room, without the mouse.</param>
+    public EmulatorDisplayPane(bool isFullScreen)
+    {
+        _isFullScreen = isFullScreen;
         InitializeComponent();
+        if (isFullScreen)
+        {
+            Frame.Margin = Frame.BorderThickness = Surface.BorderThickness = default;
+            Resources["YateDisplayOuterBackgroundBrush"] = Resources["YateDisplaySurfaceBackgroundBrush"] = Brushes.Black;
+            Zoom.Stretch = Stretch.Uniform;
+            RenderOptions.SetBitmapInterpolationMode(DisplayImage, BitmapInterpolationMode.HighQuality);
+            Cursor = new Cursor(StandardCursorType.None);
+        }
+
         DataContextChanged += OnDataContextChanged;
         DetachedFromVisualTree += OnDetachedFromVisualTree;
     }
@@ -55,7 +74,7 @@ public partial class EmulatorDisplayPane : Avalonia.Controls.UserControl
 
     private void UpdateDisplayCursorVisibility()
     {
-        bool hideCursor = _viewModel?.IsMouseCaptureEnabled == true;
+        bool hideCursor = _isFullScreen || _viewModel?.IsMouseCaptureEnabled == true;
         DisplayImage.Cursor = hideCursor
             ? new Cursor(StandardCursorType.None)
             : new Cursor(StandardCursorType.Arrow);
