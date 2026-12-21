@@ -191,6 +191,7 @@ Each phase ends with a working emulator and a check that proves it.
 - **Tape:** the ROM's own routines load CAS, TTP and WAV files and record to WAV, in emulated time. The sound generator's interrupt now comes at the exact instruction, not at the end of a scanline, because the ROM times the tape with it.
 - **CAS files:** the assembler's CAS files had a wrong type byte, so a real TVC would have answered "Bad file". Fixed.
 - **Port log:** every IN and OUT with its time, raster position, instruction and meaning, in the window and in the `port_log` tool.
+- **Memory pictures:** any memory drawn in any graphics mode and width, for hidden video pages and sprites, in the Video Memory window and the `memory_picture` tool.
 - **Left out:** DeZog.
 
 ## 7. Risks and open points

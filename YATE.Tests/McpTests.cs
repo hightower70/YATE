@@ -50,7 +50,7 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Equal(
             [
                 "audio", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
-                "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
+                "memory_picture", "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
             ],
             tools.Select(tool => tool.Name).Order());
         Assert.All(tools, tool => Assert.NotEmpty(tool.Description));
@@ -124,6 +124,19 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Matches(@"U1:2009.* IN 58 = FF  keyboard columns$", report[3]);
         Assert.Equal(2, (await Text("port_log", ("access", "read"))).Split('\n').Length);
         Assert.Contains("No access", await Text("port_log", ("ports", "!58 !70-71")));
+    }
+
+    [Fact]
+    public async Task MemoryPicture_ShowsSpritesAndPages()
+    {
+        await Text("memory", ("action", "write"), ("address", "7000"), ("data", "81 42 24 18"));
+        CallToolResult sprite = await Call("memory_picture", ("address", "7000"), ("width", 1), ("lines", 4), ("colors", 2), ("grey", true));
+        Assert.StartsWith("7000, 1 bytes per line, 4 lines, 2 colours, enlarged 8 times. On the screen: VID0:0000.", Describe(sprite));
+        Assert.Equal("image/png", sprite.Content.OfType<ImageContentBlock>().Single().MimeType);
+        Assert.StartsWith("VID0:0000, 64 bytes per line, 240 lines", Describe(await Call("memory_picture")));
+        Assert.True((await Call("memory_picture", ("colors", 3))).IsError);
+
+        static string Describe(CallToolResult result) => result.Content.OfType<TextContentBlock>().First().Text;
     }
 
     [Fact]

@@ -1,0 +1,45 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:c="using:YATE.AvaloniaHost.Commands"
+             x:Class="YATE.AvaloniaHost.Debugging.VideoMemoryPane"
+             x:DataType="d:VideoMemoryPaneViewModel">
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="6" LineSpacing="4">
+                <CheckBox Content="Follow screen" IsChecked="{Binding IsFollowing}" MinHeight="20"
+                          ToolTip.Tip="Show the page and the place that is on the screen" />
+                <d:MemorySelector DataContext="{Binding Memory}" />
+                <TextBox x:Name="AddressBox" Width="110" Text="{Binding AddressText, Mode=OneWay}" KeyDown="OnAddressKeyDown"
+                         c:Shortcuts.Command="Pane.GoTo" c:Shortcuts.Tip="The upper left byte: address, name, register or expression, then Enter" />
+                <NumericUpDown Value="{Binding BytesPerLine}" Minimum="1" Maximum="128" FormatString="0" Width="115" ToolTip.Tip="Bytes per line: 64 on the screen, less for sprites" />
+                <ComboBox ItemsSource="{Binding Modes}" SelectedItem="{Binding Mode}" MinWidth="125" ToolTip.Tip="Graphics mode" />
+                <ComboBox ItemsSource="{Binding Zooms}" SelectedItem="{Binding Zoom}" MinWidth="60" ToolTip.Tip="Zoom">
+                    <ComboBox.ItemTemplate>
+                        <DataTemplate x:DataType="x:Int32">
+                            <TextBlock Text="{Binding StringFormat='{}{0} ×'}" />
+                        </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                </ComboBox>
+                <CheckBox Content="Grey" IsChecked="{Binding InGrey}" MinHeight="20"
+                          ToolTip.Tip="Clear greys instead of the current palette, for 2 and 4 colours" />
+            </WrapPanel>
+        </Border>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <d:MemoryPictureView x:Name="PictureView" Margin="4" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                 Picture="{Binding Picture}" Zoom="{Binding Zoom}" Selected="{Binding Selected}"
+                                 PointerMoved="OnPointerMoved" PointerExited="OnPointerExited" PointerPressed="OnPointerPressed"
+                                 DoubleTapped="OnShowMemory">
+                <d:MemoryPictureView.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Show in Memory" Click="OnShowMemory" />
+                        <MenuItem Header="Stop when the program writes here" Click="OnStopAtWrite" />
+                    </ContextMenu>
+                </d:MemoryPictureView.ContextMenu>
+            </d:MemoryPictureView>
+        </ScrollViewer>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="8,3">
+            <TextBlock Text="{Binding StatusText}" Foreground="{DynamicResource YateStatusTextBrush}" TextTrimming="CharacterEllipsis" />
+        </Border>
+    </Grid>
+</d:DebugPaneView>

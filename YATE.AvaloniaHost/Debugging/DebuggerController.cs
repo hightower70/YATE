@@ -62,13 +62,14 @@ public sealed class DebuggerController
         var watches = new WatchesPaneViewModel(this);
         var profiler = new ProfilerPaneViewModel(this);
         var portLog = new PortLogPaneViewModel(this);
+        var videoMemory = new VideoMemoryPaneViewModel(this);
         Panes =
         [
-            .. disassemblies, new ListingPaneViewModel(this), .. memories,
+            .. disassemblies, new ListingPaneViewModel(this), .. memories, videoMemory,
             breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), profiler, portLog
         ];
 
-        _livePanes = [.. memories, watches, breakpoints, profiler, portLog];
+        _livePanes = [.. memories, videoMemory, watches, breakpoints, profiler, portLog];
         _liveTimer = new DispatcherTimer { Interval = LiveInterval };
         _liveTimer.Tick += (_, _) => RefreshLivePanes();
 

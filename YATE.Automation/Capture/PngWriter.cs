@@ -44,6 +44,24 @@ public static class PngWriter
         return png.ToArray();
     }
 
+    /// <summary>Repeats every pixel in both directions.</summary>
+    public static int[] Enlarge(int[] pixels, int width, int scale)
+    {
+        if (scale == 1)
+        {
+            return pixels;
+        }
+
+        int newWidth = width * scale;
+        var enlarged = new int[pixels.Length * scale * scale];
+        for (int i = 0; i < enlarged.Length; i++)
+        {
+            enlarged[i] = pixels[i / newWidth / scale * width + i % newWidth / scale];
+        }
+
+        return enlarged;
+    }
+
     private static void WriteChunk(Stream stream, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
     {
         Span<byte> number = stackalloc byte[4];

@@ -80,6 +80,9 @@ public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
     }
 
     public byte[] VisibleVideoMemory { get; private set; }
+
+    /// <summary>The number of the page on the screen, 0 to 3.</summary>
+    public int VisibleVideoPage => Array.IndexOf(_videoMemory, VisibleVideoMemory);
     public bool IsCartridgeLoaded => _isCartridgeBufferLoaded || _cartridgeMemoryReader is not null;
 
     /// <summary>Counts the changes of the RAM that the running program did not make.</summary>

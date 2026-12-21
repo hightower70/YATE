@@ -1,6 +1,8 @@
 using System.ComponentModel;
 using System.Globalization;
+using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using YATE.Automation.Capture;
 using YATE.Automation.Debugging;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
@@ -9,7 +11,7 @@ using YATE.Core.Emulation.States;
 
 namespace YATE.Automation.Mcp;
 
-/// <summary>The tools for going back in time, saved states, the profiler, the port log and the tape.</summary>
+/// <summary>The tools for going back in time, saved states, the profiler, the port log, pictures of the memory and the tape.</summary>
 public sealed partial class TvcTools
 {
     [McpServerTool(Name = "go_back", Destructive = true)]
@@ -129,6 +131,44 @@ public sealed partial class TvcTools
             default:
                 throw new ArgumentException($"Unknown action '{action}'.");
         }
+    }, cancellationToken);
+
+    [McpServerTool(Name = "memory_picture")]
+    [Description("Memory drawn as graphics: a video page that is not on the screen, or sprites and character sets anywhere. A byte is 8 dots wide in every graphics mode. Small pictures are enlarged.")]
+    public Task<IEnumerable<ContentBlock>> DrawMemory(
+        [Description("The upper left byte: address, symbol or bank, such as VID1:0000. Default: the start of the screen")] string? address = null,
+        [Description("Bytes per line: 64 on the screen, the width of a sprite for sprites")] int width = MemoryPicture.ScreenBytesPerLine,
+        [Description("Number of lines; the screen has 240")] int lines = 240,
+        [Description("2, 4 or 16, or 0 for the current graphics mode")] int colors = 0,
+        [Description("Greys instead of the current palette, for 2 and 4 colours")] bool grey = false,
+        [Description("Also save the PNG to this file")] string? path = null,
+        CancellationToken cancellationToken = default) => Do<IEnumerable<ContentBlock>>(() =>
+    {
+        CheckRange(width, 1, MemoryPicture.MaxBytesPerLine, nameof(width));
+        CheckRange(lines, 1, MemoryPicture.MaxLines, nameof(lines));
+        int? mode = colors switch
+        {
+            0 => null,
+            2 => 0,
+            4 => 1,
+            16 => 2,
+            _ => throw new ArgumentException("colors is 0, 2, 4 or 16.")
+        };
+        PortableTvcCore core = _machine.Core;
+        TvcAddress place = address is null
+            ? new TvcAddress((ushort)core.Video.StartOffset, TvcBank.Vid0 + core.Memory.VisibleVideoPage)
+            : _machine.Program.ParseAddress(address);
+        var view = new MemoryView(core.Memory, place.Bank, place.Page);
+        ushort first = view.Find(place) ?? throw new ArgumentException($"There is no memory at {place}.");
+        MemoryPicture picture = MemoryPicture.Take(core, view, first, width, lines, mode, grey);
+
+        int scale = Math.Clamp(Math.Min(512 / picture.Width, 1024 / picture.Lines), 1, 8);
+        byte[] png = PngWriter.Write(PngWriter.Enlarge(picture.Pixels, picture.Width, scale), picture.Width * scale, picture.Lines * scale);
+        Save(path, ".png", png);
+        string text = $"{place}, {picture.BytesPerLine} bytes per line, {picture.Lines} lines, {2 << picture.Mode switch { 0 => 0, 1 => 1, _ => 3 }} colours, " +
+            $"enlarged {scale} times. On the screen: VID{core.Memory.VisibleVideoPage}:{core.Video.StartOffset:X4}.";
+
+        return [new TextContentBlock { Text = text }, ImageContentBlock.FromBytes(png, "image/png")];
     }, cancellationToken);
 
     [McpServerTool(Name = "port_log")]

@@ -50,6 +50,10 @@ public sealed class PortableTvcVideo : IPortableTvcState
         return (bits >> 6 & 1) << 3 | (bits >> 4 & 1) << 2 | (bits >> 2 & 1) << 1 | (bits & 1);
     });
 
+    private static readonly int[] s_twoGreys = [unchecked((int)0xff000000), unchecked((int)0xffffffff)];
+    private static readonly int[] s_fourGreys =
+        [unchecked((int)0xff000000), unchecked((int)0xff606060), unchecked((int)0xffa8a8a8), unchecked((int)0xffffffff)];
+
     private readonly int[] _tvcColors =
     {
         unchecked((int)0xff000000), unchecked((int)0xff000080), unchecked((int)0xff800000), unchecked((int)0xff800080),
@@ -132,6 +136,11 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
     /// <summary>The values of ports 60h to 63h.</summary>
     public ReadOnlySpan<byte> PalettePorts => _palettePorts;
+
+    /// <summary>The offset of the upper left byte of the screen in its video page.</summary>
+    public int StartOffset =>
+        s_videoMemoryAddressLookup[(_registers[MC6845_STARTADDRHI] & 0x3f) << 8 | _registers[MC6845_STARTADDRLO]] & (VideoMemoryAddressCount - 1);
+
     public byte[] M6845Registers => _registers;
     public byte M6845RegisterAddress => _registerAddress;
     public TvcInterruptMarkerMode InterruptMarkerMode
@@ -814,6 +823,34 @@ public sealed class PortableTvcVideo : IPortableTvcState
             }
 
             position += CharacterPixels;
+        }
+    }
+
+    /// <summary>Draws bytes one after the other, eight pixels each, in the current colours.</summary>
+    /// <param name="mode">0, 1 and 2 have 2, 4 and 16 colours.</param>
+    /// <param name="inGrey">Use greys instead of the palette.</param>
+    internal void DrawBytes(ReadOnlySpan<byte> bytes, int mode, bool inGrey, Span<int> target)
+    {
+        uint[] pixels = mode switch
+        {
+            0 => s_graphics2Pixels,
+            1 => s_graphics4Pixels,
+            _ => s_graphics16Pixels
+        };
+        int[] colors = mode switch
+        {
+            > 1 => _tvcColors,
+            0 when inGrey => s_twoGreys,
+            1 when inGrey => s_fourGreys,
+            _ => Array.ConvertAll(_palettePorts, ColorRegisterToColor)
+        };
+        for (int i = 0; i < bytes.Length; i++)
+        {
+            uint colorNumbers = pixels[bytes[i]];
+            for (int pixel = 0; pixel < CharacterPixels; pixel++)
+            {
+                target[i * CharacterPixels + pixel] = colors[(int)(colorNumbers >> (4 * pixel)) & 0x0f];
+            }
         }
     }
 
