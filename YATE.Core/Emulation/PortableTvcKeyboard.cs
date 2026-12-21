@@ -12,6 +12,8 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
     private const int WiredRowCount = 10;
 
     private readonly byte[] _keyboardMatrix = new byte[KeyboardRowCount];
+    private readonly byte[] _pressed = new byte[KeyboardRowCount]; // the keys' switches, 1 is closed
+    private readonly byte[] _withJoysticks = new byte[KeyboardRowCount];
     private readonly PressedKey?[] _pressedKeys = new PressedKey?[PressedKeyCount];
     private byte _selectedRow;
     private Func<byte>? _joystick1Provider;
@@ -52,6 +54,7 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
         }
 
         Array.Clear(_pressedKeys);
+        Array.Clear(_pressed);
     }
 
     public void KeyDown(HostKey key, HostKeyModifiers modifiers) => KeyDown(key, modifiers, KeyboardMap.Characters);
@@ -93,18 +96,20 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
 
     private void PortRead58H(ushort address, ref byte data)
     {
-        // Joystick 1 is on row 8, Joystick 2 is on row 9
-        if (_selectedRow == 8 && _joystick1Provider != null)
+        // Joystick 1 is on row 8, joystick 2 on row 9. Their switches are in the same matrix, so they connect rows and
+        // columns like the keys do.
+        byte joystick1 = (byte)~(_joystick1Provider?.Invoke() ?? 0xff);
+        byte joystick2 = (byte)~(_joystick2Provider?.Invoke() ?? 0xff);
+        if ((joystick1 | joystick2) == 0)
         {
-            data = (byte)(_keyboardMatrix[_selectedRow] & _joystick1Provider());
-        }
-        else if (_selectedRow == 9 && _joystick2Provider != null)
-        {
-            data = (byte)(_keyboardMatrix[_selectedRow] & _joystick2Provider());
+            data = _keyboardMatrix[_selectedRow];
         }
         else
         {
-            data = _keyboardMatrix[_selectedRow];
+            Array.Copy(_pressed, _withJoysticks, KeyboardRowCount);
+            _withJoysticks[8] |= joystick1;
+            _withJoysticks[9] |= joystick2;
+            data = (byte)~GetConnectedColumns(_withJoysticks, _selectedRow);
         }
 
         if (RowFilter is not null)
@@ -115,7 +120,8 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
 
     private void UpdateKeyboardMatrix()
     {
-        byte[] pressed = new byte[KeyboardRowCount]; // 1 is a closed switch
+        byte[] pressed = _pressed;
+        Array.Clear(pressed);
         KeyboardMap.KeyModifiers modifiers = KeyboardMap.KeyModifiers.None;
         foreach (PressedKey? key in _pressedKeys)
         {

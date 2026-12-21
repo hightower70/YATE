@@ -31,6 +31,30 @@ public sealed class KeyboardTests
     }
 
     [Fact]
+    public void A_joystick_connects_rows_like_a_key()
+    {
+        byte joystick = 0xff;
+        _core.Keyboard.SetJoystickProviders(() => joystick, null);
+        Down(HostKey.T); // 2,0
+        Down(HostKey.E); // 2,1
+        Assert.Equal(0xff, ReadRow(8));
+
+        joystick = 0xff & ~0x02; // up, 8,1
+        Assert.Equal(0xff & ~0x03, ReadRow(8));
+        Assert.Equal(0xff & ~0x03, ReadRow(2));
+        Assert.Equal(0xff, ReadRow(9));
+
+        _core.Keyboard.KeyUp(HostKey.E, None);
+        Assert.Equal(0xff & ~0x02, ReadRow(8));
+        Assert.Equal(0xff & ~0x01, ReadRow(2));
+
+        // Joystick 1 and a key in its column bring in the key's row
+        Down(HostKey.D8); // 1,1
+        Assert.Equal(0xff & ~0x02, ReadRow(1));
+        Assert.Equal(0xff & ~0x02, ReadRow(8));
+    }
+
+    [Fact]
     public void Connections_can_go_over_several_keys()
     {
         Down(HostKey.D5); // 0,0
