@@ -54,6 +54,7 @@ public sealed class PortableTvcTape : IPortableTvcState
     public bool IsPlaying => _isPlaying;
     public bool IsRecording => _isRecording;
     public bool IsMotorOn => _isMotorOn;
+    public bool IsMoving => _isMotorOn && (_isPlaying || _isRecording);
     public bool HasRecording => _recordedRuns > 0;
 
     /// <summary>In T-states since the start of the tape.</summary>

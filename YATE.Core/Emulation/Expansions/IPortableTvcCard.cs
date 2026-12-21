@@ -19,4 +19,7 @@ public interface IPortableTvcCard
     void ColdReset() => Reset();
 
     byte GetId();
+
+    /// <summary>A drive of the card is at work and the program waits for it, so the machine may run faster than usual.</summary>
+    bool IsLoading => false;
 }

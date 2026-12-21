@@ -336,7 +336,7 @@ public sealed class TvcDebugger
         }
 
         ReplayTo(history, place);
-        if (over && IsReturn(_core.Cpu.Registers.PC) && _core.Cpu.Registers.SP < stack &&
+        if (over && (IsReturn(_core.Cpu.Registers.PC) || _core.Cassette.IsAtCall) && _core.Cpu.Registers.SP < stack &&
             history.TryFindPreviousInstruction(out HistoryPlace last))
         {
             HistoryPlace? beforeCall = FindLast(history, last, () => _core.Cpu.Registers.SP >= stack, default);
@@ -529,7 +529,7 @@ public sealed class TvcDebugger
     {
         Z80Registers registers = _core.Cpu.Registers;
         ushort pc = registers.PC;
-        bool returns = _goal == GoalKind.Return && IsReturn(pc);
+        bool returns = _goal == GoalKind.Return && (IsReturn(pc) || _core.Cassette.IsAtCall);
         ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
         _instructionAddress = pc;
         if (_trace.Length > 0)

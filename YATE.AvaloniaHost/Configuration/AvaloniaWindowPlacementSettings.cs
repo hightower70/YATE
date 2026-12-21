@@ -29,6 +29,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string BasicEditorElementName = "BasicEditor";
     private const string DebuggerElementName = "Debugger";
     private const string LanguageModelElementName = "LanguageModel";
+    private const string LoadingElementName = "Loading";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -380,6 +381,41 @@ internal sealed class AvaloniaWindowPlacementSettings
         SetElementValue(model, "Token", settings.Token);
         SetElementValue(model, "Folder", settings.Folder);
         SetElementValue(model, "AllowCommands", settings.AllowCommands.ToString(CultureInfo.InvariantCulture));
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    internal LoadingSettings LoadLoadingSettings()
+    {
+        try
+        {
+            XElement? loading = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(LoadingElementName);
+
+            return new LoadingSettings(
+                loading?.Element("CassetteFolder")?.Value ?? string.Empty,
+                ReadBool(loading?.Element("FullSpeed")?.Value, LoadingSettings.Default.FullSpeed),
+                loading?.Elements("RecentFile").Select(file => file.Value).ToArray() ?? []);
+        }
+        catch
+        {
+            return LoadingSettings.Default;
+        }
+    }
+
+    internal void SaveLoadingSettings(LoadingSettings settings)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        GetOrCreateElement(general, LoadingElementName).ReplaceNodes(
+            new XElement("CassetteFolder", settings.CassetteFolder),
+            new XElement("FullSpeed", settings.FullSpeed.ToString(CultureInfo.InvariantCulture)),
+            settings.RecentFiles.Select(file => new XElement("RecentFile", file)));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);
@@ -1223,6 +1259,14 @@ public readonly record struct CpmDiskImageEditorSettings(
     PortableCpmDiskFormat? Format)
 {
     public static CpmDiskImageEditorSettings Default => new(string.Empty, null);
+}
+
+/// <param name="CassetteFolder">Where LOAD and SAVE work, or empty for the tape.</param>
+/// <param name="FullSpeed">While a tape or a disk moves.</param>
+/// <param name="RecentFiles">The newest first.</param>
+internal sealed record LoadingSettings(string CassetteFolder, bool FullSpeed, IReadOnlyList<string> RecentFiles)
+{
+    public static LoadingSettings Default { get; } = new(string.Empty, true, []);
 }
 
 public readonly record struct AvaloniaBasicEditorSettings(bool AutoSync)

@@ -103,6 +103,8 @@ public partial class MainWindow : Window
     private long _droppedVideoFrames;
     private WindowPlacement _normalWindowPlacement = WindowPlacement.Default;
     private AvaloniaThemeMode _themeMode;
+    private bool _hasCartridgeFile;
+    private volatile StatusMessage? _statusMessage;
 
     public MainWindow()
     {
@@ -113,7 +115,7 @@ public partial class MainWindow : Window
         _audioQueue = _session.AudioQueue;
         _session.FrameReady += QueueVideoFrame;
         _session.Started += ShowChangedRunState;
-        _session.StatusDue += () => QueueDiagnosticsUpdate(BuildDiagnosticsSnapshot("Running"));
+        _session.StatusDue += () => QueueDiagnosticsUpdate(BuildDiagnosticsSnapshot(_statusMessage is { } message && Environment.TickCount64 < message.Until ? message.Text : "Running"));
         _session.DebugStopped += OnDebugStopped;
         _session.AudioFailed += ex => Dispatcher.UIThread.Post(() => UpdateDiagnosticsPanel($"Audio failed: {ex.Message}"));
         _windowPlacementSettings = new AvaloniaWindowPlacementSettings(AvaloniaSettingsPathProvider.GetConfigFileName());
@@ -191,6 +193,7 @@ public partial class MainWindow : Window
         RenderVideoFrame();
         UpdateDiagnosticsPanel("Portable core ready");
         ConnectLanguageModel();
+        InitializeLoading();
     }
 
     private void OnActivated(object? sender, EventArgs e)
@@ -930,6 +933,7 @@ public partial class MainWindow : Window
     private void OnDeactivated(object? sender, EventArgs e)
     {
         WindowFrame.BorderBrush = GetThemeBrush("YateWindowBorderInactiveBrush", "#FF999999");
+        ReleaseKeysInTvc();
     }
 
     private void LoadWindowPlacement()
@@ -1246,15 +1250,12 @@ public partial class MainWindow : Window
             using MemoryStream memoryStream = new();
             await stream.CopyToAsync(memoryStream);
 
-            lock (_coreLock)
+            InsertCartridge(memoryStream.ToArray());
+            if (file.TryGetLocalPath() is { } fileName)
             {
-                _tvcCore.Memory.LoadCartridge(memoryStream.ToArray());
-                _session.ColdReset();
-                _debugger.OnColdReset();
+                AddRecentFile(fileName);
             }
 
-            _audioQueue.Clear();
-            RenderVideoFrame();
             UpdateDiagnosticsPanel($"Cartridge loaded: {file.Name}");
         }
         catch (Exception ex)
@@ -1274,6 +1275,7 @@ public partial class MainWindow : Window
         lock (_coreLock)
         {
             _tvcCore.Memory.ClearCartridge();
+            _hasCartridgeFile = false;
             _session.ColdReset();
             _debugger.OnColdReset();
         }
@@ -1387,11 +1389,13 @@ public partial class MainWindow : Window
                 }
 
                 _tvcCore.Memory.LoadProgram(storage);
+                _tvcCore.Cassette.ProgramFile = fileName;
                 var after = _tvcCore.Memory.GetBasicProgramPointers();
                 lomem = after.Lomem;
                 top = after.Top;
             }
 
+            AddRecentFile(fileName);
             UpdateDiagnosticsPanel($"BASIC program loaded: {Path.GetFileName(fileName)} ({storage.Length} bytes, LOMEM=0x{lomem:X4} TOP=0x{top:X4})");
         }
         catch (TvcBasicException ex)
@@ -1555,8 +1559,10 @@ public partial class MainWindow : Window
             lock (_coreLock)
             {
                 _tvcCore.Memory.LoadProgram(storage);
+                _tvcCore.Cassette.ProgramFile = fileName;
             }
 
+            AddRecentFile(fileName);
             UpdateDiagnosticsPanel($"{sourceName} loaded: {Path.GetFileName(fileName)}");
 
             if (autostart)
@@ -2936,6 +2942,8 @@ public partial class MainWindow : Window
 
     private void UpdateDiagnosticsPanel(string status)
     {
+        const int visibleMilliseconds = 4000; // while the machine runs
+        _statusMessage = new StatusMessage(status, Environment.TickCount64 + visibleMilliseconds);
         DiagnosticsSnapshot snapshot;
         lock (_coreLock)
         {
@@ -3274,6 +3282,8 @@ public partial class MainWindow : Window
         bool IsVisibleByDefault,
         Func<Control> CreateContent);
 
+    private sealed record StatusMessage(string Text, long Until);
+
     private sealed record ResolvedExpansionConfig(
         string ExpansionId,
         string DisplayName,
@@ -3314,6 +3324,20 @@ public partial class MainWindow : Window
     private void OnPreviewKeyUp(object? sender, KeyEventArgs e)
     {
         HandleDisplayDocumentKeyInput(isDown: false, e);
+    }
+
+    /// <summary>Another window gets the messages that these keys go up.</summary>
+    private void ReleaseKeysInTvc()
+    {
+        lock (_coreLock)
+        {
+            foreach (Key key in _keysDownInTvc)
+            {
+                _tvcCore.Keyboard.KeyUp(IsPauseBreakKey(key) ? HostKey.Escape : AvaloniaHostKeyMapper.ToHostKey(key), HostKeyModifiers.None);
+            }
+        }
+
+        _keysDownInTvc.Clear();
     }
 
     private void HandleDisplayDocumentKeyInput(bool isDown, KeyEventArgs e)

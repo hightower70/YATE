@@ -296,6 +296,8 @@ namespace YATE.Expansion.HBF
     #endregion
 
 
+    public bool IsLoading => (m_fdc_status & StatusFlags.BUSY) != 0;
+
     public HbfCard(HbfCardSettings settings, IExpansionHostServices hostServices)
     {
       Reset();

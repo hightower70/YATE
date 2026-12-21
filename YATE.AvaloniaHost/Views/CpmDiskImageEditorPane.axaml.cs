@@ -632,6 +632,7 @@ public partial class CpmDiskImageEditorPane : UserControl
 
     private async void OnDrop(object? sender, DragEventArgs e)
     {
+        e.Handled = true; // before the first await, or the main window would start the file
         if (ViewModel is null)
         {
             return;
@@ -644,7 +645,6 @@ public partial class CpmDiskImageEditorPane : UserControl
             .ToArray() ?? [];
 
         await ImportFilesAsync(fileNames);
-        e.Handled = true;
     }
 
     private async Task ImportFilesAsync(string[] fileNames)

@@ -13,7 +13,6 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
 
     private byte _dataRegister;
     private int _dstrb;
-    private int _nack;
     private ulong _timestamp;
     private StreamWriter? _logWriter;
 
@@ -28,8 +27,7 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
         ports.AddPortWriter(0x06, PortWrite06H);
         ports.AddPortReset(0x06, PortReset06H);
 
-        ports.AddPortReader(0x5b, PortRead5BH);
-        ports.AddPortReset(0x5b, PortReset5BH);
+        ports.AddPortReader(0x59, PortRead59H);
 
         Reset();
     }
@@ -69,7 +67,6 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
     {
         _dataRegister = 0;
         _dstrb = 1;
-        _nack = 1;
         _timestamp = 0;
     }
 
@@ -77,7 +74,7 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
     {
         archive.Sync(ref _dataRegister);
         archive.Sync(ref _dstrb);
-        archive.Sync(ref _nack);
+        archive.Sync(0); // keeps the format of the saved states
         archive.Sync(ref _timestamp);
         string line = archive.Sync(_lineBuffer.ToString());
         _lineBuffer.Clear().Append(line);
@@ -107,7 +104,6 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
         {
             WriteCharacter(_dataRegister);
             _timestamp = _getCpuTicks();
-            _nack = 1;
         }
 
         _dstrb = dstrb;
@@ -118,20 +114,13 @@ public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
         _dstrb = 1;
     }
 
-    private void PortRead5BH(ushort address, ref byte data)
+    /// <summary>The ROM waits for bit 7 before it sends a character.</summary>
+    private void PortRead59H(ushort address, ref byte data)
     {
-        if (_getCpuTicks() - _timestamp > _ackDelay)
+        if (_getCpuTicks() - _timestamp <= _ackDelay)
         {
-            _nack = 0;
+            data &= 0x7f;
         }
-
-        data = (byte)((data & 0x7f) | (_nack != 0 ? 0x80 : 0));
-    }
-
-    private void PortReset5BH()
-    {
-        _nack = 1;
-        _timestamp = _getCpuTicks();
     }
 
     private void WriteCharacter(byte value)

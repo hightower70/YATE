@@ -38,6 +38,9 @@ public sealed class StateArchive
 
     public bool IsLoading { get; }
 
+    /// <summary>Everything has been loaded.</summary>
+    public bool IsAtEnd => _position == _length;
+
     /// <summary>What has been saved.</summary>
     public byte[] ToArray() => _data.AsSpan(0, _length).ToArray();
 

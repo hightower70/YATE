@@ -45,7 +45,10 @@ public sealed class CardHardwareTests : IDisposable
         SeekTrack(physicalTrack, track, side);
         Assert.Equal(0, TransferSector(0xa0, sector, i => WritePort(3, (byte)(i * 3))));
         byte[] read = new byte[512];
-        Assert.Equal(0, TransferSector(0x80, sector, i => read[i] = ReadPort(3)));
+        Assert.False(_core.IsLoading);
+        bool isLoading = false;
+        Assert.Equal(0, TransferSector(0x80, sector, i => (read[i], isLoading) = (ReadPort(3), _core.IsLoading)));
+        Assert.True(isLoading);
 
         byte[] expected = [.. Enumerable.Range(0, 512).Select(i => (byte)(i * 3))];
         int position = ((track * sides + side) * 9 + sector - 1) * 512;

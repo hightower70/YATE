@@ -49,6 +49,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Sound = new PortableTvcSound(Ports, Interrupt, () => Cpu.TotalTState);
         Printer = new PortableTvcPrinter(Ports, () => Cpu.TotalTState, MicrosecToCpuTicks);
         Tape = new PortableTvcTape(Ports, () => Cpu.TotalTState);
+        Cassette = new PortableTvcHostCassette(this);
         Expansions = new PortableTvcExpansionManager(this);
         CardSlots = new PortableTvcCardSlotManager(this);
         Memory.SetCardSlots(CardSlots);
@@ -75,6 +76,7 @@ public sealed class PortableTvcCore : IPortableTvcState
     public PortableTvcSound Sound { get; }
     public PortableTvcPrinter Printer { get; }
     public PortableTvcTape Tape { get; }
+    public PortableTvcHostCassette Cassette { get; }
     public PortableTvcHostInput HostInput { get; } = new();
     public PortableTvcExpansionManager Expansions { get; }
     public PortableTvcCardSlotManager CardSlots { get; }
@@ -103,6 +105,9 @@ public sealed class PortableTvcCore : IPortableTvcState
         }
     }
 
+    /// <summary>A tape or a disk moves, so the user only waits.</summary>
+    public bool IsLoading => Tape.IsMoving || CardSlots.IsLoading;
+
     public ulong TotalTStates => Cpu.TotalTState;
     public ulong FrameTStates => CpuClock / FramesPerSecond;
 
@@ -117,6 +122,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Video.Reset();
         Sound.Reset();
         Tape.Reset();
+        Cassette.Reset();
         if (isPowerOn)
         {
             CardSlots.ColdReset();
@@ -255,7 +261,9 @@ public sealed class PortableTvcCore : IPortableTvcState
             _instructionTStates = 0;
         }
 
-        _instructionTStates += Cpu.Step() + AddLostTStates();
+        uint hostTStates = Cpu.InstructionDone ? Cassette.TryCall() : 0;
+        Cpu.TotalTState += hostTStates;
+        _instructionTStates += (hostTStates > 0 ? hostTStates : Cpu.Step()) + AddLostTStates();
         if (Cpu.InstructionDone)
         {
             if (ExecutionHistorySnapshotsEnabled)
@@ -375,6 +383,15 @@ public sealed class PortableTvcCore : IPortableTvcState
         archive.Sync(ref _instructionTStates);
         SyncClockStretching(archive);
         Expansions.SyncState(archive);
+        if (!archive.IsLoading || !archive.IsAtEnd)
+        {
+            Cassette.SyncState(archive);
+        }
+        else
+        {
+            Cassette.Reset(); // a state saved before the cassette existed
+        }
+
         if (archive.IsLoading)
         {
             Video.RedrawAll(); // now that the cards have their part of the picture

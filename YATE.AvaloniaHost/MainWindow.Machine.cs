@@ -39,23 +39,27 @@ public partial class MainWindow
 
     private async void OnLoadStateMenuItemClick(object? sender, RoutedEventArgs e)
     {
-        if (await PickFileToOpenAsync("Load State", StateFiles) is { } file)
+        if (await PickFileToOpenAsync("Load State", StateFiles) is { } file && LoadState(file))
         {
-            LoadState(file);
+            AddRecentFile(file);
         }
     }
 
-    private void LoadState(string file)
+    private bool LoadState(string file)
     {
         bool wasRunning = PauseForUser();
         try
         {
             _session.LoadState(File.ReadAllBytes(file));
             ShowMoment($"State loaded: {Path.GetFileName(file)}");
+
+            return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or NotSupportedException)
         {
             UpdateDiagnosticsPanel($"State not loaded: {ex.Message}");
+
+            return false;
         }
         finally
         {
@@ -106,6 +110,8 @@ public partial class MainWindow
             TapeStopMenuItem.IsEnabled = tape.IsPlaying || tape.IsRecording;
             TapeSaveMenuItem.IsEnabled = tape.HasRecording;
         }
+
+        ShowCassetteFolder();
     }
 
     private async void OnTapeInsertClick(object? sender, RoutedEventArgs e)

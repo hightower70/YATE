@@ -21,6 +21,8 @@ yate mcp --folder D:\Projects\MyGame
 
 `yate --help` lists all options. Exit codes: 0 done, 1 build failed, 2 wrong usage, 3 cannot load or run, 4 `--until` not reached, so `run` can be used as a test in scripts.
 
+A program finds its other parts beside its file, also inside the same ZIP file or disk image. With `--cassette <folder>` LOAD and SAVE use the CAS files of that folder.
+
 The emulator runs as fast as it can, and the same input always gives the same result.
 
 ## With a language model

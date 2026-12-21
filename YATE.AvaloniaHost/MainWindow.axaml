@@ -107,6 +107,10 @@
                           Background="{DynamicResource YatePanelBackgroundBrush}"
                           Foreground="{DynamicResource YateStatusTextBrush}">
                         <MenuItem Header="_File">
+                            <MenuItem x:Name="RecentMenuItem" Header="_Recent Programs" SubmenuOpened="OnRecentMenuOpened">
+                                <MenuItem Header="None yet" IsEnabled="False" />
+                            </MenuItem>
+                            <Separator />
                             <MenuItem Header="Cartridge _Load..." Click="OnCartridgeLoadMenuItemClick" />
                             <MenuItem Header="Cartridge _Remove" Click="OnCartridgeRemoveMenuItemClick" />
                             <Separator />
@@ -140,6 +144,11 @@
                                 <Separator />
                                 <MenuItem Header="Re_cord on an Empty Tape" Click="OnTapeRecordClick" />
                                 <MenuItem x:Name="TapeSaveMenuItem" Header="Sa_ve Recording..." Click="OnTapeSaveClick" />
+                                <Separator />
+                                <MenuItem x:Name="CassetteFolderMenuItem" Header="Use a _Folder for LOAD and SAVE..." Click="OnCassetteFolderClick" />
+                                <MenuItem x:Name="CassetteFolderOffMenuItem" Header="Stop _Using the Folder" Click="OnCassetteFolderOffClick" />
+                                <Separator />
+                                <MenuItem x:Name="FastLoadingMenuItem" Header="Full Speed _While Loading" Click="OnFastLoadingClick" />
                             </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Debug">

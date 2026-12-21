@@ -39,6 +39,7 @@ const string Usage =
       --entry <address>     First instruction of machine code. Default: the start of the program.
       --rom <1.2|2.1|2.2>   ROM version. Default: 2.2.
       --model <name>        32k, 64k, 64k_paging or 64k_plus. Default: 64k.
+      --cassette <folder>   LOAD and SAVE use the CAS files of this folder. Without it a program can only load files beside it.
       --clock-stretching    The CPU waits for the video memory, as in the real machine.
       --profile             Print the routines that took the most time.
       --save-state <file>   Save the machine at the end, to go on from there with yate run.
@@ -111,7 +112,7 @@ async Task<int> RunAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state"],
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette"],
         ["--text", "--notes", "--clock-stretching", "--profile"]);
     string file = options.RequiredFile;
     string extension = Path.GetExtension(file).ToLowerInvariant();
@@ -130,6 +131,14 @@ async Task<int> RunAsync(string[] arguments)
         options.Get("--rom") is { } rom ? TvcMachine.ParseRom(rom) : PortableTvcRomVersion.Basic22,
         options.Get("--model") is { } model ? TvcMachine.ParseModel(model) : PortableTvcHardwareVersion.Tvc64k);
     machine.Core.ClockStretchingEnabled = options.Has("--clock-stretching");
+    machine.Core.Cassette.Message += Console.Error.WriteLine;
+    if (options.Get("--cassette") is { } folder)
+    {
+        machine.Core.Cassette.Folder = Directory.Exists(folder)
+            ? Path.GetFullPath(folder)
+            : throw new DirectoryNotFoundException($"The folder {folder} does not exist.");
+    }
+
     if (build is not null || extension == ".bin")
     {
         IReadOnlyList<LoadSegment> segments = build?.Segments ??

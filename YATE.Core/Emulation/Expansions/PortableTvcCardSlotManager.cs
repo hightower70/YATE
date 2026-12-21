@@ -68,6 +68,8 @@ public sealed class PortableTvcCardSlotManager
         }
     }
 
+    public bool IsLoading => Array.Exists(_cards, card => card?.IsLoading == true);
+
     public void Reset()
     {
         foreach (IPortableTvcCard card in _cards)

@@ -28,6 +28,8 @@ public sealed class EmulatorSession : IDisposable
     private const int AudioStartPrefillSampleFrames = PortableTvcSound.DefaultSampleRate / 10;
     private const int KeyFrames = TypedKey.DefaultFrames;
     private const int QuickStepFrames = 5;
+    private const int LoadingPauseFrames = 10; // a program works for a moment between two sectors of a disk
+    private const int TapePauseFrames = 50;    // the ROM also stops the tape between two blocks
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
     /// <summary>Somebody waits while the machine runs in real time.</summary>
@@ -43,6 +45,10 @@ public sealed class EmulatorSession : IDisposable
     private Thread? _thread;
     private TypedKey _typedKey;
     private int _typedKeyFrame;
+    private int _loadingFrames;
+    private bool _isFast;
+    private bool _runsAfterTape;
+    private int _tapePauseFrames;
 
     public EmulatorSession(PortableTvcCore? core = null)
     {
@@ -99,6 +105,12 @@ public sealed class EmulatorSession : IDisposable
 
     /// <summary>Skip the start-up logo after the next <see cref="ColdReset"/>.</summary>
     public bool FastBootEnabled { get; set; }
+
+    /// <summary>
+    /// Do not wait for the clock, and be silent, while a tape or a disk moves. The machine sees no difference. For
+    /// <see cref="Start"/>; the other ways to run are always fast.
+    /// </summary>
+    public bool FastLoadingEnabled { get; set; }
 
     /// <summary>The machine was reset cold and has not yet been taken to the BASIC prompt.</summary>
     public bool IsFastBootPending => _fastBoot is not null;
@@ -565,6 +577,19 @@ public sealed class EmulatorSession : IDisposable
         }
     }
 
+    /// <summary>
+    /// Types LOAD for the tape in the recorder, and RUN when it is loaded, unless the program starts itself.
+    /// </summary>
+    public void LoadTapeAndRun()
+    {
+        lock (SyncRoot)
+        {
+            TypeKeys(HostKey.L, HostKey.O, HostKey.A, HostKey.D, HostKey.Return);
+            _runsAfterTape = true;
+            _tapePauseFrames = -1;
+        }
+    }
+
     /// <summary>Some keys given to <see cref="TypeKeys(IEnumerable{TypedKey})"/> are still to be pressed or released.</summary>
     public bool IsTyping => _typedKeys.Count > 0 || _typedKeyFrame > 0;
 
@@ -600,6 +625,7 @@ public sealed class EmulatorSession : IDisposable
     {
         IHostAudioOutput? audio = _audioOutput;
         DebugStop? stop = null;
+        _isFast = false;
         try
         {
             CompleteFastBoot(cancellationToken);
@@ -613,6 +639,7 @@ public sealed class EmulatorSession : IDisposable
         finally
         {
             audio?.Stop();
+            _isFast = false;
         }
 
         // If Stop was called at the same moment, the caller already knows that the machine is stopped.
@@ -668,7 +695,11 @@ public sealed class EmulatorSession : IDisposable
     {
         if (frameCompleted)
         {
-            AudioQueue.Enqueue(Core.Sound.FrameSamples);
+            if (!_isFast)
+            {
+                AudioQueue.Enqueue(Core.Sound.FrameSamples);
+            }
+
             AudioFrameReady?.Invoke(Core.Sound.FrameSamples);
         }
     }
@@ -716,9 +747,10 @@ public sealed class EmulatorSession : IDisposable
         while (!cancellationToken.IsCancellationRequested)
         {
             long now = Stopwatch.GetTimestamp();
-            bool frameDue = audioClocked
-                ? AudioQueue.BufferedSampleFrames < AudioTargetBufferedSampleFrames
-                : now >= nextFrame;
+            bool isPictureDue = now >= nextFrame;
+            bool frameDue = _isFast || audioClocked
+                ? _isFast || AudioQueue.BufferedSampleFrames < AudioTargetBufferedSampleFrames
+                : isPictureDue;
             bool statusDue = now >= nextStatus;
             if (!frameDue && !statusDue)
             {
@@ -728,9 +760,14 @@ public sealed class EmulatorSession : IDisposable
 
             if (frameDue)
             {
-                // After a long pause of the host, continue from now instead of catching up.
-                nextFrame = Math.Max(nextFrame + frameInterval, now - frameInterval);
-                if (RunAndPublishFrame() is { } stop)
+                // After a long pause of the host, continue from now instead of catching up. A fast machine shows only the
+                // pictures that are due.
+                if (!_isFast || isPictureDue)
+                {
+                    nextFrame = Math.Max(nextFrame + frameInterval, now - frameInterval);
+                }
+
+                if (RunAndPublishFrame(!_isFast || isPictureDue) is { } stop)
                 {
                     return stop;
                 }
@@ -749,7 +786,7 @@ public sealed class EmulatorSession : IDisposable
         return null;
     }
 
-    private DebugStop? RunAndPublishFrame()
+    private DebugStop? RunAndPublishFrame(bool publish = true)
     {
         HostVideoFrame? frame;
         lock (SyncRoot)
@@ -767,9 +804,12 @@ public sealed class EmulatorSession : IDisposable
             {
                 frame = RunFrame().VideoFrame;
             }
+
+            _loadingFrames = Core.IsLoading ? LoadingPauseFrames : Math.Max(0, _loadingFrames - 1);
+            _isFast = FastLoadingEnabled && _loadingFrames > 0;
         }
 
-        if (frame is not null)
+        if (publish && frame is not null)
         {
             FrameReady?.Invoke(frame);
         }
@@ -804,6 +844,16 @@ public sealed class EmulatorSession : IDisposable
 
     private void AdvanceTypedKeys()
     {
+        if (_runsAfterTape && IsTapeLoaded())
+        {
+            const ushort autoStart = 0x19df + 4; // in the program's header, where LOAD keeps it
+            _runsAfterTape = false;
+            if (Core.Memory.Peek(new TvcAddress(autoStart, TvcBank.U0)) == 0)
+            {
+                TypeKeys(HostKey.R, HostKey.U, HostKey.N, HostKey.Return);
+            }
+        }
+
         if (_typedKeyFrame == 0)
         {
             if (!_typedKeys.TryDequeue(out _typedKey))
@@ -822,6 +872,20 @@ public sealed class EmulatorSession : IDisposable
         }
 
         _typedKeyFrame = (_typedKeyFrame + 1) % (_typedKey.Frames + KeyFrames);
+    }
+
+    private bool IsTapeLoaded()
+    {
+        if (Core.Tape.IsMotorOn)
+        {
+            _tapePauseFrames = 0;
+        }
+        else if (_tapePauseFrames >= 0)
+        {
+            _tapePauseFrames++;
+        }
+
+        return _tapePauseFrames > TapePauseFrames;
     }
 
     /// <summary>
@@ -853,6 +917,7 @@ public sealed class EmulatorSession : IDisposable
         // Resetting the machine has already released every key.
         _typedKeys.Clear();
         _typedKeyFrame = 0;
+        _runsAfterTape = false;
     }
 
     private void CancelFastBoot()

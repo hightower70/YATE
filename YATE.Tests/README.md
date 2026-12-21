@@ -31,6 +31,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
+| `CassetteTests` | LOAD and SAVE with the host's files, parts of programs, full speed while a tape moves, the printer's ready signal |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |

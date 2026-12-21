@@ -86,6 +86,7 @@ public sealed class TvcMachine : IDisposable
         lock (Session.SyncRoot)
         {
             Program.Unload();
+            Core.Cassette.ProgramFile = null;
             Session.FastBootEnabled = true;
             Session.ColdReset();
             Session.FastBootEnabled = fastBoot;
@@ -156,7 +157,10 @@ public sealed class TvcMachine : IDisposable
         return stop;
     }
 
-    /// <summary>Loads a tokenised or plain BASIC program as LOAD would. Returns true if the file asks to be started.</summary>
+    /// <summary>
+    /// Loads a tokenised or plain BASIC program as LOAD would. The program can load other files beside it. Returns true if the
+    /// file asks to be started.
+    /// </summary>
     public bool LoadBasic(string path)
     {
         PortableProgramStorage storage = Path.GetExtension(path).ToLowerInvariant() is ".bas" or ".txt"
@@ -167,7 +171,11 @@ public sealed class TvcMachine : IDisposable
             throw new InvalidOperationException("BASIC is not running. Power the machine on without a cartridge first.");
         }
 
-        Core.Memory.LoadProgram(storage);
+        lock (Session.SyncRoot)
+        {
+            Core.Memory.LoadProgram(storage);
+            Core.Cassette.ProgramFile = Path.GetFullPath(path);
+        }
 
         return storage.AutoStart;
     }
