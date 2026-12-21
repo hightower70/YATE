@@ -37,21 +37,17 @@ namespace YATE.AvaloniaHost;
 
 public partial class MainWindow : Window
 {
-    private const int AudioChannelCount = 2;
     private const int AudioBufferCount = 4;
     private const int AudioBufferSampleFrames = 512;
-    private const int AudioQueueSampleFrames = PortableTvcSound.DefaultSampleRate / 2;
-    private const int AudioTargetBufferedSampleFrames = PortableTvcSound.DefaultSampleRate / 5;
-    private const int AudioStartPrefillSampleFrames = PortableTvcSound.DefaultSampleRate / 10;
     private const double DiagnosticsAverageSeconds = 1.0;
 
     private readonly PortableTvcCore _tvcCore;
-    private readonly object _coreLock = new();
+    private readonly EmulatorSession _session;
+    private readonly object _coreLock;
     private readonly AudioSampleQueue _audioQueue;
     private readonly AvaloniaWindowPlacementSettings _windowPlacementSettings;
     private readonly IHostJoystickInput _joystickInput;
     private readonly AvaloniaExpansionHostServices _expansionHostServices;
-    private IHostAudioOutput? _audioOutput;
     private readonly DisplayPaneViewModel _displayPane;
     private readonly TimingPaneViewModel _timingPane;
     private readonly RegisterPaneViewModel _registerPane;
@@ -93,8 +89,6 @@ public partial class MainWindow : Window
     private readonly Dictionary<string, MenuItem> _expansionConfigMenuGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EventHandler> _expansionConfigChangedHandlers = new(StringComparer.OrdinalIgnoreCase);
     private AvaloniaVideoPresenter? _videoPresenter;
-    private CancellationTokenSource? _runCancellation;
-    private Task? _runTask;
     private int _videoDispatchPending;
     private int _statusDispatchPending;
     private bool _isRunning;
@@ -108,12 +102,17 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
-        _tvcCore = new PortableTvcCore();
-        _audioQueue = new AudioSampleQueue(AudioQueueSampleFrames, AudioChannelCount);
+        _session = new EmulatorSession();
+        _tvcCore = _session.Core;
+        _coreLock = _session.SyncRoot;
+        _audioQueue = _session.AudioQueue;
+        _session.FrameReady += QueueVideoFrame;
+        _session.StatusDue += () => QueueDiagnosticsUpdate(BuildDiagnosticsSnapshot("Running"));
+        _session.AudioFailed += ex => Dispatcher.UIThread.Post(() => UpdateDiagnosticsPanel($"Audio failed: {ex.Message}"));
         _windowPlacementSettings = new AvaloniaWindowPlacementSettings(AvaloniaSettingsPathProvider.GetConfigFileName());
         _joystickInput = new Sdl2JoystickInput();
         _expansionHostServices = new AvaloniaExpansionHostServices(_joystickInput);
-        _audioOutput = CreateAudioOutput(_windowPlacementSettings.LoadAudioSettings());
+        _session.SetAudioOutput(CreateAudioOutput(_windowPlacementSettings.LoadAudioSettings()));
         _themeMode = _windowPlacementSettings.LoadThemeMode();
 
         // Initialize joysticks
@@ -167,7 +166,7 @@ public partial class MainWindow : Window
         _videoPresenter = new AvaloniaVideoPresenter(_displayPane);
         ApplyTvcConfigurationToCore(_windowPlacementSettings.LoadTvcConfiguration());
         ApplyExpansionSettingsToCore(_windowPlacementSettings.LoadExpansionSettings());
-        ColdResetCore();
+        _session.ColdReset();
         RefreshDisplayMouseCaptureState();
         Activated += OnActivated;
         Deactivated += OnDeactivated;
@@ -1191,11 +1190,7 @@ public partial class MainWindow : Window
 
     private void OnStepClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        uint elapsedTStates;
-        lock (_coreLock)
-        {
-            elapsedTStates = _tvcCore.StepInstruction();
-        }
+        uint elapsedTStates = _session.StepInstruction();
 
         RenderVideoFrame();
         UpdateDiagnosticsPanel($"Step: +{elapsedTStates} T");
@@ -1206,10 +1201,7 @@ public partial class MainWindow : Window
         bool wasRunning = _isRunning;
         StopEmulation();
         _audioQueue.Clear();
-        lock (_coreLock)
-        {
-            _tvcCore.Reset();
-        }
+        _session.Reset();
 
         if (wasRunning)
         {
@@ -1259,7 +1251,7 @@ public partial class MainWindow : Window
             lock (_coreLock)
             {
                 _tvcCore.Memory.LoadCartridge(memoryStream.ToArray());
-                _tvcCore.ColdReset();
+                _session.ColdReset();
             }
 
             _audioQueue.Clear();
@@ -1283,7 +1275,7 @@ public partial class MainWindow : Window
         lock (_coreLock)
         {
             _tvcCore.Memory.ClearCartridge();
-            _tvcCore.ColdReset();
+            _session.ColdReset();
         }
 
         _audioQueue.Clear();
@@ -1557,6 +1549,9 @@ public partial class MainWindow : Window
             PortableProgramStorage storage = await Task.Run(() => PortableTvcProgramFileLoader.Load(fileName));
             autostart = shouldAutostart(storage);
 
+            // Booting clears the memory, so a machine that is still to boot must do it before the load.
+            await Task.Run(() => _session.CompleteFastBoot());
+
             lock (_coreLock)
             {
                 _tvcCore.Memory.LoadProgram(storage);
@@ -1567,7 +1562,7 @@ public partial class MainWindow : Window
             if (autostart)
             {
                 EnsureEmulationRunning();
-                await InjectRunCommand();
+                _session.TypeKeys(HostKey.R, HostKey.U, HostKey.N, HostKey.Return);
             }
         }
         catch (Exception ex)
@@ -1593,31 +1588,6 @@ public partial class MainWindow : Window
         _isRunning = true;
         RunButton.Content = "Stop";
         StartEmulation();
-    }
-
-    private async Task InjectRunCommand()
-    {
-        await InjectKey(HostKey.R);
-        await InjectKey(HostKey.U);
-        await InjectKey(HostKey.N);
-        await InjectKey(HostKey.Return);
-    }
-
-    private async Task InjectKey(HostKey key)
-    {
-        lock (_coreLock)
-        {
-            _tvcCore.Keyboard.KeyDown(key, HostKeyModifiers.None);
-        }
-
-        await Task.Delay(40);
-
-        lock (_coreLock)
-        {
-            _tvcCore.Keyboard.KeyUp(key, HostKeyModifiers.None);
-        }
-
-        await Task.Delay(40);
     }
 
     private bool PauseForCartridgeChange()
@@ -1656,9 +1626,8 @@ public partial class MainWindow : Window
     {
         _displayPane.KeyInput -= OnDisplayKeyInput;
         _displayPane.MouseInput -= OnDisplayMouseInput;
-        StopEmulation();
+        _session.Dispose();
         _tvcCore.Printer.StopLogging();
-        _audioOutput?.Dispose();
     }
 
     private void OnRestoreMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
@@ -1732,12 +1701,13 @@ public partial class MainWindow : Window
                 AvaloniaExpansionSettings newExpansionSettings = _windowPlacementSettings.LoadExpansionSettings();
                 AvaloniaAudioSettings newAudioSettings = _windowPlacementSettings.LoadAudioSettings();
                 bool requiresColdRestart = dialog.RestartRequired;
+                _session.FastBootEnabled = newTvcSettings.FastBoot;
 
                 if (requiresColdRestart)
                 {
                     ApplyTvcConfigurationToCore(newTvcSettings);
                     ApplyExpansionSettingsToCore(newExpansionSettings);
-                    ColdResetCore();
+                    _session.ColdReset();
                     RefreshDisplayMouseCaptureState();
                     _audioQueue.Clear();
                     RenderVideoFrame();
@@ -1750,7 +1720,7 @@ public partial class MainWindow : Window
 
                 if (!originalAudioSettings.Equals(newAudioSettings))
                 {
-                    ApplyAudioSettings(newAudioSettings, restartIfRunning: false);
+                    _session.SetAudioOutput(CreateAudioOutput(newAudioSettings));
                 }
             }
         }
@@ -2626,6 +2596,7 @@ public partial class MainWindow : Window
         PortableRomSet romSet = LoadConfiguredRomSet(settings);
         lock (_coreLock)
         {
+            _session.FastBootEnabled = settings.FastBoot;
             _tvcCore.Memory.HardwareVersion = ToPortableHardwareVersion(settings.HardwareVersion);
             _tvcCore.Memory.LoadRom(romSet);
         }
@@ -2892,14 +2863,6 @@ public partial class MainWindow : Window
         return new string(chars);
     }
 
-    private void ColdResetCore()
-    {
-        lock (_coreLock)
-        {
-            _tvcCore.ColdReset();
-        }
-    }
-
     private static PortableRomSet LoadConfiguredRomSet(AvaloniaTvcConfigurationSettings settings)
     {
         if (settings.RomVersion == TvcConfigurationSetupViewModel.RomCustom &&
@@ -2998,154 +2961,12 @@ public partial class MainWindow : Window
     private void StartEmulation()
     {
         StopEmulation();
-        _audioQueue.Clear();
         _videoDispatchPending = 0;
         _statusDispatchPending = 0;
-        _runCancellation = new CancellationTokenSource();
-        _runTask = Task.Run(() => RunEmulationLoop(_runCancellation.Token));
-
-        WaitForAudioPrefill(_runCancellation.Token);
-        StartAudio();
+        _session.Start();
     }
 
-    private void StopEmulation()
-    {
-        StopAudio();
-
-        CancellationTokenSource? cancellation = _runCancellation;
-        Task? task = _runTask;
-        _runCancellation = null;
-        _runTask = null;
-
-        if (cancellation is null)
-        {
-            return;
-        }
-
-        cancellation.Cancel();
-        try
-        {
-            task?.Wait(TimeSpan.FromMilliseconds(250));
-        }
-        catch (AggregateException)
-        {
-        }
-        finally
-        {
-            cancellation.Dispose();
-        }
-    }
-
-    private void RunEmulationLoop(CancellationToken cancellationToken)
-    {
-        try
-        {
-            Thread.CurrentThread.Priority = ThreadPriority.AboveNormal;
-        }
-        catch (ThreadStateException)
-        {
-        }
-
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        long videoIntervalTicks = Stopwatch.Frequency / PortableTvcCore.FramesPerSecond;
-        long nextVideoTicks = 0;
-        long lastStatusTicks = 0;
-        long statusIntervalTicks = Stopwatch.Frequency / 4;
-        bool audioClocked = _audioOutput is not null;
-
-        while (!cancellationToken.IsCancellationRequested)
-        {
-            long nowTicks = stopwatch.ElapsedTicks;
-            bool videoDue = nowTicks >= nextVideoTicks;
-            bool statusDue = nowTicks - lastStatusTicks >= statusIntervalTicks;
-
-            if (audioClocked)
-            {
-                bool needsAudio = _audioQueue.BufferedSampleFrames < AudioTargetBufferedSampleFrames;
-                if (!needsAudio && !statusDue)
-                {
-                    Thread.Sleep(1);
-                    continue;
-                }
-
-                YATE.Core.Platform.HostVideoFrame? videoFrame = null;
-                DiagnosticsSnapshot? diagnostics = null;
-                lock (_coreLock)
-                {
-                    if (needsAudio)
-                    {
-                        PortableTvcFrameResult audioFrameResult = _tvcCore.RunFrame();
-                        _audioQueue.Enqueue(_tvcCore.Sound.FrameSamples);
-                        videoFrame = audioFrameResult.VideoFrame;
-                    }
-
-                    if (statusDue)
-                    {
-                        diagnostics = BuildDiagnosticsSnapshot("Running");
-                        lastStatusTicks = nowTicks;
-                    }
-                }
-
-                if (videoFrame is not null)
-                {
-                    QueueVideoFrame(videoFrame);
-                }
-
-                if (diagnostics is not null)
-                {
-                    QueueDiagnosticsUpdate(diagnostics);
-                }
-
-                continue;
-            }
-
-            if (!videoDue && !statusDue)
-            {
-                Thread.Sleep(1);
-                continue;
-            }
-
-            PortableTvcFrameResult frameResult;
-            DiagnosticsSnapshot? fallbackDiagnostics = null;
-            lock (_coreLock)
-            {
-                frameResult = _tvcCore.RunFrame();
-                nextVideoTicks = nowTicks + videoIntervalTicks;
-
-                if (statusDue)
-                {
-                    fallbackDiagnostics = BuildDiagnosticsSnapshot("Running");
-                    lastStatusTicks = nowTicks;
-                }
-            }
-
-            if (frameResult.VideoFrame is not null)
-            {
-                QueueVideoFrame(frameResult.VideoFrame);
-            }
-
-            if (fallbackDiagnostics is not null)
-            {
-                QueueDiagnosticsUpdate(fallbackDiagnostics);
-            }
-        }
-    }
-
-    private void WaitForAudioPrefill(CancellationToken cancellationToken)
-    {
-        if (_audioOutput is null)
-        {
-            return;
-        }
-
-        Stopwatch stopwatch = Stopwatch.StartNew();
-        while (!cancellationToken.IsCancellationRequested &&
-               _audioQueue.BufferedSampleFrames < AudioStartPrefillSampleFrames &&
-               stopwatch.ElapsedMilliseconds < 300)
-        {
-            Thread.Sleep(1);
-        }
-    }
+    private void StopEmulation() => _session.Stop();
 
     private void QueueVideoFrame(YATE.Core.Platform.HostVideoFrame frame)
     {
@@ -3455,34 +3276,6 @@ public partial class MainWindow : Window
         string DisplayName,
         IPortableTvcConfigurableExpansion Configurable);
 
-    private void StartAudio()
-    {
-        if (_audioOutput is null)
-        {
-            return;
-        }
-
-        _audioOutput.Start((buffer, sampleFrames) => _audioQueue.Dequeue(buffer, sampleFrames));
-    }
-
-    private void StopAudio()
-    {
-        _audioOutput?.Stop();
-    }
-
-    private void ApplyAudioSettings(AvaloniaAudioSettings settings, bool restartIfRunning)
-    {
-        StopAudio();
-        _audioOutput?.Dispose();
-        _audioOutput = CreateAudioOutput(settings);
-        _audioQueue.Clear();
-
-        if (restartIfRunning)
-        {
-            StartAudio();
-        }
-    }
-
     private static IHostAudioOutput? CreateAudioOutput(AvaloniaAudioSettings settings)
     {
         if (settings.Backend == AvaloniaAudioBackend.Disabled)
@@ -3493,7 +3286,7 @@ public partial class MainWindow : Window
         return new Sdl2AudioOutput(
             settings.DeviceName,
             PortableTvcSound.DefaultSampleRate,
-            AudioChannelCount,
+            EmulatorSession.AudioChannelCount,
             AudioBufferSampleFrames);
     }
 

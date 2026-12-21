@@ -15,7 +15,10 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SoundTests` | Tone frequency, silence at the prompt |
 | `ProgramFileTests` | A BASIC program through a CAS file and back |
 | `Z80ExerciserTests` | ZEXDOC and ZEXALL, 67 instruction groups each |
-| `SteppingTests` | Known defects, skipped until phase 1 of `DEBUGGER_LLM_PLAN.md` |
+| `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
+| `PeekTests` | Peeking at memory shows what the CPU reads and changes nothing |
+| `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control |
+| `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 
 If a fingerprint changes, find out why first. Update the value only when the change was intended.
 

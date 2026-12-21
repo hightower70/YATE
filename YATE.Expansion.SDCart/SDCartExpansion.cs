@@ -45,7 +45,7 @@ public sealed class SDCartExpansion : IPortableTvcExpansion
 
     public void Install(PortableTvcCore core)
     {
-        core.Memory.SetCartridgeMemoryHandler(ReadCartridge);
+        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, peeker: PeekCartridge);
     }
 
     public void Remove(PortableTvcCore core)
@@ -80,6 +80,9 @@ public sealed class SDCartExpansion : IPortableTvcExpansion
                 return 0xff;
         }
     }
+
+    // Reads above 1FFFh talk to the coprocessor, so peeking shows them as an empty bus.
+    private byte PeekCartridge(ushort pageAddress) => (pageAddress & 0x2000) == 0 ? _rom[pageAddress] : (byte)0xff;
 
     private void LoadRom()
     {

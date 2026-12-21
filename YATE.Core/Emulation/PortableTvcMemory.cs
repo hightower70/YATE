@@ -50,6 +50,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     private UserMemoryReadDelegate _u3UserMemoryReader;
     private UserMemoryWriteDelegate _u3UserMemoryWriter;
     private CartridgeMemoryReadDelegate _cartridgeMemoryReader;
+    private CartridgeMemoryReadDelegate _cartridgeMemoryPeeker;
     private CartridgeMemoryWriteDelegate _cartridgeMemoryWriter;
     private bool _isCartridgeBufferLoaded;
     private Z80 _cpu;
@@ -110,6 +111,47 @@ public sealed class PortableTvcMemory : IZ80Memory
 
         return _pageReaders[pageIndex](pageAddress);
     }
+
+    /// <summary>
+    /// Reads the byte the CPU would see at an address, without side effects. Some cartridges change state when
+    /// they are read, so debuggers, snapshots and tools must use this and never <see cref="Read"/>.
+    /// </summary>
+    public byte Peek(ushort address)
+    {
+        ushort pageAddress = (ushort)(address & 0x3fff);
+        if (IsCartridgeMapped(address))
+        {
+            return _cartridgeMemoryReader is null
+                ? _cartridgeMemory[pageAddress]
+                : (_cartridgeMemoryPeeker ?? _cartridgeMemoryReader)(pageAddress);
+        }
+
+        if (address >= 0xc000 && GetPage3Mapping() == 3 && (pageAddress & 0x2000) == 0)
+        {
+            return _cardSlots?.MemoryPeek(GetExternalMemorySlot(), pageAddress) ?? 0xff;
+        }
+
+        return _pageReaders[address >> 14](pageAddress);
+    }
+
+    /// <summary>Little-endian word through <see cref="Peek"/>.</summary>
+    public ushort PeekWord(ushort address) => (ushort)(Peek(address) | Peek((ushort)(address + 1)) << 8);
+
+    /// <summary>True when the address currently shows the cartridge port.</summary>
+    public bool IsCartridgeMapped(ushort address) => (address >> 14) switch
+    {
+        0 => GetPage0Mapping() == 1,
+        3 => GetPage3Mapping() == 0,
+        _ => false
+    };
+
+    /// <summary>True when the address currently shows the machine's own ROM (SYS or EXT).</summary>
+    public bool IsInternalRomMapped(ushort address) => (address >> 14) switch
+    {
+        0 => GetPage0Mapping() == 0,
+        3 => GetPage3Mapping() == 1 || (GetPage3Mapping() == 3 && (address & 0x2000) != 0),
+        _ => false
+    };
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public void Write(ushort in_address, byte in_value)
@@ -234,7 +276,7 @@ public sealed class PortableTvcMemory : IZ80Memory
 
         for (int i = 0; i < snapshot.Length; i++)
         {
-            snapshot[i] = Read((ushort)i);
+            snapshot[i] = Peek((ushort)i);
         }
 
         return snapshot;
@@ -278,8 +320,13 @@ public sealed class PortableTvcMemory : IZ80Memory
         RebuildMemoryMapping();
     }
 
-    public void SetCartridgeMemoryHandler(CartridgeMemoryReadDelegate reader, CartridgeMemoryWriteDelegate writer = null)
+    /// <param name="peeker">Reads without side effects. Required when <paramref name="reader"/> changes any state.</param>
+    public void SetCartridgeMemoryHandler(
+        CartridgeMemoryReadDelegate reader,
+        CartridgeMemoryWriteDelegate writer = null,
+        CartridgeMemoryReadDelegate peeker = null)
     {
+        _cartridgeMemoryPeeker = peeker;
         _cartridgeMemoryReader = reader;
         _cartridgeMemoryWriter = writer;
         RebuildMemoryMapping();

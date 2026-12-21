@@ -33,7 +33,7 @@ public sealed class KiloCartExpansion : IPortableTvcExpansion
     public void Install(PortableTvcCore core)
     {
         _pageRegister = 0;
-        core.Memory.SetCartridgeMemoryHandler(ReadCartridge);
+        core.Memory.SetCartridgeMemoryHandler(ReadCartridge, peeker: PeekCartridge);
     }
 
     public void Remove(PortableTvcCore core)
@@ -48,8 +48,11 @@ public sealed class KiloCartExpansion : IPortableTvcExpansion
             _pageRegister = (byte)((pageAddress - PageRegisterAddress) & 0x03);
         }
 
-        return _rom[(_pageRegister * RomPageSize) + pageAddress];
+        return PeekCartridge(pageAddress);
     }
+
+    // Reading the page register's addresses switches the page; peeking must not.
+    private byte PeekCartridge(ushort pageAddress) => _rom[(_pageRegister * RomPageSize) + pageAddress];
 
     private void LoadRom()
     {

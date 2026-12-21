@@ -90,7 +90,7 @@ Avalonia windows    yate CLI    MCP (stdio / local HTTP)
 | Project | Content |
 |---|---|
 | `YATE.Core` (extended) | Resumable run loop, side-effect-free reads, `Debugger`, breakpoints, trace, symbols |
-| `YATE.Automation` (new) | `EmulatorSession` (owns the machine and its thread), build service moved out of `IdeController`, keyboard typing by frame, screen and audio capture, MCP tools |
+| `YATE.Automation` (new) | Uses `EmulatorSession` from `YATE.Core` (owns the machine and its thread), build service moved out of `IdeController`, keyboard typing by frame, screen and audio capture, MCP tools |
 | `YATE.Cli` (new) | `yate run`, `yate build`, `yate mcp` |
 | `YATE.Tests` (new) | Automated tests |
 
@@ -140,11 +140,12 @@ Each phase ends with a working emulator and a check that proves it.
 - **Done when:** the tests pass on the unchanged emulator.
 - Result: branch `avalonia-port`, project `YATE.Tests`. The Z80 passes ZEXDOC and ZEXALL completely. Problems 1 and 2 have skipped tests, which phase 1 switches on.
 
-### Phase 1: Engine foundation
+### Phase 1: Engine foundation (done 2026-12-21)
 - Make the frame loop resumable at any instruction; stepping and running share it (fixes 1).
 - Whole-instruction steps (fixes 2). Side-effect-free `Peek` for memory and cards (fixes 3).
 - Move the run loop into `EmulatorSession`; the main window uses it (fixes 4).
 - **Done when:** a program that is stepped and one that is run reach identical memory, frame and audio, and the GUI behaves as before.
+- Result: problems 1 to 4 are fixed. `EmulatorSession` is in `YATE.Core`, not in `YATE.Automation`, because the main window uses it too. Added on request: fast boot (`PortableTvcFastBoot`), which takes a cold machine to the BASIC prompt in about 0.1 s without a key.
 
 ### Phase 2: Debugger engine
 - All breakpoint types, conditions, bank-aware addresses, step over/out, run to address, trace, symbols, TVC-aware disassembly.

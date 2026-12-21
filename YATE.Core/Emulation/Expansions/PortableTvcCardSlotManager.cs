@@ -51,6 +51,13 @@ public sealed class PortableTvcCardSlotManager
             : (byte)0xff;
     }
 
+    public byte MemoryPeek(int slotIndex, ushort pageAddress)
+    {
+        return IsValidSlot(slotIndex) && _cards[slotIndex] is { } card
+            ? card.MemoryPeek(pageAddress)
+            : (byte)0xff;
+    }
+
     public void MemoryWrite(int slotIndex, ushort pageAddress, byte data)
     {
         if (IsValidSlot(slotIndex) && _cards[slotIndex] is { } card)

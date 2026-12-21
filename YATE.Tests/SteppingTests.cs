@@ -1,14 +1,12 @@
 using YATE.Core.Emulation;
+using YATE.Core.Platform;
 using Xunit;
 
 namespace YATE.Tests;
 
-/// <summary>Known defects, see DEBUGGER_LLM_PLAN.md section 2. Phase 1 fixes them and removes the Skip.</summary>
 public sealed class SteppingTests
 {
-    private const string Phase1 = "Known defect, to be fixed in phase 1 of DEBUGGER_LLM_PLAN.md";
-
-    [Fact(Skip = Phase1)]
+    [Fact]
     public void Step_executes_a_whole_prefixed_instruction()
     {
         var core = new PortableTvcCore();
@@ -22,20 +20,101 @@ public sealed class SteppingTests
         Assert.Equal(14u, tStates);
     }
 
-    [Fact(Skip = Phase1)]
-    public void Stepping_advances_the_video()
+    [Fact]
+    public void Step_ends_in_memory_full_of_prefixes()
+    {
+        var core = new PortableTvcCore();
+        core.Memory.Load(Enumerable.Repeat((byte)0xdd, 0x1000).ToArray(), 0x4000);
+        core.Cpu.Registers.PC = 0x4000;
+
+        core.StepInstruction();
+
+        Assert.InRange(core.Cpu.Registers.PC, 0x4001, 0x4100);
+    }
+
+    /// <summary>The same keys and tone, once run by frames, once stepped, once mixed: everything must be identical.</summary>
+    [Fact]
+    public void Stepping_and_running_are_identical()
+    {
+        string running = Play((core, _) => core.RunFrame());
+        string stepping = Play((core, _) => StepToFrameEnd(core));
+        string mixed = Play((core, frame) =>
+        {
+            for (int i = 0; i < frame * 37 % 5000; i++)
+            {
+                core.StepInstruction();
+                if (i % 100 == 0)
+                {
+                    core.RenderFrame(); // looking at the screen must not change anything
+                }
+            }
+
+            core.RunFrame();
+        });
+
+        Assert.Equal(running, stepping);
+        Assert.Equal(running, mixed);
+    }
+
+    [Fact]
+    public void A_still_shows_the_same_picture_as_the_finished_frame()
+    {
+        var machine = new TvcTestMachine();
+        machine.BootToPrompt();
+        machine.TypeLine("print 42");
+        machine.Core.Video.InterruptMarkerMode = TvcInterruptMarkerMode.Off;
+        machine.RunFrames(3);
+
+        int[] frame = machine.Core.Video.GetCompletedFrame().Int32Pixels.ToArray();
+
+        Assert.True(frame.Distinct().Count() > 1);
+        Assert.Equal(frame, machine.Core.RenderFrame().Int32Pixels.ToArray());
+    }
+
+    private static void StepToFrameEnd(PortableTvcCore core)
+    {
+        ulong frame = core.Diagnostics.TotalFrames;
+        while (core.Diagnostics.TotalFrames == frame)
+        {
+            core.StepInstruction();
+        }
+    }
+
+    private static string Play(Action<PortableTvcCore, int> runFrame)
     {
         var machine = new TvcTestMachine();
         machine.BootToPrompt();
         PortableTvcCore core = machine.Core;
-        uint firstFrame = core.Video.FrameCounter;
-        ulong end = core.TotalTStates + 3 * core.FrameTStates;
-
-        while (core.TotalTStates < end)
+        SoundTests.StartTone(machine, 3652);
+        var audio = new List<short>();
+        HostKey[] keys = [HostKey.L, HostKey.I, HostKey.S, HostKey.T, HostKey.Return];
+        for (int frame = 0; frame < 60; frame++)
         {
-            core.StepInstruction();
+            if (frame / 8 < keys.Length && frame % 8 is 0 or 4)
+            {
+                HostKey key = keys[Math.Min(frame / 8, keys.Length - 1)];
+                if (frame % 8 == 0)
+                {
+                    core.Keyboard.KeyDown(key, HostKeyModifiers.None);
+                }
+                else
+                {
+                    core.Keyboard.KeyUp(key, HostKeyModifiers.None);
+                }
+            }
+
+            // Frames can end after a prefix byte when running, but not when stepping.
+            runFrame(core, frame);
+            audio.AddRange(core.Sound.FrameSamples.ToArray());
+            if (!core.IsInstructionBoundary)
+            {
+                core.StepInstruction();
+            }
         }
 
-        Assert.InRange(core.Video.FrameCounter - firstFrame, 2u, 4u);
+        int[] picture = core.Video.GetCompletedFrame().Int32Pixels.ToArray();
+
+        return string.Join(' ', machine.MemoryHash, core.TotalTStates, core.Cpu.Registers.PC, audio.Count,
+            TvcTestMachine.Hash<short>(audio.ToArray()), TvcTestMachine.Hash<int>(picture));
     }
 }

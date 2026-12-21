@@ -1,8 +1,8 @@
 using System;
 
-namespace YATE.AvaloniaHost.Platform;
+namespace YATE.Core.Platform;
 
-internal sealed class AudioSampleQueue
+public sealed class AudioSampleQueue
 {
     private readonly object _sync = new();
     private readonly short[] _samples;

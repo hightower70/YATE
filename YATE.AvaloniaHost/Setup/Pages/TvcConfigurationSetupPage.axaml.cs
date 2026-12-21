@@ -34,7 +34,8 @@ public partial class TvcConfigurationSetupPage : AvaloniaSetupPageBase
             AvaloniaTvcConfigurationSettings previous = _settings.LoadTvcConfiguration();
             AvaloniaTvcConfigurationSettings updated = viewModel.ToSettings();
             _settings.SaveTvcConfiguration(updated);
-            if (!previous.Equals(updated))
+            // Fast boot only matters at the next cold start, so changing it alone does not need one.
+            if (!(previous with { FastBoot = updated.FastBoot }).Equals(updated))
             {
                 context.RestartRequired = true;
             }

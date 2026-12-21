@@ -51,7 +51,7 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
     public void Install(PortableTvcCore core)
     {
         ResetRegister();
-        core.Memory.SetCartridgeMemoryHandler(MemoryRead, MemoryWrite);
+        core.Memory.SetCartridgeMemoryHandler(MemoryRead, MemoryWrite, MemoryPeek);
     }
 
     public void Remove(PortableTvcCore core)
@@ -79,6 +79,12 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
             SetRegister(0);
         }
 
+        return MemoryPeek(address);
+    }
+
+    // Reading the register's addresses changes it; peeking must not.
+    private byte MemoryPeek(ushort address)
+    {
         if (_ramSelect)
         {
             return _ram[(_pageStartAddress + address) % _ram.Length];

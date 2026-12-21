@@ -45,9 +45,13 @@ public sealed class PortableTvcVideo
     };
 
     private readonly PortableTvcMemory _memory;
-    private readonly int[] _framePixels = new int[Width * Height];
+    private int[] _framePixels = new int[Width * Height];
     private readonly int[] _completedFramePixels = new int[Width * Height];
     private readonly HostVideoFrame _completedFrame;
+    private readonly int[] _stillPixels = new int[Width * Height];
+    private readonly HostVideoFrame _stillFrame;
+    private bool _renderingStill;
+    private bool _renderingEnabled = true;
 
     // Expansion graphics overlay (e.g. TVC256k++). When present, the TVC image in _framePixels is the
     // background; _finalPixels holds the background composited with the overlay and is what the host
@@ -108,6 +112,7 @@ public sealed class PortableTvcVideo
         _memory = memory;
         _interrupt = interrupt;
         _completedFrame = new HostVideoFrame(_framePixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
+        _stillFrame = new HostVideoFrame(_stillPixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
         _finalFrame = new HostVideoFrame(_finalPixels, Width, Height, Width * sizeof(uint), HostVideoPixelFormat.Bgr32);
         _memory.VideoMemoryChanged += MarkVideoMemoryDirty;
         _memory.VideoMemoryConfigurationChanged += MarkVideoRegistersDirty;
@@ -150,13 +155,59 @@ public sealed class PortableTvcVideo
         _finalValid = false;
     }
 
-    public HostVideoFrame RenderFrame(ulong totalTStates)
+    /// <summary>
+    /// When false the raster and its interrupts still run, but no pixels are drawn. Used to run fast.
+    /// </summary>
+    public bool RenderingEnabled
     {
-        while (!RenderScanline())
+        get => _renderingEnabled;
+        set
         {
+            if (_renderingEnabled != value)
+            {
+                _renderingEnabled = value;
+                MarkVideoRegistersDirty();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Draws the whole screen from the current video memory and registers into a separate buffer. The raster
+    /// position, the interrupts and the frame being drawn are not touched.
+    /// </summary>
+    public HostVideoFrame RenderStill()
+    {
+        int[] framePixels = _framePixels;
+        var state = (_scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount);
+        int[] markers = (int[])_interruptMarkerScanlines.Clone();
+        if (_videoRegistersDirty)
+        {
+            RebuildRendererCache();
         }
 
-        return GetCompletedFrame();
+        Array.Clear(_stillPixels);
+        _framePixels = _stillPixels;
+        _renderingStill = true;
+        _renderThisFrame = true;
+        _renderingEnabled = true;
+        _interruptMarkerCount = 0;
+        for (_scanlineIndex = ScanlineVSyncBackPorch; _scanlineIndex < _cachedTotalVerticalLines; _scanlineIndex++)
+        {
+            RenderCurrentLine();
+        }
+
+        RenderInterruptMarkers();
+        if (_overlaySource is not null)
+        {
+            BlitOverlay(_overlaySource, _stillPixels);
+        }
+
+        _framePixels = framePixels;
+        _renderingStill = false;
+        (_scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount) = state;
+        markers.CopyTo(_interruptMarkerScanlines, 0);
+
+        return _stillFrame;
     }
 
     public void MarkVideoMemoryDirty()
@@ -298,19 +349,7 @@ public sealed class PortableTvcVideo
             return false;
         }
 
-        int frameLine = _scanlineIndex - ScanlineVSyncBackPorch;
-        int frameLineLength = Width;
-
-        if (_scanlineIndex == ScanlineVSyncBackPorch)
-        {
-            _ra = 0;
-            _ma = ((_registers[MC6845_STARTADDRHI] & 0x3f) << 8) + _registers[MC6845_STARTADDRLO];
-        }
-
-        if (frameLine < Height / 2)
-        {
-            RenderVisibleLine(frameLine, frameLineLength);
-        }
+        RenderCurrentLine();
 
         _scanlineIndex++;
 
@@ -342,6 +381,23 @@ public sealed class PortableTvcVideo
         _renderThisFrame = false;
         _frameRenderStarted = false;
         return true;
+    }
+
+    private void RenderCurrentLine()
+    {
+        int frameLine = _scanlineIndex - ScanlineVSyncBackPorch;
+        int frameLineLength = Width;
+
+        if (_scanlineIndex == ScanlineVSyncBackPorch)
+        {
+            _ra = 0;
+            _ma = ((_registers[MC6845_STARTADDRHI] & 0x3f) << 8) + _registers[MC6845_STARTADDRLO];
+        }
+
+        if (frameLine < Height / 2)
+        {
+            RenderVisibleLine(frameLine, frameLineLength);
+        }
     }
 
     public HostVideoFrame GetCompletedFrame()
@@ -462,15 +518,15 @@ public sealed class PortableTvcVideo
         }
 
         Array.Copy(_framePixels, _finalPixels, _finalPixels.Length);
-        BlitOverlay(_overlaySource);
+        BlitOverlay(_overlaySource, _finalPixels);
         _finalValid = true;
     }
 
     /// <summary>
     /// Scales the overlay to the current visible screen rectangle (nearest-neighbour) and blends its
-    /// opaque pixels over the background already copied into <see cref="_finalPixels"/>.
+    /// opaque pixels over the background already copied into <paramref name="target"/>.
     /// </summary>
-    private void BlitOverlay(IPortableTvcVideoOverlay overlay)
+    private void BlitOverlay(IPortableTvcVideoOverlay overlay, int[] target)
     {
         int overlayWidth = overlay.Width;
         int overlayHeight = overlay.Height;
@@ -516,7 +572,7 @@ public sealed class PortableTvcVideo
                 int color = pixels[overlayRow + (dx * overlayWidth / destWidth)];
                 if ((color & unchecked((int)0xff000000)) != 0)
                 {
-                    _finalPixels[frameRow + frameX] = color;
+                    target[frameRow + frameX] = color;
                 }
             }
         }
@@ -531,12 +587,13 @@ public sealed class PortableTvcVideo
 
     private void RenderVisibleLine(int frameLine, int frameLineLength)
     {
+        bool render = _renderThisFrame && _renderingEnabled;
         int lineStartVideoMemoryAddress = _ma;
         int frameBufferPosition = frameLine * Width * 2;
 
         if (_scanlineIndex < _cachedTotalVerticalLines - _cachedVsyncLinePosition || _scanlineIndex >= _cachedTotalVerticalLines - _cachedVsyncLinePosition + _cachedVisibleLineCount)
         {
-            if (_renderThisFrame)
+            if (render)
             {
                 FillScanlinePair(frameBufferPosition, frameLineLength, Width, _borderColor, _dimBorderColor);
             }
@@ -545,7 +602,7 @@ public sealed class PortableTvcVideo
         }
 
         int pixelIndex = 0;
-        if (_renderThisFrame)
+        if (render)
         {
             FillScanlinePair(frameBufferPosition, frameLineLength, _cachedFirstVisiblePixel, _borderColor, _dimBorderColor);
             frameBufferPosition += _cachedFirstVisiblePixel;
@@ -556,7 +613,7 @@ public sealed class PortableTvcVideo
             frameBufferPosition += _cachedFirstVisiblePixel;
         }
 
-        if (_renderThisFrame)
+        if (render)
         {
             RenderDisplayBytes(ref frameBufferPosition, frameLineLength);
         }
@@ -567,7 +624,7 @@ public sealed class PortableTvcVideo
         }
 
         pixelIndex = _cachedRightBorderStartPixel;
-        if (_renderThisFrame)
+        if (render)
         {
             FillScanlinePair(frameBufferPosition, frameLineLength, Width - pixelIndex, _borderColor, _dimBorderColor);
         }
@@ -633,7 +690,11 @@ public sealed class PortableTvcVideo
             return;
         }
 
-        _interrupt.GenerateCursorSoundInterrupt();
+        if (!_renderingStill)
+        {
+            _interrupt.GenerateCursorSoundInterrupt();
+        }
+
         CollectInterruptMarker(frameLine);
     }
 

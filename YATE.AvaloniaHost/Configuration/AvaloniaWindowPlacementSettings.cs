@@ -600,7 +600,8 @@ internal sealed class AvaloniaWindowPlacementSettings
                 ReadInt(configurationElement.Element("HardwareVersion")?.Value, AvaloniaTvcConfigurationSettings.Default.HardwareVersion),
                 ReadInt(configurationElement.Element("ROMVersion")?.Value, AvaloniaTvcConfigurationSettings.Default.RomVersion),
                 configurationElement.Element("ROMPath")?.Value ?? string.Empty,
-                configurationElement.Element("ExtROMPath")?.Value ?? string.Empty);
+                configurationElement.Element("ExtROMPath")?.Value ?? string.Empty,
+                ReadBool(configurationElement.Element("FastBoot")?.Value, AvaloniaTvcConfigurationSettings.Default.FastBoot));
         }
         catch
         {
@@ -620,6 +621,7 @@ internal sealed class AvaloniaWindowPlacementSettings
         SetElementValue(configuration, "ROMVersion", settings.RomVersion.ToString(CultureInfo.InvariantCulture));
         SetElementValue(configuration, "ROMPath", settings.RomPath);
         SetElementValue(configuration, "ExtROMPath", settings.ExtRomPath);
+        SetElementValue(configuration, "FastBoot", settings.FastBoot.ToString(CultureInfo.InvariantCulture));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);
@@ -1129,9 +1131,10 @@ public readonly record struct AvaloniaTvcConfigurationSettings(
     int HardwareVersion,
     int RomVersion,
     string RomPath,
-    string ExtRomPath)
+    string ExtRomPath,
+    bool FastBoot)
 {
-    public static AvaloniaTvcConfigurationSettings Default => new(1, 1, 1, string.Empty, string.Empty);
+    public static AvaloniaTvcConfigurationSettings Default => new(1, 1, 1, string.Empty, string.Empty, true);
 }
 
 public readonly record struct AvaloniaInputConfigurationSettings(

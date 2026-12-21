@@ -103,5 +103,7 @@ internal sealed class TvcTestMachine
         return rows;
     }
 
+    public static string Hash<T>(ReadOnlySpan<T> data) where T : struct => Hash(MemoryMarshal.AsBytes(data));
+
     private static string Hash(ReadOnlySpan<byte> data) => Convert.ToHexString(SHA256.HashData(data))[..16];
 }

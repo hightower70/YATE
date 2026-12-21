@@ -6,7 +6,7 @@
                              x:DataType="vm:TvcConfigurationSetupViewModel">
     <Border Background="{DynamicResource YatePanelBackgroundBrush}"
             Padding="18">
-        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,*"
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,*"
               ColumnDefinitions="130,*,42"
               RowSpacing="8"
               ColumnSpacing="8">
@@ -85,6 +85,12 @@
                     Classes="emulator-command"
                     Content="..."
                     Click="OnBrowseExtensionRomClick" />
+
+            <CheckBox Grid.Row="7"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      Content="Fast boot (skip the start-up logo)"
+                      IsChecked="{Binding FastBoot, Mode=TwoWay}" />
         </Grid>
     </Border>
 </setup:AvaloniaSetupPageBase>
