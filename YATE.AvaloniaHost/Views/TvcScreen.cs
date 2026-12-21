@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
@@ -23,8 +24,17 @@ public sealed class TvcScreen : Control
         AffectsRender<TvcScreen>(PictureProperty, SettingsProperty);
     }
 
+    private readonly FrameBlender _blender = new();
+    private bool _isTickRequested;
+
     /// <summary>False if the last picture was drawn without a graphics card.</summary>
     public static bool HasShaders { get; private set; } = true;
+
+    /// <summary>How often the display of the last screen refreshes, in Hz, once it is known.</summary>
+    public static double? RefreshRate { get; private set; }
+
+    /// <summary>The last picture was blended from two frames.</summary>
+    public static bool IsBlending { get; private set; }
 
     public TvcPicture? Picture
     {
@@ -40,13 +50,52 @@ public sealed class TvcScreen : Control
 
     public override void Render(DrawingContext context)
     {
-        if (Picture is { } picture)
+        if (Picture is not { } picture)
         {
-            context.Custom(new DrawPicture(picture, Settings, new Rect(Bounds.Size)));
+            return;
         }
+
+        PictureSettings settings = Settings;
+        FrameTime[] frames = picture.Times;
+        if (frames.Length == 0)
+        {
+            return;
+        }
+
+        FrameMix mix = new(frames[^1].Time, null, 1);
+        IsBlending = _blender.Blends(settings.Blending);
+        if (IsBlending)
+        {
+            mix = _blender.Advance(Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency, frames, settings.BlendSharpness);
+        }
+
+        // Refreshes are counted while blending, and until their rate is known.
+        if (_blender.RefreshPeriod is null || (IsBlending && !_blender.IsAtNewest(frames[^1].Time)))
+        {
+            RequestTick();
+        }
+
+        context.Custom(new DrawPicture(picture, settings, new Rect(Bounds.Size), mix));
     }
 
-    private sealed class DrawPicture(TvcPicture picture, PictureSettings settings, Rect bounds) : ICustomDrawOperation
+    private void RequestTick()
+    {
+        if (_isTickRequested || TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            return;
+        }
+
+        _isTickRequested = true;
+        topLevel.RequestAnimationFrame(time =>
+        {
+            _isTickRequested = false;
+            _blender.NoteRefresh(time.TotalSeconds);
+            RefreshRate = _blender.RefreshRate;
+            InvalidateVisual();
+        });
+    }
+
+    private sealed class DrawPicture(TvcPicture picture, PictureSettings settings, Rect bounds, FrameMix mix) : ICustomDrawOperation
     {
         public Rect Bounds => bounds;
 
@@ -56,7 +105,8 @@ public sealed class TvcScreen : Control
 
         public void Render(ImmediateDrawingContext context)
         {
-            using SKImage? image = picture.CreateImage();
+            using SKImage? image = picture.CreateImage(mix.Newer) ?? picture.CreateImage();
+            using SKImage? older = mix.Older is { } time && mix.Share < 1 ? picture.CreateImage(time) : null;
             if (image is null || context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } skia)
             {
                 return;
@@ -67,7 +117,8 @@ public sealed class TvcScreen : Control
             SKMatrix matrix = lease.SkCanvas.TotalMatrix;
             PictureRenderer.Draw(
                 lease.SkCanvas, image, new SKSize((float)bounds.Width, (float)bounds.Height),
-                new SKSize(Math.Abs(matrix.ScaleX), Math.Abs(matrix.ScaleY)), settings, HasShaders);
+                new SKSize(Math.Abs(matrix.ScaleX), Math.Abs(matrix.ScaleY)), settings, HasShaders,
+                older, older is null ? 1 : (float)mix.Share);
         }
 
         public void Dispose()

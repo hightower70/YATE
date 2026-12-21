@@ -3043,11 +3043,13 @@ public partial class MainWindow : Window
         }
 
         Interlocked.Increment(ref _queuedVideoFrames);
+        // On the emulator's thread, at the frame's end.
+        var time = new FrameTime(_tvcCore.TotalTStates / (double)PortableTvcCore.CpuClock, Stopwatch.GetTimestamp() / (double)Stopwatch.Frequency);
         Dispatcher.UIThread.Post(() =>
         {
             try
             {
-                _displayPane.ShowFrame(frame);
+                _displayPane.ShowFrame(frame, time);
                 Interlocked.Increment(ref _presentedVideoFrames);
             }
             finally

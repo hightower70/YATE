@@ -8,7 +8,7 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource YatePanelBackgroundBrush}"
         Title="Adjust the Picture">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" Margin="16" RowSpacing="4">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" Margin="16" RowSpacing="4">
         <ComboBox x:Name="StyleBox" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" Margin="0,0,0,8">
             <ComboBoxItem Content="Sharp" />
             <ComboBoxItem Content="Scan lines" />
@@ -28,7 +28,22 @@
                    Text="The CRT TV needs a graphics card. Here it shows only scan lines."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource YateStatusTextBrush}" />
-        <StackPanel Grid.Row="6"
+        <TextBlock Grid.Row="6" Text="Frame blending" VerticalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <ComboBox x:Name="BlendingBox" Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+                  ToolTip.Tip="Mixes the two frames around each refresh of the display, so that motion is even when it does not refresh at 50 Hz">
+            <ComboBoxItem Content="Automatic" />
+            <ComboBoxItem Content="On" />
+            <ComboBoxItem Content="Off" />
+        </ComboBox>
+        <TextBlock Grid.Row="7" Text="Sharpness" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="SharpnessSlider" Grid.Row="7" Grid.Column="1" Maximum="90" SmallChange="5" LargeChange="10"
+                ToolTip.Tip="0 mixes all the way from one frame to the next, the smoothest; higher values mix only around the change" />
+        <TextBlock x:Name="BlendingText"
+                   Grid.Row="8"
+                   Grid.ColumnSpan="2"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource YateStatusTextBrush}" />
+        <StackPanel Grid.Row="9"
                     Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"

@@ -6,13 +6,22 @@ namespace YATE.AvaloniaHost.Platform;
 /// <summary>Draws the picture of the TVC with the pixel shaders of the graphics card, or in a simpler way without one.</summary>
 public static class PictureRenderer
 {
-    // Both shaders get the picture with linear filtering, the size of the display, the pixels of the screen per unit
-    // of that size, and strengths from 0 to 1.
+    // Both shaders get the picture with linear filtering, the frame before it and the newer one's share for blending,
+    // the size of the display, the pixels of the screen per unit of that size, and strengths from 0 to 1. The frames
+    // are mixed in light, which goes with the square of the colour values.
     private const string Inputs = """
         uniform shader picture;
+        uniform shader previous;
+        uniform float share;
         uniform float2 pictureSize;
         uniform float2 size;
         uniform float2 scale;
+
+        float3 light(float2 p) {
+            float3 newer = picture.eval(p).rgb;
+            float3 older = previous.eval(p).rgb;
+            return mix(older * older, newer * newer, share);
+        }
         """;
 
     /// <summary>Pixels with sharp edges at any size, and an even share of the dark half lines in every row of the screen.</summary>
@@ -25,7 +34,7 @@ public static class PictureRenderer
             float2 pixel = pictureSize / (size * scale);
             float2 p = position * pictureSize / size;
             float2 edge = floor(p + 0.5);
-            half3 color = picture.eval(edge + clamp((p - edge) / pixel, -0.5, 0.5)).rgb;
+            half3 color = half3(sqrt(light(edge + clamp((p - edge) / pixel, -0.5, 0.5))));
             float dark = (darkUpTo(p.y + pixel.y / 2.0) - darkUpTo(p.y - pixel.y / 2.0)) / pixel.y;
             return half4(color * half(1.0 - scanLines * dark), 1.0);
         }
@@ -40,11 +49,6 @@ public static class PictureRenderer
         uniform float glow;
         uniform float stripes;
         uniform float curve;
-
-        float3 light(float2 p) {
-            float3 color = picture.eval(p).rgb;
-            return color * color;
-        }
 
         float3 beam(float x, float line, float y) {
             float3 color = light(float2(x - 0.3, line + 0.5)) * 0.5 + light(float2(x + 0.3, line + 0.5)) * 0.5;
@@ -84,24 +88,28 @@ public static class PictureRenderer
 
     /// <param name="scale">Pixels of the screen for one unit of the size.</param>
     /// <param name="useShaders">False without a graphics card: the shaders would take too long.</param>
-    public static void Draw(SKCanvas canvas, SKImage picture, SKSize size, SKSize scale, PictureSettings settings, bool useShaders)
+    /// <param name="previous">The frame before, to mix with the picture; <paramref name="share"/> is the picture's part.</param>
+    public static void Draw(SKCanvas canvas, SKImage picture, SKSize size, SKSize scale, PictureSettings settings, bool useShaders,
+        SKImage? previous = null, float share = 1)
     {
         bool isCrt = settings.Style == PictureStyle.Crt;
         SKRuntimeEffect? effect = !useShaders ? null : isCrt ? s_crt.Value : s_flat.Value;
         if (effect is null)
         {
-            DrawSimple(canvas, picture, size, settings);
+            DrawSimple(canvas, picture, size, settings, previous, share);
             return;
         }
 
         SKShaderTileMode outside = isCrt ? SKShaderTileMode.Decal : SKShaderTileMode.Clamp;
         using SKShader pixels = picture.ToShader(outside, outside, s_linear);
+        using SKShader older = (previous ?? picture).ToShader(outside, outside, s_linear);
         using var uniforms = new SKRuntimeEffectUniforms(effect)
         {
             ["pictureSize"] = new[] { (float)picture.Width, picture.Height },
             ["size"] = new[] { size.Width, size.Height },
             ["scale"] = new[] { scale.Width, scale.Height },
-            ["scanLines"] = GetScanLines(settings) / 100f
+            ["scanLines"] = GetScanLines(settings) / 100f,
+            ["share"] = previous is null ? 1f : share
         };
         if (isCrt)
         {
@@ -110,7 +118,7 @@ public static class PictureRenderer
             uniforms["curve"] = settings.Curve / 100f;
         }
 
-        using var children = new SKRuntimeEffectChildren(effect) { ["picture"] = pixels };
+        using var children = new SKRuntimeEffectChildren(effect) { ["picture"] = pixels, ["previous"] = older };
         using SKShader shader = effect.ToShader(uniforms, children);
         using var paint = new SKPaint { Shader = shader };
         canvas.DrawRect(0, 0, size.Width, size.Height, paint);
@@ -131,9 +139,21 @@ public static class PictureRenderer
         return null;
     }
 
-    private static void DrawSimple(SKCanvas canvas, SKImage picture, SKSize size, PictureSettings settings)
+    private static void DrawSimple(SKCanvas canvas, SKImage picture, SKSize size, PictureSettings settings, SKImage? previous, float share)
     {
-        canvas.DrawImage(picture, new SKRect(0, 0, size.Width, size.Height), new SKSamplingOptions(SKFilterMode.Nearest));
+        var area = new SKRect(0, 0, size.Width, size.Height);
+        var nearest = new SKSamplingOptions(SKFilterMode.Nearest);
+        if (previous is null || share >= 1)
+        {
+            canvas.DrawImage(picture, area, nearest);
+        }
+        else
+        {
+            canvas.DrawImage(previous, area, nearest);
+            using var mixed = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(share * 255)) };
+            canvas.DrawImage(picture, area, nearest, mixed);
+        }
+
         int strength = GetScanLines(settings);
         if (strength == 0)
         {

@@ -24,6 +24,8 @@ public partial class PictureDialog : Window
         GlowSlider.ValueChanged += (_, _) => Change(_settings with { Glow = Read(GlowSlider) });
         StripesSlider.ValueChanged += (_, _) => Change(_settings with { Stripes = Read(StripesSlider) });
         CurveSlider.ValueChanged += (_, _) => Change(_settings with { Curve = Read(CurveSlider) });
+        BlendingBox.SelectionChanged += (_, _) => Change(_settings with { Blending = (FrameBlending)Math.Max(0, BlendingBox.SelectedIndex) });
+        SharpnessSlider.ValueChanged += (_, _) => Change(_settings with { BlendSharpness = Read(SharpnessSlider) });
     }
 
     public PictureDialog(PictureSettings settings)
@@ -47,6 +49,10 @@ public partial class PictureDialog : Window
         CurveSlider.Value = settings.Curve;
         GlowSlider.IsEnabled = StripesSlider.IsEnabled = CurveSlider.IsEnabled = isCrt && TvcScreen.HasShaders;
         NoShadersText.IsVisible = isCrt && !TvcScreen.HasShaders;
+        BlendingBox.SelectedIndex = (int)settings.Blending;
+        SharpnessSlider.Value = settings.BlendSharpness;
+        SharpnessSlider.IsEnabled = settings.Blending != FrameBlending.Off;
+        BlendingText.Text = DescribeBlending(settings.Blending);
         _isShowing = false;
     }
 
@@ -57,6 +63,17 @@ public partial class PictureDialog : Window
             Show(settings);
             SettingsChanged?.Invoke(settings);
         }
+    }
+
+    private static string DescribeBlending(FrameBlending blending)
+    {
+        string rate = TvcScreen.RefreshRate is { } hz ? $"The display refreshes about {hz:0} times a second" : "The display's rate is not known yet";
+        return blending switch
+        {
+            FrameBlending.Off => "Each frame is shown whole; on a 60 Hz display scrolling jerks a little.",
+            FrameBlending.On => rate + "; the frames are blended.",
+            _ => rate + (TvcScreen.IsBlending ? "; the frames are blended." : "; the frames are not blended at about 50 or 100 Hz.")
+        };
     }
 
     private static int Read(Slider slider) => (int)Math.Round(slider.Value);

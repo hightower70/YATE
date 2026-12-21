@@ -35,6 +35,7 @@
     <Compile Include="..\YATE.AvaloniaHost\Commands\ShortcutMap.cs" Link="ShortcutMap.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureRenderer.cs" Link="PictureRenderer.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureSettings.cs" Link="PictureSettings.cs" />
+    <Compile Include="..\YATE.AvaloniaHost\Platform\FrameBlender.cs" Link="FrameBlender.cs" />
   </ItemGroup>
 
   <ItemGroup>

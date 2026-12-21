@@ -570,7 +570,9 @@ internal sealed class AvaloniaWindowPlacementSettings
             return new PictureSettings(
                 Enum.TryParse(picture?.Element("Style")?.Value, out PictureStyle style) && Enum.IsDefined(style) ? style : standard.Style,
                 Read("ScanLines", standard.ScanLines), Read("CrtScanLines", standard.CrtScanLines),
-                Read("Glow", standard.Glow), Read("Stripes", standard.Stripes), Read("Curve", standard.Curve));
+                Read("Glow", standard.Glow), Read("Stripes", standard.Stripes), Read("Curve", standard.Curve),
+                Enum.TryParse(picture?.Element("Blending")?.Value, out FrameBlending blending) && Enum.IsDefined(blending) ? blending : standard.Blending,
+                Math.Min(90, Read("BlendSharpness", standard.BlendSharpness)));
 
             int Read(string name, int value) => (int)Math.Clamp(ReadDouble(picture?.Element(name)?.Value, value), 0, 100);
         }
@@ -591,7 +593,9 @@ internal sealed class AvaloniaWindowPlacementSettings
             new XElement("CrtScanLines", settings.CrtScanLines),
             new XElement("Glow", settings.Glow),
             new XElement("Stripes", settings.Stripes),
-            new XElement("Curve", settings.Curve));
+            new XElement("Curve", settings.Curve),
+            new XElement("Blending", settings.Blending),
+            new XElement("BlendSharpness", settings.BlendSharpness));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);

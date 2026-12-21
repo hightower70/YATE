@@ -34,9 +34,10 @@ public sealed class DisplayPaneViewModel : ViewModelBase
         set => SetProperty(ref _notice, value);
     }
 
-    public void ShowFrame(HostVideoFrame frame)
+    /// <param name="time">The frame's time in the machine and when the host got it, for blending; null shows it alone.</param>
+    public void ShowFrame(HostVideoFrame frame, FrameTime? time = null)
     {
-        Picture.Update(frame);
+        Picture.Update(frame, time);
         VideoFrameUpdated?.Invoke(this, System.EventArgs.Empty);
     }
 
