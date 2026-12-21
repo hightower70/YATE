@@ -1,0 +1,216 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="using:AvaloniaEdit"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:Class="YATE.AvaloniaHost.Views.BasicEditorPane"
+             x:DataType="vm:BasicEditorPaneViewModel">
+    <UserControl.Styles>
+        <Style Selector="ToggleButton.autosync-switch">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="{DynamicResource YateStatusTextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.autosync-switch:pointerover">
+            <Setter Property="Background" Value="{DynamicResource YateCommandHoverBackgroundBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.autosync-switch /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{TemplateBinding Background}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="{TemplateBinding Padding}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="8,6">
+            <Grid ColumnDefinitions="Auto,*">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="4">
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="New (clear the editor)"
+                            Click="OnNewClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 16,4 4,4 4,22 22,22 22,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M16,4 L16,10 22,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1" />
+                                <Path Data="M13,12 L13,19 M9.5,15.5 L16.5,15.5"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Open a BASIC text file"
+                            Click="OnOpenClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,23 L13,17 M10,20 L13,17 L16,20"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Save the editor text to a BASIC text file"
+                            Click="OnSaveClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,16 L13,22 M10,19 L13,22 L16,19"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Renumber lines (choose start and step)"
+                            Click="OnRenumberClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M11,7 L21,7 M11,13 L21,13 M11,19 L21,19"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M4,7 L7,7 M4,13 L7,13 M4,19 L7,19"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Border Width="10" />
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Read the BASIC program from the emulator memory into the editor"
+                            Click="OnReadFromTvcClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M14,9 L23,9 23,17 14,17 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M16,9 L16,7 M18.5,9 L18.5,7 M21,9 L21,7 M16,17 L16,19 M18.5,17 L18.5,19 M21,17 L21,19"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1.5" />
+                                <Path Data="M12,13 L4,13 M7.5,9.5 L4,13 L7.5,16.5"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Tokenize the editor text and load it into the emulator memory"
+                            Click="OnSendToTvcClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M14,9 L23,9 23,17 14,17 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M16,9 L16,7 M18.5,9 L18.5,7 M21,9 L21,7 M16,17 L16,19 M18.5,17 L18.5,19 M21,17 L21,19"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1.5" />
+                                <Path Data="M4,13 L12,13 M8.5,9.5 L12,13 L8.5,16.5"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                </StackPanel>
+                <TextBlock Grid.Column="1"
+                           Text="{Binding FileName}"
+                           TextTrimming="CharacterEllipsis"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateMutedTextBrush}" />
+            </Grid>
+        </Border>
+
+        <ae:TextEditor x:Name="Editor"
+                       Grid.Row="1"
+                       Margin="4"
+                       FontFamily="Consolas,Menlo,Monospace"
+                       FontSize="14"
+                       ShowLineNumbers="True"
+                       WordWrap="False"
+                       HorizontalScrollBarVisibility="Auto"
+                       VerticalScrollBarVisibility="Auto" />
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="8,4">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding StatusText}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ToggleButton Grid.Column="1"
+                              Classes="autosync-switch"
+                              IsChecked="{Binding IsAutoSyncEnabled}"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Auto-sync: send to TVC memory when the editor loses focus, read back when it regains focus">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Text="Auto-sync"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <Grid Width="34"
+                              Height="18"
+                              VerticalAlignment="Center">
+                            <Border CornerRadius="9"
+                                    Background="{DynamicResource YatePaneBorderBrush}"
+                                    BorderBrush="{DynamicResource YateCommandBorderBrush}"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding !IsAutoSyncEnabled}" />
+                            <Border CornerRadius="9"
+                                    Background="{DynamicResource YateDockAccentBrush}"
+                                    BorderBrush="{DynamicResource YateCommandBorderBrush}"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding IsAutoSyncEnabled}" />
+                            <Grid ColumnDefinitions="*,*"
+                                  Margin="2">
+                                <Ellipse Grid.Column="0"
+                                         Width="14"
+                                         Height="14"
+                                         Fill="{DynamicResource YatePrimaryTextBrush}"
+                                         IsVisible="{Binding !IsAutoSyncEnabled}" />
+                                <Ellipse Grid.Column="1"
+                                         Width="14"
+                                         Height="14"
+                                         Fill="{DynamicResource YatePrimaryTextBrush}"
+                                         IsVisible="{Binding IsAutoSyncEnabled}" />
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </ToggleButton>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

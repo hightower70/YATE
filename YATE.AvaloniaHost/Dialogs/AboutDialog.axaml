@@ -1,0 +1,62 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.AboutDialog"
+        x:DataType="dialogs:AboutDialog"
+        Title="About"
+        Icon="/Assets/MainIcon.ico"
+        Width="360"
+        Height="210"
+        MinWidth="360"
+        MinHeight="210"
+        MaxWidth="360"
+        MaxHeight="210"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        CanResize="False"
+        Background="{DynamicResource YateWindowFrameBackgroundBrush}">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YatePanelBorderBrush}"
+            BorderThickness="1">
+        <Grid RowDefinitions="*,Auto">
+            <Grid Margin="14" ColumnDefinitions="Auto,*" RowDefinitions="Auto,*">
+                <Image Grid.RowSpan="2"
+                       Width="64"
+                       Height="64"
+                       Margin="0,0,14,0"
+                       VerticalAlignment="Top"
+                       Source="/Assets/MainIcon.png" />
+
+                <StackPanel Grid.Column="1" Spacing="5">
+                    <TextBlock Text="Yet Another TVC Emulator"
+                               FontSize="17"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource YateHeadingTextBrush}" />
+                    <TextBlock Text="Videoton TV Computer emulator"
+                               Foreground="{DynamicResource YateSecondaryTextBrush}" />
+                    <TextBlock Text="Copyright (c) 2019-2026 Laszlo Arvai"
+                               Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <StackPanel Orientation="Horizontal" Spacing="4">
+                        <TextBlock Text="Version:"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Text="{Binding Version}"
+                                   Foreground="{DynamicResource YateMutedTextBrush}" />
+                    </StackPanel>
+                </StackPanel>
+            </Grid>
+
+            <Border Grid.Row="1"
+                    Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                    BorderThickness="0,1,0,0"
+                    Padding="10">
+                <Button Width="82"
+                        Height="28"
+                        HorizontalAlignment="Right"
+                        Classes="emulator-command"
+                        Content="Close"
+                        Click="OnCloseClick" />
+            </Border>
+        </Grid>
+    </Border>
+</Window>

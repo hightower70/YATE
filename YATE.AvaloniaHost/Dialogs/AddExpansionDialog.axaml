@@ -1,0 +1,200 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+        xmlns:hostSetup="clr-namespace:YATE.AvaloniaHost.Setup"
+        x:Class="YATE.AvaloniaHost.Dialogs.AddExpansionDialog"
+        x:DataType="vm:AddExpansionDialogViewModel"
+        Title="Add Extension"
+        Icon="/Assets/MainIcon.ico"
+        Width="800"
+        Height="450"
+        MinWidth="620"
+        MinHeight="360"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource YateWindowFrameBackgroundBrush}">
+    <Grid Background="{DynamicResource YateAppBackgroundBrush}">
+        <Grid Margin="8"
+              RowDefinitions="Auto,*,Auto"
+              IsVisible="{Binding IsExpansionSelectionVisible}">
+            <TextBlock Grid.Row="0"
+                       Text="Available expansions: (please select expansion to install)"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+
+            <ListBox Grid.Row="1"
+                     x:Name="ExpansionList"
+                     Margin="0,8,0,8"
+                     ItemsSource="{Binding AvailableExpansions}"
+                     SelectedItem="{Binding SelectedExpansion, Mode=TwoWay}"
+                     DoubleTapped="OnExpansionListDoubleTapped">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type hostSetup:AvaloniaExpansionPluginDescriptor}"
+                                  x:DataType="hostSetup:AvaloniaExpansionPluginDescriptor">
+                        <Grid ColumnDefinitions="42,*"
+                              RowDefinitions="Auto,Auto"
+                              Margin="4">
+                            <Path Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  Width="32"
+                                  Height="32"
+                                  Stroke="{DynamicResource YatePrimaryTextBrush}"
+                                  StrokeThickness="2"
+                                  Stretch="Uniform"
+                                  Data="M3,7 3,21 6,21 6,25 24,25 24,21 30,20 30,10 26,7 Z M9,21 L9,25 M12,21 L12,25 M15,21 L15,25 M18,21 L18,25 M21,21 L21,25"
+                                  IsVisible="{Binding IsCard}" />
+                            <Path Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  Width="32"
+                                  Height="32"
+                                  Stroke="{DynamicResource YatePrimaryTextBrush}"
+                                  StrokeThickness="2"
+                                  Stretch="Uniform"
+                                  Data="M7,26 L10,29 20,29 20,26 25,26 25,6 20,6 20,3 10,3 7,6 Z M21,22 L25,22 M21,19 L25,19 M21,16 L25,16 M21,13 L25,13 M21,10 L25,10"
+                                  IsVisible="{Binding IsCartridge}" />
+                            <Path Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  Width="32"
+                                  Height="32"
+                                  Stroke="{DynamicResource YatePrimaryTextBrush}"
+                                  StrokeThickness="2"
+                                  Stretch="Uniform"
+                                  Data="M5,20 L26,20 26,11 5,11 Z M8,21 L8,26 M13,21 L13,26 M18,21 L18,26 M23,21 L23,26 M8,5 L8,11 M13,5 L13,11 M18,5 L18,11 M23,5 L23,11"
+                                  IsVisible="{Binding IsHardware}" />
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="0"
+                                       FontSize="16"
+                                       Foreground="{DynamicResource YatePrimaryTextBrush}"
+                                       Text="{Binding DisplayName}" />
+                            <StackPanel Grid.Column="1"
+                                        Grid.Row="1"
+                                        Orientation="Horizontal"
+                                        Spacing="4">
+                                <TextBlock Text="Version:"
+                                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                                <TextBlock Text="{Binding Version}"
+                                           Foreground="{DynamicResource YateMutedTextBrush}" />
+                            </StackPanel>
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <TextBlock Grid.Row="1"
+                       Text="No modules found"
+                       Foreground="{DynamicResource YateMutedTextBrush}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding NoAvailableExpansions}" />
+
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="10">
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Add"
+                        Click="OnExpansionAddClick" />
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Cancel"
+                        Click="OnCancelClick" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Margin="8"
+              RowDefinitions="Auto,*,Auto"
+              IsVisible="{Binding IsSlotSelectionVisible}">
+            <TextBlock Grid.Row="0"
+                       Text="Card Slot: (please select an empty slot)"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+
+            <ListBox Grid.Row="1"
+                     x:Name="SlotList"
+                     Margin="0,8,0,8"
+                     ItemsSource="{Binding Slots}"
+                     SelectedItem="{Binding SelectedSlot, Mode=TwoWay}"
+                     DoubleTapped="OnSlotListDoubleTapped">
+                <ListBox.ItemTemplate>
+                    <DataTemplate DataType="{x:Type vm:ExpansionSlotViewModel}"
+                                  x:DataType="vm:ExpansionSlotViewModel">
+                        <Grid ColumnDefinitions="42,*"
+                              RowDefinitions="Auto,Auto"
+                              Margin="4">
+                            <!-- Green dot -->
+                            <Ellipse Grid.Column="0"
+                                     Grid.RowSpan="2"
+                                     Width="20"
+                                     Height="20"
+                                     Fill="Green"
+                                     Stroke="Green"
+                                     StrokeThickness="2">
+                                <Ellipse.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="$parent[ListBoxItem].IsSelected" />
+                                        <Binding Path="IsEmpty" />
+                                    </MultiBinding>
+                                </Ellipse.IsVisible>
+                            </Ellipse>
+                            <!-- Green circle outline for empty slots -->
+                            <Path Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  Width="24"
+                                  Height="24"
+                                  Stroke="Green"
+                                  StrokeThickness="2"
+                                  Data="M11,2 A 9,9 180 1 0 11,20 A 9,9 180 1 0 11,2">
+                                <Path.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                        <Binding Path="!$parent[ListBoxItem].IsSelected" />
+                                        <Binding Path="IsEmpty" />
+                                    </MultiBinding>
+                                </Path.IsVisible>
+                            </Path>
+                            <!-- Red crossed circle for occupied slots -->
+                            <Path Grid.Column="0"
+                                  Grid.RowSpan="2"
+                                  Width="24"
+                                  Height="24"
+                                  Stroke="Red"
+                                  StrokeThickness="2"
+                                  Data="M1,21 L21,1 M11,2 A 9,9 180 1 0 11,20 A 9,9 180 1 0 11,2"
+                                  IsVisible="{Binding IsOccupied}" />
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="0"
+                                       FontSize="16"
+                                       Foreground="{DynamicResource YatePrimaryTextBrush}"
+                                       Text="{Binding DisplayName}" />
+                            <TextBlock Grid.Column="1"
+                                       Grid.Row="1"
+                                       Foreground="{DynamicResource YateMutedTextBrush}"
+                                       Text="{Binding SlotText}" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <StackPanel Grid.Row="2"
+                        Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="10">
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Back"
+                        Click="OnBackClick" />
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Select"
+                        Click="OnSlotSelectClick" />
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Cancel"
+                        Click="OnCancelClick" />
+            </StackPanel>
+        </Grid>
+    </Grid>
+</Window>

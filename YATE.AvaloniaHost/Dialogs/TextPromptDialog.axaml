@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.TextPromptDialog"
+        x:DataType="dialogs:TextPromptDialog"
+        Width="380"
+        Height="160"
+        MinWidth="320"
+        MinHeight="150"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="Enter name">
+    <Grid RowDefinitions="Auto,Auto,*,Auto"
+          Margin="14"
+          RowSpacing="8">
+        <TextBlock Grid.Row="0"
+                   Text="{Binding Prompt}"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <TextBox Grid.Row="1"
+                 x:Name="InputBox"
+                 Text="{Binding Value, Mode=TwoWay}"
+                 KeyDown="OnInputKeyDown" />
+        <StackPanel Grid.Row="3"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Cancel"
+                    Click="OnCancelClick" />
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="OK"
+                    Click="OnConfirmClick" />
+        </StackPanel>
+    </Grid>
+</Window>

@@ -5,4 +5,10 @@
 	<system:String x:Key="srFileLoadError">File can't be loaded</system:String>
 	<system:String x:Key="srClosePrinterMenu">Close Printer</system:String>
 	<system:String x:Key="srClosePrinterMenuParam">Close {0}</system:String>
+
+	<system:String x:Key="srCloseTape1FileMenu">Close Tape 1</system:String>
+	<system:String x:Key="srCloseTape1FileMenuParam">Close {0}</system:String>
+	<system:String x:Key="srCloseTape2FileMenu">Close Tape 2</system:String>
+	<system:String x:Key="srCloseTape2FileMenuParam">Close {0}</system:String>
+	
 </ResourceDictionary>

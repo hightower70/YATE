@@ -1,0 +1,92 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ApplicationIcon>..\MainIcon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <NoWarn>$(NoWarn);CS8600;CS8601;CS8602;CS8618;CS8625</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="..\MainIcon.ico" Link="Assets\MainIcon.ico" />
+    <AvaloniaResource Include="..\Resources\MainIcon.png" Link="Assets\MainIcon.png" />
+    <AvaloniaResource Include="Assets\TVCBasic.xshd" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.0.4" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.0.4" />
+    <PackageReference Include="AvaloniaUI.DiagnosticsSupport" Version="2.2.1">
+      <IncludeAssets Condition="'$(Configuration)' != 'Debug'">None</IncludeAssets>
+      <PrivateAssets Condition="'$(Configuration)' != 'Debug'">All</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="Avalonia.AvaloniaEdit" Version="12.0.0" />
+    <PackageReference Include="Dock.Avalonia" Version="12.0.0.2" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" Version="12.0.0.2" />
+    <PackageReference Include="Dock.Model.Mvvm" Version="12.0.0.2" />
+    <PackageReference Include="ppy.SDL2-CS" Version="1.0.82" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
+    <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.GameCard\YATE.Expansion.GameCard.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.HBE\YATE.Expansion.HBE.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.HBF\YATE.Expansion.HBF.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.HBS\YATE.Expansion.HBS.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.HBM\YATE.Expansion.HBM.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.KiloCart\YATE.Expansion.KiloCart.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.MegaCart\YATE.Expansion.MegaCart.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.MultiCart\YATE.Expansion.MultiCart.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.NanoSD\YATE.Expansion.NanoSD.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SAA1099\YATE.Expansion.SAA1099.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SDCart\YATE.Expansion.SDCart.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SoundMagic\YATE.Expansion.SoundMagic.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SoundQuartet\YATE.Expansion.SoundQuartet.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.TVC256k\YATE.Expansion.TVC256k.csproj" />
+    <ProjectReference Include="..\YATE.AvaloniaTheme.Dark\YATE.AvaloniaTheme.Dark.csproj" />
+    <ProjectReference Include="..\_external\MdbReader\src\MdbReader\MdbReader.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Contracts\YATE.Ide.Contracts.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Plugin.Sjasmplus\YATE.Ide.Plugin.Sjasmplus.csproj" />
+  </ItemGroup>
+
+  <Target Name="CopyAvaloniaExpansionPlugins" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)Expansions" />
+    <Delete Files="$(TargetDir)Expansions\YATE.Expansion.*.dll" />
+    <Delete Files="$(TargetDir)Expansions\*.expansion.dll" />
+
+    <ItemGroup>
+      <ExpansionPluginDll Include="$(TargetDir)YATE.Expansion.*.dll" />
+      <ExpansionPluginCopy Include="@(ExpansionPluginDll)">
+        <PluginShortName>$([System.String]::Copy('%(Filename)').Replace('YATE.Expansion.', ''))</PluginShortName>
+      </ExpansionPluginCopy>
+    </ItemGroup>
+
+    <Copy SourceFiles="@(ExpansionPluginCopy)"
+          DestinationFiles="@(ExpansionPluginCopy->'$(TargetDir)Expansions\%(PluginShortName).expansion.dll')"
+          SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- IDE tool plug-ins: copy YATE.Ide.Plugin.*.dll into Plugins\ as <name>.plugin.dll (mirrors the
+       expansion copy above; YATE.Ide.Contracts is the shared ABI and stays in the app root). -->
+  <Target Name="CopyYateIdePlugins" AfterTargets="Build">
+    <MakeDir Directories="$(TargetDir)Plugins" />
+    <Delete Files="$(TargetDir)Plugins\YATE.Ide.Plugin.*.dll" />
+    <Delete Files="$(TargetDir)Plugins\*.plugin.dll" />
+
+    <ItemGroup>
+      <IdePluginDll Include="$(TargetDir)YATE.Ide.Plugin.*.dll" />
+      <IdePluginCopy Include="@(IdePluginDll)">
+        <PluginShortName>$([System.String]::Copy('%(Filename)').Replace('YATE.Ide.Plugin.', ''))</PluginShortName>
+      </IdePluginCopy>
+    </ItemGroup>
+
+    <Copy SourceFiles="@(IdePluginCopy)"
+          DestinationFiles="@(IdePluginCopy->'$(TargetDir)Plugins\%(PluginShortName).plugin.dll')"
+          SkipUnchangedFiles="true" />
+  </Target>
+</Project>

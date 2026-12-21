@@ -1,0 +1,4 @@
+<Styles xmlns="https://github.com/avaloniaui">
+    <StyleInclude Source="avares://YATE.AvaloniaTheme.Dark/LightPalette.axaml" />
+    <StyleInclude Source="avares://YATE.AvaloniaTheme.Dark/CommonTheme.axaml" />
+</Styles>

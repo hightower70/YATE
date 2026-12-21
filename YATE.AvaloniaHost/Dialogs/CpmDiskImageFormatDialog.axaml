@@ -1,0 +1,128 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.CpmDiskImageFormatDialog"
+        x:DataType="dialogs:CpmDiskImageFormatDialog"
+        Width="460"
+        Height="350"
+        MinWidth="420"
+        MinHeight="320"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="{Binding DialogTitle}">
+    <Grid RowDefinitions="*,Auto,Auto"
+          Margin="14">
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+              ColumnDefinitions="150,*"
+              RowSpacing="8"
+              ColumnSpacing="10">
+            <TextBlock Grid.Row="0"
+                       Grid.Column="0"
+                       Text="Preset"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="0"
+                      Grid.Column="1"
+                      ItemsSource="{Binding Profiles}"
+                      SelectedItem="{Binding SelectedProfile}"
+                      HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="1"
+                       Grid.Column="0"
+                       Text="Logical sector size"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="1"
+                     Grid.Column="1"
+                     Text="{Binding LogicalSectorSizeText}"
+                     IsReadOnly="{Binding !IsCustom}"
+                     Classes.readonlyfield="{Binding !IsCustom}"
+                     HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="2"
+                       Grid.Column="0"
+                       Text="Total sectors"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="2"
+                     Grid.Column="1"
+                     Text="{Binding TotalSectorCountText}"
+                     IsReadOnly="{Binding !IsCustom}"
+                     Classes.readonlyfield="{Binding !IsCustom}"
+                     HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="3"
+                       Grid.Column="0"
+                       Text="Reserved sectors"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="3"
+                     Grid.Column="1"
+                     Text="{Binding ReservedSectorCountText}"
+                     IsReadOnly="{Binding !IsCustom}"
+                     Classes.readonlyfield="{Binding !IsCustom}"
+                     HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="4"
+                       Grid.Column="0"
+                       Text="Directory entries"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="4"
+                     Grid.Column="1"
+                     Text="{Binding DirectoryEntryCountText}"
+                     IsReadOnly="{Binding !IsCustom}"
+                     Classes.readonlyfield="{Binding !IsCustom}"
+                     HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="5"
+                       Grid.Column="0"
+                       Text="Block size"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="5"
+                     Grid.Column="1"
+                     Text="{Binding BlockSizeText}"
+                     IsReadOnly="{Binding !IsCustom}"
+                     Classes.readonlyfield="{Binding !IsCustom}"
+                     HorizontalAlignment="Stretch" />
+
+            <TextBlock Grid.Row="6"
+                       Grid.Column="1"
+                       Text="{Binding ImageSizeText}"
+                       Foreground="{DynamicResource YateMutedTextBrush}" />
+        </Grid>
+
+        <TextBlock Grid.Row="1"
+                   Text="{Binding ValidationText}"
+                   MinHeight="22"
+                   VerticalAlignment="Center"
+                   HorizontalAlignment="Stretch"
+                   TextTrimming="CharacterEllipsis"
+                   Margin="0,4,0,6"
+                   Foreground="{DynamicResource YateRegisterNameBrush}" />
+
+        <Grid Grid.Row="2"
+              ColumnDefinitions="*,Auto,Auto,Auto"
+              ColumnSpacing="8">
+            <Button Grid.Column="1"
+                    Classes="emulator-command"
+                    MinWidth="86"
+                    Content="Auto Detect"
+                    IsVisible="{Binding IsAutoDetectAvailable}"
+                    Click="OnAutoDetectClick" />
+            <Button Grid.Column="2"
+                    Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Cancel"
+                    Click="OnCancelClick" />
+            <Button Grid.Column="3"
+                    Classes="emulator-command"
+                    MinWidth="76"
+                    Content="{Binding AcceptButtonText}"
+                    Click="OnCreateClick" />
+        </Grid>
+    </Grid>
+</Window>

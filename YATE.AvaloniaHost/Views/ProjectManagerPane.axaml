@@ -1,0 +1,40 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:YATE.AvaloniaHost.ViewModels"
+             xmlns:project="using:YATE.AvaloniaHost.Ide.Project"
+             x:Class="YATE.AvaloniaHost.Views.ProjectManagerPane"
+             x:DataType="vm:ProjectManagerPaneViewModel"
+             Background="{DynamicResource YatePanelBackgroundBrush}">
+    <Grid RowDefinitions="Auto,*">
+        <TextBlock Grid.Row="0"
+                   Text="{Binding Header}"
+                   Margin="8,6"
+                   FontWeight="SemiBold"
+                   Foreground="{DynamicResource YateStatusTextBrush}" />
+
+        <TreeView x:Name="ProjectTree"
+                  Grid.Row="1"
+                  Background="Transparent"
+                  ItemsSource="{Binding Roots}"
+                  SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                  ContextRequested="OnTreeContextRequested"
+                  DoubleTapped="OnTreeDoubleTapped">
+            <TreeView.ContextMenu>
+                <ContextMenu>
+                    <MenuItem Header="Add Folder…" Command="{Binding AddFolderCommand}" />
+                    <MenuItem Header="New Assembly File…" Command="{Binding NewAssemblyFileCommand}" />
+                    <MenuItem Header="Add Existing File…" Command="{Binding AddExistingFileCommand}" />
+                    <Separator />
+                    <MenuItem Header="Rename…" Command="{Binding RenameCommand}" />
+                    <MenuItem Header="Remove from Project" Command="{Binding RemoveFromProjectCommand}" />
+                    <MenuItem Header="Delete from Disk…" Command="{Binding DeleteFromDiskCommand}" />
+                </ContextMenu>
+            </TreeView.ContextMenu>
+            <TreeView.ItemTemplate>
+                <TreeDataTemplate DataType="project:ProjectNode" ItemsSource="{Binding Children}">
+                    <TextBlock Text="{Binding Name}" />
+                </TreeDataTemplate>
+            </TreeView.ItemTemplate>
+        </TreeView>
+    </Grid>
+</UserControl>

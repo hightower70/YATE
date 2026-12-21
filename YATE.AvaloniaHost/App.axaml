@@ -1,0 +1,72 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dockFluent="clr-namespace:Dock.Avalonia.Themes.Fluent;assembly=Dock.Avalonia.Themes.Fluent"
+             xmlns:dockModels="clr-namespace:Dock.Model.Mvvm.Controls;assembly=Dock.Model.Mvvm"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+             x:Class="YATE.AvaloniaHost.App"
+             RequestedThemeVariant="Default">
+             <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
+
+    <!--
+      These live at the application level (not on MainWindow) so that panes floated into their own
+      Dock host windows can still resolve their view templates. When defined only on MainWindow, a
+      floated pane's window has no access to them and renders empty.
+    -->
+    <Application.DataTemplates>
+        <DataTemplate DataType="{x:Type vm:DockPaneContent}" x:DataType="vm:DockPaneContent">
+            <ContentControl Content="{Binding ViewModel}" />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:DisplayPaneViewModel}">
+            <views:EmulatorDisplayPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:TimingPaneViewModel}">
+            <views:TimingPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:RegisterPaneViewModel}">
+            <views:RegisterPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:M6845PaneViewModel}">
+            <views:M6845Pane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AudioPaneViewModel}">
+            <views:AudioPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MemoryStatusPaneViewModel}">
+            <views:MemoryStatusPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ExecutionHistoryPaneViewModel}">
+            <views:ExecutionHistoryPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:CpmDiskImageEditorViewModel}">
+            <views:CpmDiskImageEditorPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:Fat12DiskImageEditorViewModel}">
+            <views:Fat12DiskImageEditorPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:BasicEditorPaneViewModel}">
+            <views:BasicEditorPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AsmEditorPaneViewModel}">
+            <views:AsmEditorPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ProjectManagerPaneViewModel}">
+            <views:ProjectManagerPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ErrorListPaneViewModel}">
+            <views:ErrorListPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type dockModels:Document}" x:CompileBindings="False">
+            <ContentControl Content="{Binding Context.ViewModel}" />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type dockModels:Tool}" x:CompileBindings="False">
+            <ContentControl Content="{Binding Context.ViewModel}" />
+        </DataTemplate>
+    </Application.DataTemplates>
+
+    <Application.Styles>
+        <FluentTheme />
+        <dockFluent:DockFluentTheme />
+        <StyleInclude Source="avares://AvaloniaEdit/Themes/Fluent/AvaloniaEdit.xaml" />
+    </Application.Styles>
+</Application>

@@ -1,0 +1,73 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:ExecutionHistoryPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.ExecutionHistoryPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.history-text">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="3,1,0,1" />
+        </Style>
+        <Style Selector="TextBlock.history-address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.history-bytes">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.history-mnemonic">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterFlagValueBrush}" />
+        </Style>
+        <Style Selector="TextBlock.history-register">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.history-tstates">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+            <Setter Property="FontSize" Value="11" />
+        </Style>
+        <Style Selector="Border.history-row">
+            <Setter Property="Padding" Value="0,1" />
+        </Style>
+        <Style Selector="Border.history-row.current">
+            <Setter Property="Background" Value="{DynamicResource YateExecutionCurrentInstructionBrush}" />
+        </Style>
+        <Style Selector="Border.history-row.current TextBlock">
+            <Setter Property="Foreground" Value="White" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      ClipToBounds="True">
+            <Border Margin="8"
+                    Padding="8"
+                    MinWidth="320"
+                    Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                    BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                    BorderThickness="1"
+                    ClipToBounds="True">
+                <ItemsControl ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:ExecutionHistoryLineViewModel}" x:DataType="vm:ExecutionHistoryLineViewModel">
+                            <Border Classes="history-row"
+                                    Classes.current="{Binding IsCurrent}">
+                                <Grid ColumnDefinitions="48,92,58,72,72,38">
+                                    <TextBlock Grid.Column="0" Classes="history-text history-address" Text="{Binding Address}" />
+                                    <TextBlock Grid.Column="1" Classes="history-text history-bytes" Text="{Binding Bytes}" />
+                                    <TextBlock Grid.Column="2" Classes="history-text history-mnemonic" Text="{Binding Mnemonic}" />
+                                    <TextBlock Grid.Column="3" Classes="history-text history-register" Text="{Binding Operand1}" />
+                                    <TextBlock Grid.Column="4" Classes="history-text history-register" Text="{Binding Operand2}" />
+                                    <TextBlock Grid.Column="5" Classes="history-text history-tstates" Text="{Binding TStates}" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Border>
+        </ScrollViewer>
+    </Border>
+</UserControl>

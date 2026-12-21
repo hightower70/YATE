@@ -37,6 +37,8 @@ namespace YATECommon
 
     public IPrinterManager PrinterManager { get; private set; }
 
+    public ITapeManager TapeManager { get; private set; }
+
     public void SetMainWindow(Window in_window)
     {
       MainWindow = in_window;
@@ -75,6 +77,11 @@ namespace YATECommon
     public void SetPrinterManager(IPrinterManager in_printer_manager)
     {
       PrinterManager = in_printer_manager;
+    }
+
+    public void SetTapeManager(ITapeManager in_tape_manager)
+    {
+      TapeManager = in_tape_manager;
     }
 
     #region · Singleton members ·

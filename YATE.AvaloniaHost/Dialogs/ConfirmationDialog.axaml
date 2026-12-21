@@ -1,0 +1,35 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.ConfirmationDialog"
+        x:DataType="dialogs:ConfirmationDialog"
+        Width="360"
+        Height="150"
+        MinWidth="320"
+        MinHeight="140"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="Confirm">
+    <Grid RowDefinitions="*,Auto"
+          Margin="14">
+        <TextBlock Grid.Row="0"
+                   Text="{Binding Message}"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <StackPanel Grid.Row="1"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="{Binding CancelText}"
+                    Click="OnCancelClick" />
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="{Binding ConfirmText}"
+                    Click="OnConfirmClick" />
+        </StackPanel>
+    </Grid>
+</Window>

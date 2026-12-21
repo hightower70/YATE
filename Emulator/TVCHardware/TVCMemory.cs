@@ -592,6 +592,7 @@ namespace YATE.Emulator.TVCHardware
 		// +-------+-------+-------+-------+-------+-------+-------+-------+
 		public void PortWrite0FH(ushort in_address, byte in_data)
 		{
+			byte old_port0f = m_port0f;
 			m_port0f = in_data;
 
 			if (m_settings.HardwareVersion == 3) // Only 64k+
@@ -606,6 +607,9 @@ namespace YATE.Emulator.TVCHardware
 				m_page1_video_mem = m_mem_video[0];
 				m_page2_video_mem = m_mem_video[0];
 			}
+
+			if (old_port0f != m_port0f)
+				m_tvc.Video?.MarkVideoRegistersDirty();
 		}
 
 		private void MemNoWrite(ushort in_page_address, byte in_data)
@@ -732,7 +736,11 @@ namespace YATE.Emulator.TVCHardware
 		private void MemVideo1Write(ushort in_address, byte in_data)
 		{
 			VideoMemAccessCount++;
-			m_page1_video_mem[in_address] = in_data;
+			if (m_page1_video_mem[in_address] != in_data)
+			{
+				m_page1_video_mem[in_address] = in_data;
+				m_tvc.Video?.MarkVideoMemoryDirty();
+			}
 		}
 
 		/// <summary>
@@ -756,7 +764,11 @@ namespace YATE.Emulator.TVCHardware
 		private void MemVideo2Write(ushort in_address, byte in_data)
 		{
 			VideoMemAccessCount++;
-			m_page2_video_mem[in_address] = in_data;
+			if (m_page2_video_mem[in_address] != in_data)
+			{
+				m_page2_video_mem[in_address] = in_data;
+				m_tvc.Video?.MarkVideoMemoryDirty();
+			}
 		}
 
 		private byte MemExtRead(ushort in_page_address)

@@ -1,0 +1,34 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:DisplayPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.EmulatorDisplayPane"
+             Focusable="True"
+             PointerPressed="OnPointerPressed"
+             PointerReleased="OnPointerReleased"
+             PointerMoved="OnPointerMoved"
+             PointerWheelChanged="OnPointerWheelChanged"
+             PointerEntered="OnPointerEntered"
+             PointerExited="OnPointerExited"
+             PointerCaptureLost="OnPointerCaptureLost"
+             KeyDown="OnKeyDown"
+             KeyUp="OnKeyUp">
+    <Border Margin="12"
+            Background="{DynamicResource YateDisplayOuterBackgroundBrush}"
+            BorderBrush="{DynamicResource YatePanelBorderBrush}"
+            BorderThickness="1">
+        <Grid>
+            <Border Width="640"
+                    Height="576"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Background="{DynamicResource YateDisplaySurfaceBackgroundBrush}"
+                    BorderBrush="{DynamicResource YateDisplaySurfaceBorderBrush}"
+                    BorderThickness="1">
+                <Image x:Name="DisplayImage"
+                       Source="{Binding VideoSource}"
+                       Stretch="Uniform" />
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

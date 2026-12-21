@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.CpmFilePropertiesDialog"
+        x:DataType="dialogs:CpmFilePropertiesDialog"
+        Width="340"
+        Height="230"
+        MinWidth="320"
+        MinHeight="220"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="CP/M File Properties">
+    <Grid RowDefinitions="*,Auto"
+          Margin="14">
+        <Grid Grid.Row="0"
+              RowDefinitions="Auto,Auto,Auto"
+              ColumnDefinitions="100,*"
+              ColumnSpacing="10">
+            <TextBlock Grid.Row="0"
+                       Grid.Column="0"
+                       Text="File"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBlock Grid.Row="0"
+                       Grid.Column="1"
+                       Text="{Binding FileName}"
+                       TextTrimming="CharacterEllipsis"
+                       FontFamily="Consolas"
+                       Foreground="{DynamicResource YatePrimaryTextBrush}" />
+
+            <TextBlock Grid.Row="1"
+                       Grid.Column="0"
+                       Text="User area"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <NumericUpDown Grid.Row="1"
+                           Grid.Column="1"
+                           Minimum="0"
+                           Maximum="15"
+                           Increment="1"
+                           Value="{Binding UserArea}" />
+
+            <StackPanel Grid.Row="2"
+                        Grid.Column="1"
+                        Spacing="6">
+                <CheckBox Content="Read only"
+                          IsChecked="{Binding IsReadOnly}" />
+                <CheckBox Content="Hidden"
+                          IsChecked="{Binding IsHidden}" />
+                <CheckBox Content="Archive"
+                          IsChecked="{Binding IsArchive}" />
+            </StackPanel>
+        </Grid>
+
+        <Grid Grid.Row="1"
+              ColumnDefinitions="*,Auto,Auto"
+              ColumnSpacing="8">
+            <TextBlock Grid.Column="0"
+                       Text="{Binding ValidationText}"
+                       VerticalAlignment="Center"
+                       TextTrimming="CharacterEllipsis"
+                       Foreground="{DynamicResource YateRegisterNameBrush}" />
+            <Button Grid.Column="1"
+                    Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Cancel"
+                    Click="OnCancelClick" />
+            <Button Grid.Column="2"
+                    Classes="emulator-command"
+                    MinWidth="76"
+                    Content="OK"
+                    Click="OnOkClick" />
+        </Grid>
+    </Grid>
+</Window>

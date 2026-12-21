@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<SyntaxDefinition name="TVCBasic" extensions=".bas" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+	<Color name="String" foreground="#C84C4C"/>
+	<Color name="Comment" foreground="#6A9955"/>
+	<Color name="BasicInstructions" foreground="#3B7DD8" fontWeight="bold"/>
+	<Color name="NumericConstant" foreground="#B060C0"/>
+
+	<!--
+	  Highlighting is aligned to the TVC BASIC tokenizer, which is the source of truth:
+	  keywords are matched greedily and WITHOUT word boundaries (so "PRINTAT" highlights as
+	  PRINT+AT exactly like it tokenizes), and REM / '!' start a comment wherever they appear.
+	  The keyword alternation is ordered longest-first so the longest keyword wins at each position.
+	-->
+	<RuleSet ignoreCase="true">
+		<!-- Comments run to end of line (no word boundary, matching the tokenizer). -->
+		<Span color="Comment">
+			<Begin>REM</Begin>
+		</Span>
+		<Span color="Comment">
+			<Begin>!</Begin>
+		</Span>
+
+		<!-- String literals. -->
+		<Span color="String">
+			<Begin>"</Begin>
+			<End>"</End>
+		</Span>
+
+		<!-- Keywords: greedy, longest-first, no word boundaries. -->
+		<Rule color="BasicInstructions">
+			(RECTANGLE|CHARACTER|EXCEPTION|RANDOMIZE|DURATION|RENUMBER|GRAPHICS|CONTINUE|POLIGON|ELLIPSE|PALETTE|RESTORE|BORDER|VOLUME|PROMPT|INKEY\$|LPRINT|VERIFY|RETURN|OUTPUT|DELETE|USING|STYLE|PITCH|PAPER|PAINT|DELAY|TRACE|SOUND|PRINT|LOMEM|LLIST|INPUT|GOSUB|CLOSE|THEN|STEP|RATE|MODE|FKEY|AUTO|STOP|SAVE|READ|POKE|PLOT|OPEN|NEXT|LOAD|LIST|ELSE|GOTO|DATA|ATN|XOR|TAB|ORD|OFF|NOT|INK|AND|EXT|SET|RUN|OUT|NEW|LET|GET|FOR|END|DIM|DEF|CLS|AT|TO|OR|ON|OK|IF)
+		</Rule>
+
+		<!-- Numeric constants. -->
+		<Rule color="NumericConstant">
+			[0-9]+
+		</Rule>
+	</RuleSet>
+</SyntaxDefinition>

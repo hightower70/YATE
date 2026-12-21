@@ -22,7 +22,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 using System;
 using System.Runtime.CompilerServices;
-using YATE.Managers;
 using YATECommon;
 
 namespace YATE.Emulator.TVCHardware
@@ -60,6 +59,7 @@ namespace YATE.Emulator.TVCHardware
     #region · Data members ·
 
     private TVComputer m_tvc;
+    private IAudioManager m_audio_manager;
     private int m_audio_channel_index;
     private int m_sample_rate;
 
@@ -87,9 +87,10 @@ namespace YATE.Emulator.TVCHardware
     /// Derfault contructor
     /// </summary>
     /// <param name="in_tvc">Parent TVC class</param>
-    public TVCSound(TVComputer in_tvc)
+    public TVCSound(TVComputer in_tvc, IAudioManager in_audio_manager)
     {
       m_tvc = in_tvc;
+      m_audio_manager = in_audio_manager ?? throw new ArgumentNullException(nameof(in_audio_manager));
 
       m_tvc.Ports.AddPortWriter(0x04, PortWrite04H);
       m_tvc.Ports.AddPortWriter(0x05, PortWrite05H);
@@ -98,12 +99,12 @@ namespace YATE.Emulator.TVCHardware
       m_tvc.Ports.AddPortReset(0x05, PortReset05H);
       m_tvc.Ports.AddPortReset(0x06, PortReset06H);
 
-      m_sample_rate = (int)TVCManagers.Default.AudioManager.SampleRate;
+      m_sample_rate = (int)m_audio_manager.SampleRate;
 
       m_counter_increment = m_tvc.CPUClock / m_sample_rate;
       m_counter_increment_remainder = m_tvc.CPUClock % m_sample_rate;
 
-      m_audio_channel_index = TVCManagers.Default.AudioManager.OpenChannel(RenderAudio);
+      m_audio_channel_index = m_audio_manager.OpenChannel(RenderAudio);
     }
 
     #endregion
@@ -125,7 +126,7 @@ namespace YATE.Emulator.TVCHardware
     // +-------+-------+-------+-------+-------+-------+-------+-------+
     private void PortWrite04H(ushort in_address, byte in_data)
     {
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
 
       m_port04 = in_data;
 
@@ -147,7 +148,7 @@ namespace YATE.Emulator.TVCHardware
     // +-------+-------+-------+-------+-------+-------+-------+-------+
     private void PortWrite05H(ushort in_address, byte in_data)
     {
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
 
       m_port05 = in_data;
 
@@ -159,7 +160,7 @@ namespace YATE.Emulator.TVCHardware
     /// </summary>
     private void PortReset05H()
     {
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
 
       m_port06 = 0;
 
@@ -181,7 +182,7 @@ namespace YATE.Emulator.TVCHardware
     // +-------+-------+-------+-------+-------+-------+-------+-------+
     private void PortWrite06H(ushort in_address, byte in_data)
     {
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
 
       m_port06 = in_data;
 
@@ -193,7 +194,7 @@ namespace YATE.Emulator.TVCHardware
     /// </summary>
     private void PortReset06H()
     {
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, m_tvc.GetCPUTicks());
 
       m_port06 = 0;
 
@@ -217,7 +218,7 @@ namespace YATE.Emulator.TVCHardware
     private void PortRead5BH(ushort in_port_address, ref byte inout_data)
     {
       ulong timestamp = m_tvc.GetCPUTicks();
-      TVCManagers.Default.AudioManager.AdvanceChannel(m_audio_channel_index, timestamp);
+      m_audio_manager.AdvanceChannel(m_audio_channel_index, timestamp);
 
       m_counter = m_register;
       m_post_scaler = 0;

@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:MemoryStatusPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.MemoryStatusPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.memory-label">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.memory-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.memory-detail">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+        <Style Selector="Border.memory-cell">
+            <Setter Property="BorderBrush" Value="{DynamicResource YateSeparatorBorderBrush}" />
+            <Setter Property="BorderThickness" Value="1,1,0,0" />
+        </Style>
+        <Style Selector="TextBlock.memory-header">
+            <Setter Property="Background" Value="{DynamicResource YateWindowTitleBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource YateStatusTextBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.memory-range">
+            <Setter Property="Background" Value="{DynamicResource YateWindowTitleBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="TextAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.memory-map">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+    </UserControl.Styles>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      ClipToBounds="True">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+            <StackPanel Margin="8" Spacing="8" Width="260">
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="62,32,*"
+                          RowDefinitions="22,22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="memory-label" Text="HW" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Classes="memory-detail" Text="{Binding HardwareVersion}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="memory-label" Text="PORT 02" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="memory-value" Text="{Binding Port02}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="memory-detail" Text="Memory paging" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="memory-label" Text="PORT 03" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="memory-value" Text="{Binding Port03}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="memory-detail" Text="Extension select" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="memory-label" Text="PORT 0F" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="memory-value" Text="{Binding Port0F}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="memory-detail" Text="Video pages" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="memory-label" Text="EXT SLOT" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="memory-value" Text="{Binding ExtensionSlot}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="memory-detail" Text="Selected extension" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="memory-label" Text="VID DISP" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="memory-value" Text="{Binding VisibleVideoPage}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="memory-detail" Text="Displayed page" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Classes="memory-label" Text="VID MAP" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="memory-value" Text="{Binding Page1VideoPage}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Classes="memory-detail" Text="{Binding Page2VideoPage, StringFormat=Page1 / Page2: {0}}" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="60,60,60,60"
+                          RowDefinitions="28,28">
+                        <Border Grid.Row="0" Grid.Column="0" Classes="memory-cell">
+                            <StackPanel>
+                                <TextBlock Classes="memory-header" Text="Page 0" />
+                                <TextBlock Classes="memory-range" Text="0000-3FFF" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="0" Grid.Column="1" Classes="memory-cell">
+                            <StackPanel>
+                                <TextBlock Classes="memory-header" Text="Page 1" />
+                                <TextBlock Classes="memory-range" Text="4000-7FFF" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="0" Grid.Column="2" Classes="memory-cell">
+                            <StackPanel>
+                                <TextBlock Classes="memory-header" Text="Page 2" />
+                                <TextBlock Classes="memory-range" Text="8000-BFFF" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Row="0" Grid.Column="3" Classes="memory-cell">
+                            <StackPanel>
+                                <TextBlock Classes="memory-header" Text="Page 3" />
+                                <TextBlock Classes="memory-range" Text="C000-FFFF" />
+                            </StackPanel>
+                        </Border>
+
+                        <Border Grid.Row="1" Grid.Column="0"
+                                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                                BorderThickness="1,1,0,1">
+                            <TextBlock Classes="memory-map" Text="{Binding Page0MappedName}" />
+                        </Border>
+                        <Border Grid.Row="1" Grid.Column="1"
+                                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                                BorderThickness="1,1,0,1">
+                            <TextBlock Classes="memory-map" Text="{Binding Page1MappedName}" />
+                        </Border>
+                        <Border Grid.Row="1" Grid.Column="2"
+                                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                                BorderThickness="1,1,0,1">
+                            <TextBlock Classes="memory-map" Text="{Binding Page2MappedName}" />
+                        </Border>
+                        <Border Grid.Row="1" Grid.Column="3"
+                                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                                BorderThickness="1">
+                            <TextBlock Classes="memory-map" Text="{Binding Page3MappedName}" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </StackPanel>
+    </Border>
+        </ScrollViewer>
+</UserControl>

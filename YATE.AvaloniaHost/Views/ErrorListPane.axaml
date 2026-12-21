@@ -1,0 +1,15 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ide="using:YATE.AvaloniaHost.Ide"
+             xmlns:vm="using:YATE.AvaloniaHost.ViewModels"
+             x:Class="YATE.AvaloniaHost.Views.ErrorListPane"
+             x:DataType="vm:ErrorListPaneViewModel"
+             Background="{DynamicResource YatePanelBackgroundBrush}">
+    <ListBox x:Name="ErrorList" ItemsSource="{Binding Items}" DoubleTapped="OnErrorDoubleTapped">
+        <ListBox.ItemTemplate>
+            <DataTemplate DataType="ide:DiagnosticListItem">
+                <TextBlock Text="{Binding Display}" FontFamily="Consolas,Menlo,Monospace" />
+            </DataTemplate>
+        </ListBox.ItemTemplate>
+    </ListBox>
+</UserControl>

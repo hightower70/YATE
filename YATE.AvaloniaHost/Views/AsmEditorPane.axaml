@@ -1,0 +1,35 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ae="using:AvaloniaEdit"
+             xmlns:vm="using:YATE.AvaloniaHost.ViewModels"
+             x:Class="YATE.AvaloniaHost.Views.AsmEditorPane"
+             x:DataType="vm:AsmEditorPaneViewModel">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="8,6">
+            <StackPanel Orientation="Horizontal" Spacing="4">
+                <Button Classes="emulator-command" Content="New" Click="OnNewClick" />
+                <Button Classes="emulator-command" Content="Open…" Click="OnOpenClick" />
+                <Button Classes="emulator-command" Content="Save…" Click="OnSaveClick" />
+            </StackPanel>
+        </Border>
+
+        <ae:TextEditor x:Name="Editor"
+                       Grid.Row="1"
+                       FontFamily="Consolas,Menlo,Monospace"
+                       FontSize="13"
+                       ShowLineNumbers="True" />
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="8,3">
+            <TextBlock Text="{Binding StatusText}"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+        </Border>
+    </Grid>
+</UserControl>

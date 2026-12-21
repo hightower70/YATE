@@ -1,0 +1,140 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:RegisterPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.RegisterPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.register-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.register-hex">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.register-decimal">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.flag-label">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterFlagLabelBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.flag-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterFlagValueBrush}" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+    </UserControl.Styles>
+
+                <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                              VerticalScrollBarVisibility="Auto"
+                              ClipToBounds="True">
+                  <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YatePanelBorderBrush}"
+            Padding="12" Width="400">
+        <StackPanel Spacing="12">
+            <TextBlock FontSize="16"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}"
+                       Text="Registers" />
+
+            <Border Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource YatePanelBorderBrush}"
+                    BorderThickness="1"
+                    Padding="10"
+                    ClipToBounds="True">
+                <StackPanel Spacing="12">
+                    <TextBlock Foreground="{DynamicResource YateSecondaryTextBrush}"
+                               FontSize="12"
+                               Text="CPU" />
+                    <Grid ColumnDefinitions="34,48,72,34,48,72"
+                          RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                          RowSpacing="6"
+                          ColumnSpacing="8">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="register-name" Text="AF" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="register-hex" Text="{Binding AF}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="register-decimal" Text="{Binding AFDecimal}" />
+                        <TextBlock Grid.Row="0" Grid.Column="3" Classes="register-name" Text="AF'" />
+                        <TextBlock Grid.Row="0" Grid.Column="4" Classes="register-hex" Text="{Binding AFAlt}" />
+                        <TextBlock Grid.Row="0" Grid.Column="5" Classes="register-decimal" Text="{Binding AFAltDecimal}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="register-name" Text="BC" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="register-hex" Text="{Binding BC}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="register-decimal" Text="{Binding BCDecimal}" />
+                        <TextBlock Grid.Row="1" Grid.Column="3" Classes="register-name" Text="BC'" />
+                        <TextBlock Grid.Row="1" Grid.Column="4" Classes="register-hex" Text="{Binding BCAlt}" />
+                        <TextBlock Grid.Row="1" Grid.Column="5" Classes="register-decimal" Text="{Binding BCAltDecimal}" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="register-name" Text="DE" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="register-hex" Text="{Binding DE}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="register-decimal" Text="{Binding DEDecimal}" />
+                        <TextBlock Grid.Row="2" Grid.Column="3" Classes="register-name" Text="DE'" />
+                        <TextBlock Grid.Row="2" Grid.Column="4" Classes="register-hex" Text="{Binding DEAlt}" />
+                        <TextBlock Grid.Row="2" Grid.Column="5" Classes="register-decimal" Text="{Binding DEAltDecimal}" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="register-name" Text="HL" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="register-hex" Text="{Binding HL}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="register-decimal" Text="{Binding HLDecimal}" />
+                        <TextBlock Grid.Row="3" Grid.Column="3" Classes="register-name" Text="HL'" />
+                        <TextBlock Grid.Row="3" Grid.Column="4" Classes="register-hex" Text="{Binding HLAlt}" />
+                        <TextBlock Grid.Row="3" Grid.Column="5" Classes="register-decimal" Text="{Binding HLAltDecimal}" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="register-name" Text="PC" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="register-hex" Text="{Binding PC}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="register-decimal" Text="{Binding PCDecimal}" />
+                        <TextBlock Grid.Row="4" Grid.Column="3" Classes="register-name" Text="IX" />
+                        <TextBlock Grid.Row="4" Grid.Column="4" Classes="register-hex" Text="{Binding IX}" />
+                        <TextBlock Grid.Row="4" Grid.Column="5" Classes="register-decimal" Text="{Binding IXDecimal}" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="register-name" Text="SP" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="register-hex" Text="{Binding SP}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="register-decimal" Text="{Binding SPDecimal}" />
+                        <TextBlock Grid.Row="5" Grid.Column="3" Classes="register-name" Text="IY" />
+                        <TextBlock Grid.Row="5" Grid.Column="4" Classes="register-hex" Text="{Binding IY}" />
+                        <TextBlock Grid.Row="5" Grid.Column="5" Classes="register-decimal" Text="{Binding IYDecimal}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Classes="register-name" Text="IR" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="register-hex" Text="{Binding IR}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Classes="register-decimal" Text="{Binding IRDecimal}" />
+                        <TextBlock Grid.Row="6" Grid.Column="3" Classes="register-name" Text="WZ" />
+                        <TextBlock Grid.Row="6" Grid.Column="4" Classes="register-hex" Text="{Binding WZ}" />
+                        <TextBlock Grid.Row="6" Grid.Column="5" Classes="register-decimal" Text="{Binding WZDecimal}" />
+                    </Grid>
+
+                    <Border Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                            BorderBrush="{DynamicResource YatePanelBorderBrush}"
+                            BorderThickness="1"
+                            Padding="8"
+                            ClipToBounds="True">
+                        <Grid ColumnDefinitions="34,24,24,24,24,24,32,24,24"
+                              RowDefinitions="Auto,Auto"
+                              ColumnSpacing="4"
+                              RowSpacing="4">
+                            <TextBlock Grid.Row="0" Grid.RowSpan="2" Grid.Column="0" Classes="flag-label" Text="F" FontSize="18" VerticalAlignment="Center" HorizontalAlignment="Left" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="flag-label" Text="S" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="flag-label" Text="Z" />
+                            <TextBlock Grid.Row="0" Grid.Column="3" Classes="flag-label" Text="5" />
+                            <TextBlock Grid.Row="0" Grid.Column="4" Classes="flag-label" Text="H" />
+                            <TextBlock Grid.Row="0" Grid.Column="5" Classes="flag-label" Text="3" />
+                            <TextBlock Grid.Row="0" Grid.Column="6" Classes="flag-label" Text="PV" />
+                            <TextBlock Grid.Row="0" Grid.Column="7" Classes="flag-label" Text="N" />
+                            <TextBlock Grid.Row="0" Grid.Column="8" Classes="flag-label" Text="C" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="flag-value" Text="{Binding FlagSign}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="flag-value" Text="{Binding FlagZero}" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Classes="flag-value" Text="{Binding Flag5}" />
+                            <TextBlock Grid.Row="1" Grid.Column="4" Classes="flag-value" Text="{Binding FlagHalfCarry}" />
+                            <TextBlock Grid.Row="1" Grid.Column="5" Classes="flag-value" Text="{Binding Flag3}" />
+                            <TextBlock Grid.Row="1" Grid.Column="6" Classes="flag-value" Text="{Binding FlagParityOverflow}" />
+                            <TextBlock Grid.Row="1" Grid.Column="7" Classes="flag-value" Text="{Binding FlagSubtract}" />
+                            <TextBlock Grid.Row="1" Grid.Column="8" Classes="flag-value" Text="{Binding FlagCarry}" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+                </ScrollViewer>
+</UserControl>

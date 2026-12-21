@@ -1,0 +1,623 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+             x:Class="YATE.AvaloniaHost.Views.CpmDiskImageEditorPane"
+             x:DataType="vm:CpmDiskImageEditorViewModel">
+    <UserControl.Styles>
+        <Style Selector="ToggleButton.autosave-switch">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="4,2" />
+            <Setter Property="Foreground" Value="{DynamicResource YateStatusTextBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.autosave-switch:pointerover">
+            <Setter Property="Background" Value="{DynamicResource YateCommandHoverBackgroundBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.autosave-switch /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{TemplateBinding Background}" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="{TemplateBinding Padding}" />
+        </Style>
+    </UserControl.Styles>
+    <Grid RowDefinitions="Auto,*,Auto"
+          Background="{DynamicResource YatePanelBackgroundBrush}"
+          DragDrop.AllowDrop="True"
+          DragDrop.DragOver="OnDragOver"
+          DragDrop.Drop="OnDrop">
+        <Border Grid.Row="0"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,0,0,1"
+                Padding="8">
+            <Grid ColumnDefinitions="Auto,8,*,Auto"
+                  RowDefinitions="Auto,Auto"
+                  RowSpacing="4">
+                <StackPanel Grid.Row="0"
+                            Grid.RowSpan="2"
+                            Grid.Column="0"
+                            Orientation="Horizontal"
+                            Spacing="4">
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="New disk image"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnNewClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 16,4 4,4 4,22 22,22 22,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,6 L13,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1" />
+                                <Ellipse Width="4"
+                                         Height="4"
+                                         Canvas.Left="11"
+                                         Canvas.Top="11"
+                                         Fill="{DynamicResource YateToolbarIconPrimaryBrush}" />
+                                <Path Data="M17,6 23,6 M20,3 20,9"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Open disk image"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnOpenClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,6 L13,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1" />
+                                <Ellipse Width="4"
+                                         Height="4"
+                                         Canvas.Left="11"
+                                         Canvas.Top="11"
+                                         Fill="{DynamicResource YateToolbarIconPrimaryBrush}" />
+                                <Path Data="M13,23 13,18 M11,19 13,17 15,19 Z"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Save disk image as"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnSaveClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,6 L13,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1" />
+                                <Ellipse Width="4"
+                                         Height="4"
+                                         Canvas.Left="11"
+                                         Canvas.Top="11"
+                                         Fill="{DynamicResource YateToolbarIconPrimaryBrush}" />
+                                <Path Data="M13,20 13,16 M11,20 13,22 15,20 Z"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Image format"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnFormatClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M16,4 4,4 4,22 22,22 22,17"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M13,6 L13,10"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="1" />
+                                <Ellipse Width="4"
+                                         Height="4"
+                                         Canvas.Left="11"
+                                         Canvas.Top="11"
+                                         Fill="{DynamicResource YateToolbarIconPrimaryBrush}" />
+                                <Path Data="M18,6 C18,3 22,3 22,6 C22,8 20,8 20,10"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="1.8"
+                                      StrokeLineCap="Round" />
+                                <Ellipse Width="2.6"
+                                         Height="2.6"
+                                         Canvas.Left="18.7"
+                                         Canvas.Top="12.8"
+                                         Fill="{DynamicResource YateToolbarIconAccentBrush}" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Border Width="10"
+                            IsVisible="{Binding IsFileListVisible}" />
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Extract file"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnExtractClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M24,5 L5,5 5,22 24,22 24,17 M15,19 15,12 21,12 M22,14 L22,10 24,12 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M15,19 15,12 21,12 M22,14 L22,10 24,12 Z"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Add file"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnAddClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M24,5 L5,5 5,22 24,22 24,17"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M15,15 15,12 25,12 M13,16 15,18 17,16 Z"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Delete file"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnDeleteClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M24,5 L5,5 5,22 24,22 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M8,8 21,19 M 21,8 8,19"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Rename file"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnRenameClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M24,5 L5,5 5,22 24,22 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M11,18 14,18 M15,18 18,18 M14.5,18 14.5,9 M11,9 14,9 M15,9 18,9"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="File properties"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnPropertiesClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M24,5 L5,5 5,22 24,22 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M9,10 20,10 M9,14 16,14 M9,18 20,18"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2"
+                                      StrokeLineCap="Round" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Edit file"
+                            IsVisible="{Binding IsFileListVisible}"
+                            Click="OnEditClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M15,5 L5,5 5,22 24,22 24,12"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M9,19 13,19 23,9 19,5 9,15 Z M13,19 9,15"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Border Width="10"
+                            IsVisible="{Binding IsEditingFile}" />
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Back to file list"
+                            IsVisible="{Binding IsEditingFile}"
+                            Click="OnEditorBackClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M19,6 10,13 19,20"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2.4"
+                                      StrokeLineCap="Round" />
+                                <Path Data="M11,13 25,13"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Apply file edits"
+                            IsVisible="{Binding IsEditingFile}"
+                            Click="OnEditorApplyClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M6,14 11,19 23,7"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2.6"
+                                      StrokeLineCap="Round" />
+                                <Path Data="M5,22 24,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Cancel file edits"
+                            IsVisible="{Binding IsEditingFile}"
+                            Click="OnEditorCancelClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="28" Height="26">
+                                <Path Data="M8,7 21,20 M21,7 8,20"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2.4"
+                                      StrokeLineCap="Round" />
+                                <Path Data="M5,22 24,22"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Switch binary/text editor"
+                            IsVisible="{Binding IsEditingFile}"
+                            Click="OnEditorModeClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="30" Height="26">
+                                <Path Data="M5,7 5,19 13,19 13,7 Z"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M7,10 11,10 M7,14 11,14 M7,18 11,18"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="1.4" />
+                                <Path Data="M18,8 26,8 M22,8 22,19 M18,19 26,19"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2"
+                                      StrokeLineCap="Round" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                </StackPanel>
+                <TextBlock Grid.Row="0"
+                           Grid.Column="2"
+                           Text="{Binding FileName}"
+                           TextTrimming="CharacterEllipsis"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YatePrimaryTextBrush}" />
+                <TextBlock Grid.Row="1"
+                           Grid.Column="2"
+                           Text="{Binding GeometryText}"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource YateMutedTextBrush}" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1"
+                Margin="8"
+                BorderBrush="{DynamicResource YatePaneBorderBrush}"
+                BorderThickness="1"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                IsVisible="{Binding IsFileListVisible}">
+            <Grid RowDefinitions="Auto,*">
+                <Border Grid.Row="0"
+                        Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,4">
+                    <Grid ColumnDefinitions="*,90,90,60">
+                        <TextBlock Grid.Column="0" Text="File" Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="1" Text="Size" Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="2" Text="Attr" Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="3" Text="User" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    </Grid>
+                </Border>
+
+                <ListBox x:Name="FilesListBox"
+                         Grid.Row="1"
+                         ItemsSource="{Binding Files}"
+                         SelectedItem="{Binding SelectedFile}"
+                         SelectionMode="Multiple"
+                         BorderThickness="0"
+                         Background="{DynamicResource YatePanelBackgroundBrush}">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="{x:Type vm:DiskImageFileViewModel}">
+                            <Grid ColumnDefinitions="*,90,90,60"
+                                  Margin="0,1"
+                                  ColumnSpacing="6"
+                                  PointerPressed="OnFileRowPointerPressed"
+                                  PointerMoved="OnFileRowPointerMoved"
+                                  PointerReleased="OnFileRowPointerReleased">
+                                <TextBlock Grid.Column="0"
+                                           Text="{Binding FileName}"
+                                           TextTrimming="CharacterEllipsis"
+                                           FontFamily="Consolas"
+                                           IsVisible="{Binding !IsEditing}"
+                                           PointerPressed="OnFileNamePointerPressed"
+                                           PointerMoved="OnFileRowPointerMoved"
+                                           PointerReleased="OnFileNamePointerReleased"
+                                           Foreground="{DynamicResource YatePrimaryTextBrush}" />
+                                         <!--LostFocus="OnFileNameEditLostFocus"-->
+                                <TextBox Grid.Column="0"
+                                         Text="{Binding EditFileName, Mode=TwoWay}"
+                                         FontFamily="Consolas"
+                                         IsVisible="{Binding IsEditing}"
+                                         KeyDown="OnFileNameEditKeyDown" />
+                                <Border Grid.Column="1"
+                                        Background="Transparent"
+                                        DoubleTapped="OnFileMetadataDoubleTapped">
+                                    <TextBlock Text="{Binding Size}"
+                                               Foreground="{DynamicResource YateStatusTextBrush}" />
+                                </Border>
+                                <Border Grid.Column="2"
+                                        Background="Transparent"
+                                        DoubleTapped="OnFileMetadataDoubleTapped">
+                                    <TextBlock Text="{Binding Attributes}"
+                                               FontFamily="Consolas"
+                                               Foreground="{DynamicResource YateMutedTextBrush}" />
+                                </Border>
+                                <Border Grid.Column="3"
+                                        Background="Transparent"
+                                        DoubleTapped="OnFileMetadataDoubleTapped">
+                                    <TextBlock Text="{Binding UserArea}"
+                                               Foreground="{DynamicResource YatePrimaryTextBrush}" />
+                                </Border>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1"
+                Margin="8"
+                BorderBrush="{DynamicResource YatePaneBorderBrush}"
+                BorderThickness="1"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                IsVisible="{Binding IsEditingFile}">
+            <Grid RowDefinitions="Auto,Auto,*">
+                <Border Grid.Row="0"
+                        Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,4">
+                    <Grid ColumnDefinitions="100,460,*,Auto,Auto"
+                          ColumnSpacing="12">
+                        <TextBlock Grid.Column="0"
+                                   Text="Offset"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="Content"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding EditorTitle}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding EditorCaretText}"
+                                   Foreground="{DynamicResource YateMutedTextBrush}" />
+                        <TextBlock Grid.Column="4"
+                                   Text="{Binding EditorDirtyText}"
+                                   Foreground="{DynamicResource YateRegisterNameBrush}" />
+                    </Grid>
+                </Border>
+
+                <Border Grid.Row="1"
+                        Background="{DynamicResource YatePanelBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="0,0,0,1"
+                        Padding="6,4"
+                        IsVisible="{Binding IsBinaryEditorMode}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBox x:Name="HexSearchTextBox"
+                                 Width="180"
+                                 PlaceholderText="HEX bytes"
+                                 FontFamily="Consolas"
+                                 KeyDown="OnHexSearchKeyDown" />
+                        <Button Classes="emulator-command"
+                                Content="Find HEX"
+                                Click="OnFindHexClick" />
+                        <TextBox x:Name="AsciiSearchTextBox"
+                                 Width="180"
+                                 PlaceholderText="ASCII text"
+                                 FontFamily="Consolas"
+                                 KeyDown="OnAsciiSearchKeyDown" />
+                        <Button Classes="emulator-command"
+                                Content="Find Text"
+                                Click="OnFindTextClick" />
+                        <Button Classes="emulator-command"
+                                Content="Previous"
+                                Click="OnFindPreviousClick" />
+                        <Border Width="10" />
+                        <TextBox x:Name="GoToOffsetTextBox"
+                                 Width="110"
+                                 PlaceholderText="Offset"
+                                 FontFamily="Consolas"
+                                 KeyDown="OnGoToOffsetKeyDown" />
+                        <Button Classes="emulator-command"
+                                Content="Go"
+                                Click="OnGoToOffsetClick" />
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Row="2"
+                      ColumnDefinitions="*,Auto"
+                      Background="{DynamicResource YatePanelBackgroundBrush}"
+                      ClipToBounds="True"
+                      IsVisible="{Binding IsBinaryEditorMode}">
+                    <views:HexEditorControl x:Name="BinaryHexEditor"
+                                            Grid.Column="0"
+                                            HorizontalAlignment="Stretch"
+                                            VerticalAlignment="Stretch"
+                                            Buffer="{Binding EditorBuffer}"
+                                            ForegroundBrush="{DynamicResource YatePrimaryTextBrush}"
+                                            MutedBrush="{DynamicResource YateMutedTextBrush}"
+                                            AccentBrush="{DynamicResource YateRegisterNameBrush}"
+                                            SelectionBrush="{DynamicResource YateDockAccentBrush}"
+                                            BackgroundBrush="{DynamicResource YatePanelBackgroundBrush}"
+                                            ChangedBrush="{DynamicResource YateHexEditorChangedByteBrush}"
+                                            ByteChanged="OnHexEditorByteChanged"
+                                            ScrollChanged="OnHexEditorScrollChanged"
+                                            CaretChanged="OnHexEditorCaretChanged">
+                        <views:HexEditorControl.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Undo" Click="OnHexEditorUndoClick" />
+                                <MenuItem Header="Redo" Click="OnHexEditorRedoClick" />
+                                <Separator />
+                                <MenuItem Header="Copy" Click="OnHexEditorCopyClick" />
+                                <MenuItem Header="Copy as HEX" Click="OnHexEditorCopyHexClick" />
+                                <MenuItem Header="Copy as ASCII" Click="OnHexEditorCopyAsciiClick" />
+                                <MenuItem Header="Paste" Click="OnHexEditorPasteClick" />
+                                <MenuItem Header="Select All" Click="OnHexEditorSelectAllClick" />
+                                <Separator />
+                                <MenuItem Header="Switch HEX/ASCII" Click="OnHexEditorSwitchModeClick" />
+                            </ContextMenu>
+                        </views:HexEditorControl.ContextMenu>
+                    </views:HexEditorControl>
+                    <ScrollBar x:Name="BinaryHexEditorScrollBar"
+                               Grid.Column="1"
+                               Orientation="Vertical"
+                               VerticalAlignment="Stretch"
+                               Width="16"
+                               Minimum="0"
+                               SmallChange="1"
+                               LargeChange="8"
+                               ValueChanged="OnHexEditorScrollBarValueChanged" />
+                </Grid>
+                <TextBox x:Name="TextFileEditor"
+                         Grid.Row="2"
+                         Text="{Binding TextEditorContent, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                         IsVisible="{Binding IsTextEditorMode}"
+                         AcceptsReturn="True"
+                         TextWrapping="NoWrap"
+                         FontFamily="Consolas"
+                         Background="{DynamicResource YatePanelBackgroundBrush}"
+                         Foreground="{DynamicResource YatePrimaryTextBrush}"
+                         BorderThickness="0"
+                         Padding="8"
+                         VerticalContentAlignment="Top"
+                         HorizontalContentAlignment="Left"
+                         KeyDown="OnTextFileEditorKeyDown" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2"
+                Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="8">
+            <Grid ColumnDefinitions="*,Auto,Auto"
+                  ColumnSpacing="14">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding StatusText}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <TextBlock Grid.Column="1"
+                           Text="{Binding FreeSpaceText}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateMutedTextBrush}" />
+                <ToggleButton Grid.Column="2"
+                              Classes="autosave-switch"
+                              IsChecked="{Binding IsAutoSaveEnabled}"
+                              VerticalAlignment="Center"
+                              ToolTip.Tip="Autosave modified disk image">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <TextBlock Text="Autosave"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                        <Grid Width="34"
+                              Height="18"
+                              VerticalAlignment="Center">
+                            <Border CornerRadius="9"
+                                    Background="{DynamicResource YatePaneBorderBrush}"
+                                    BorderBrush="{DynamicResource YateCommandBorderBrush}"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding !IsAutoSaveEnabled}" />
+                            <Border CornerRadius="9"
+                                    Background="{DynamicResource YateDockAccentBrush}"
+                                    BorderBrush="{DynamicResource YateCommandBorderBrush}"
+                                    BorderThickness="1"
+                                    IsVisible="{Binding IsAutoSaveEnabled}" />
+                            <Grid ColumnDefinitions="*,*"
+                                  Margin="2">
+                                <Ellipse Grid.Column="0"
+                                         Width="14"
+                                         Height="14"
+                                         Fill="{DynamicResource YatePrimaryTextBrush}"
+                                         IsVisible="{Binding !IsAutoSaveEnabled}" />
+                                <Ellipse Grid.Column="1"
+                                         Width="14"
+                                         Height="14"
+                                         Fill="{DynamicResource YatePrimaryTextBrush}"
+                                         IsVisible="{Binding IsAutoSaveEnabled}" />
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </ToggleButton>
+            </Grid>
+        </Border>
+    </Grid>
+</UserControl>

@@ -1,0 +1,200 @@
+using YATE.AvaloniaExpansion;
+
+namespace YATE.Expansion.MultiCart;
+
+internal sealed class PortableSst39Sf040
+{
+    public const int FlashSize = 512 * 1024;
+
+    private enum OperationMode
+    {
+        Normal,
+        Identification,
+        ChipErase,
+        ByteWrite
+    }
+
+    private readonly byte[] _rom = new byte[FlashSize];
+    private readonly IExpansionFileSystem _fileSystem;
+    private OperationMode _mode;
+    private int _commandSequence;
+
+    public PortableSst39Sf040(string fileName, IExpansionFileSystem fileSystem)
+    {
+        FileName = fileName;
+        _fileSystem = fileSystem;
+        Array.Fill(_rom, (byte)0xff);
+    }
+
+    public string FileName { get; }
+    public bool ContentChanged { get; private set; }
+
+    public void Load()
+    {
+        ContentChanged = false;
+        if (string.IsNullOrWhiteSpace(FileName) || !_fileSystem.FileExists(FileName))
+        {
+            return;
+        }
+
+        byte[] data = _fileSystem.ReadAllBytes(FileName);
+        int copyLength = Math.Min(data.Length, _rom.Length);
+        Buffer.BlockCopy(data, 0, _rom, 0, copyLength);
+        if (copyLength < _rom.Length)
+        {
+            Array.Fill(_rom, (byte)0xff, copyLength, _rom.Length - copyLength);
+        }
+    }
+
+    public void Save()
+    {
+        if (string.IsNullOrWhiteSpace(FileName))
+        {
+            return;
+        }
+
+        _fileSystem.WriteAllBytes(FileName, _rom);
+        ContentChanged = false;
+    }
+
+    public byte MemoryRead(int address)
+    {
+        return _mode switch
+        {
+            OperationMode.Identification => address switch
+            {
+                0 => 0xbf,
+                1 => 0xb7,
+                _ => 0xff
+            },
+            _ => address >= 0 && address < _rom.Length ? _rom[address] : (byte)0xff
+        };
+    }
+
+    public void MemoryWrite(int address, byte data)
+    {
+        if (address < 0 || address >= _rom.Length)
+        {
+            return;
+        }
+
+        if (_mode == OperationMode.ByteWrite)
+        {
+            _rom[address] = data;
+            ContentChanged = true;
+            ResetFlashMode();
+            return;
+        }
+
+        switch (_commandSequence)
+        {
+            case 0:
+                if (address == 0x5555 && data == 0xaa)
+                {
+                    _commandSequence++;
+                }
+                else if (address == 0x5555 && data == 0xf0)
+                {
+                    ResetFlashMode();
+                }
+                else
+                {
+                    ResetFlashMode();
+                }
+                break;
+
+            case 1:
+                if (address == 0x2aaa && data == 0x55)
+                {
+                    _commandSequence++;
+                }
+                else
+                {
+                    ResetFlashMode();
+                }
+                break;
+
+            case 2:
+                if (address == 0x5555)
+                {
+                    HandleThirdCommandByte(data);
+                }
+                else
+                {
+                    ResetFlashMode();
+                }
+                break;
+
+            case 3:
+                if (_mode == OperationMode.ChipErase && address == 0x5555 && data == 0xaa)
+                {
+                    _commandSequence++;
+                }
+                else
+                {
+                    ResetFlashMode();
+                }
+                break;
+
+            case 4:
+                if (_mode == OperationMode.ChipErase && address == 0x2aaa && data == 0x55)
+                {
+                    _commandSequence++;
+                }
+                else
+                {
+                    ResetFlashMode();
+                }
+                break;
+
+            case 5:
+                if (_mode == OperationMode.ChipErase && address == 0x5555 && data == 0x10)
+                {
+                    Array.Fill(_rom, (byte)0xff);
+                    ContentChanged = true;
+                }
+
+                ResetFlashMode();
+                break;
+
+            default:
+                ResetFlashMode();
+                break;
+        }
+    }
+
+    private void HandleThirdCommandByte(byte data)
+    {
+        switch (data)
+        {
+            case 0x90:
+                _commandSequence = 0;
+                _mode = OperationMode.Identification;
+                break;
+
+            case 0xf0:
+                ResetFlashMode();
+                break;
+
+            case 0x80:
+                _mode = OperationMode.ChipErase;
+                _commandSequence++;
+                break;
+
+            case 0xa0:
+                _mode = OperationMode.ByteWrite;
+                _commandSequence++;
+                break;
+
+            default:
+                ResetFlashMode();
+                break;
+        }
+    }
+
+    private void ResetFlashMode()
+    {
+        _mode = OperationMode.Normal;
+        _commandSequence = 0;
+    }
+}

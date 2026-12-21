@@ -1,0 +1,24 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="YATE.AvaloniaHost.Dialogs.PluginConfigDialog"
+        Title="Plug-in Configuration"
+        Width="620"
+        Height="460"
+        WindowStartupLocation="CenterOwner">
+    <Grid RowDefinitions="*,Auto">
+        <ScrollViewer Grid.Row="0" Padding="14">
+            <StackPanel x:Name="SettingsPanel" Spacing="14" />
+        </ScrollViewer>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="12,8">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button Classes="emulator-command" Content="Cancel" Click="OnCancelClick" />
+                <Button Classes="emulator-command" Content="OK" Click="OnOkClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

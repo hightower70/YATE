@@ -1,0 +1,149 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YATE.Expansion.HBS"
+             x:DataType="local:HbsStatusPaneViewModel"
+             x:Class="YATE.Expansion.HBS.HbsStatusPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.hbs-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.hbs-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.hbs-description">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto"
+                  ClipToBounds="True">
+        <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="1"
+                ClipToBounds="True">
+            <StackPanel Margin="8" Spacing="8" Width="340">
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                      <Grid ColumnDefinitions="76,76,*"
+                          RowDefinitions="22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="hbs-name" Text="MODE" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="hbs-value" Text="{Binding Mode}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="hbs-description" Text="Operation mode" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="hbs-name" Text="PROTO" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="hbs-value" Text="{Binding MouseProtocol}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="hbs-description" Text="Mouse protocol when in mouse-port mode" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="hbs-name" Text="PORT" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="hbs-value" Text="{Binding SerialPortName}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="hbs-description" Text="Selected serial port" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="hbs-name" Text="BAUD" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="hbs-value" Text="{Binding UartBaudRate}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="hbs-description" Text="Pitch baud / mode factor (1x/16x/64x)" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="hbs-name" Text="SLOT" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="hbs-value" Text="{Binding SlotIndex}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="hbs-description" Text="Installed card slot" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="hbs-name" Text="STAT" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="hbs-value" Text="OK" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="hbs-description" Text="{Binding StatusText}" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="76,76,*"
+                          RowDefinitions="22,22,22,22,22,22,22,22,22,22,22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="hbs-name" Text="CTRL" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="hbs-value" Text="{Binding UartControl}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="hbs-description" Text="I8251 control/mode register" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="hbs-name" Text="CMD" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="hbs-value" Text="{Binding UartCommand}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="hbs-description" Text="I8251 command register" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="hbs-name" Text="FLOW" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="hbs-value" Text="{Binding UartFlow}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="hbs-description" Text="Flow-control bits" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="hbs-name" Text="STAT" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="hbs-value" Text="{Binding UartInterruptFlags}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="hbs-description" Text="I8251 status register" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="hbs-name" Text="FACT" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="hbs-value" Text="{Binding UartBaudRateFactor}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="hbs-description" Text="Mode baud factor (sync/1/16/64)" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="hbs-name" Text="MODEW" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="hbs-value" Text="{Binding UartModePending}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="hbs-description" Text="Awaiting mode write" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Classes="hbs-name" Text="RTS" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="hbs-value" Text="{Binding UartRequestToSend}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Classes="hbs-description" Text="Request to send" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Classes="hbs-name" Text="DTR" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Classes="hbs-value" Text="{Binding UartDataTerminalReady}" />
+                        <TextBlock Grid.Row="7" Grid.Column="2" Classes="hbs-description" Text="Data terminal ready" />
+
+                        <TextBlock Grid.Row="8" Grid.Column="0" Classes="hbs-name" Text="RXEN" />
+                        <TextBlock Grid.Row="8" Grid.Column="1" Classes="hbs-value" Text="{Binding UartReceiveEnabled}" />
+                        <TextBlock Grid.Row="8" Grid.Column="2" Classes="hbs-description" Text="Receive enabled" />
+
+                        <TextBlock Grid.Row="9" Grid.Column="0" Classes="hbs-name" Text="TXEN" />
+                        <TextBlock Grid.Row="9" Grid.Column="1" Classes="hbs-value" Text="{Binding UartTransmitEnabled}" />
+                        <TextBlock Grid.Row="9" Grid.Column="2" Classes="hbs-description" Text="Transmit enabled" />
+
+                        <TextBlock Grid.Row="10" Grid.Column="0" Classes="hbs-name" Text="BRK" />
+                        <TextBlock Grid.Row="10" Grid.Column="1" Classes="hbs-value" Text="{Binding UartBreakEnabled}" />
+                        <TextBlock Grid.Row="10" Grid.Column="2" Classes="hbs-description" Text="Break state" />
+
+                        <TextBlock Grid.Row="11" Grid.Column="0" Classes="hbs-name" Text="RXBUF" />
+                        <TextBlock Grid.Row="11" Grid.Column="1" Classes="hbs-value" Text="{Binding UartBufferedState}" />
+                        <TextBlock Grid.Row="11" Grid.Column="2" Classes="hbs-description" Text="Buffered RX available" />
+
+                        <TextBlock Grid.Row="12" Grid.Column="0" Classes="hbs-name" Text="RXDAT" />
+                        <TextBlock Grid.Row="12" Grid.Column="1" Classes="hbs-value" Text="{Binding UartBufferedData}" />
+                        <TextBlock Grid.Row="12" Grid.Column="2" Classes="hbs-description" Text="Buffered RX byte" />
+
+                        <TextBlock Grid.Row="13" Grid.Column="0" Classes="hbs-name" Text="QIN" />
+                        <TextBlock Grid.Row="13" Grid.Column="1" Classes="hbs-value" Text="{Binding UartPendingInputCount}" />
+                        <TextBlock Grid.Row="13" Grid.Column="2" Classes="hbs-description" Text="Queued input bytes" />
+
+                        <TextBlock Grid.Row="14" Grid.Column="0" Classes="hbs-name" Text="LAST" />
+                        <TextBlock Grid.Row="14" Grid.Column="1" Classes="hbs-value" Text="{Binding UartLastInjectedReceiveByte}" />
+                        <TextBlock Grid.Row="14" Grid.Column="2" Classes="hbs-description" Text="Last injected RX byte" />
+
+                        <TextBlock Grid.Row="15" Grid.Column="0" Classes="hbs-name" Text="MID" />
+                        <TextBlock Grid.Row="15" Grid.Column="1" Classes="hbs-value" Text="{Binding MouseIdentificationByteCount}" />
+                        <TextBlock Grid.Row="15" Grid.Column="2" Classes="hbs-description" Text="Mouse ID byte injections (0x45)" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <TextBlock Text="The runtime transport is still being implemented. This pane shows the selected card mode and the wiring that will feed the UART or mouse-byte encoder once the backend is connected."
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource YateStatusTextBrush}" />
+                </Border>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

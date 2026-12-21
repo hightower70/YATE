@@ -1,0 +1,183 @@
+﻿<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+							 xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+							 xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+							 xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+							 x:Class="YATE.AvaloniaHost.Setup.Pages.InputSetupPage"
+							 x:DataType="vm:InputSetupViewModel">
+	<Border Background="{DynamicResource YatePanelBackgroundBrush}"
+			Padding="18">
+		<ScrollViewer VerticalScrollBarVisibility="Auto"
+					  HorizontalScrollBarVisibility="Disabled">
+			<StackPanel Spacing="16">
+				<Grid RowDefinitions="Auto,Auto,Auto"
+					  ColumnDefinitions="130,*"
+					  RowSpacing="8"
+					  ColumnSpacing="8">
+					<TextBlock Grid.Row="0"
+							   Grid.ColumnSpan="2"
+							   Text="Keyboard Settings"
+							   FontSize="18"
+							   FontWeight="SemiBold"
+							   Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+					<TextBlock Grid.Row="1"
+							   Grid.Column="0"
+							   Text="Keyboard mapping:"
+							   VerticalAlignment="Center"
+							   Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="1"
+							  Grid.Column="1"
+							  ItemsSource="{Binding KeyboardMappings}"
+							  SelectedItem="{Binding KeyboardMapping, Mode=TwoWay}" />
+
+					<CheckBox Grid.Row="2"
+							  Grid.Column="1"
+							  Content="Enable Ctrl-ESC Capture"
+							  IsChecked="{Binding CaptureCtrlEsc, Mode=TwoWay}" />
+				</Grid>
+
+				<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+					  ColumnDefinitions="90,140,26,*"
+					  RowSpacing="8"
+					  ColumnSpacing="8">
+					<TextBlock Grid.Row="0"
+							   Grid.ColumnSpan="4"
+							   Text="Joystick 1 Settings"
+							   FontSize="18"
+							   FontWeight="SemiBold"
+							   Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+					<TextBlock Grid.Row="1"
+							   Grid.Column="0"
+							   Text="Controller:"
+							   VerticalAlignment="Center"
+							   Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="1"
+							  Grid.Column="1"
+							  Grid.ColumnSpan="3"
+							  ItemsSource="{Binding InstalledJoysticks}"
+							  SelectedItem="{Binding Joystick1Controller, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="2" Grid.Column="0" Text="Left:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="2" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1LeftChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="2" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Left}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Left}" />
+					</Grid>
+					<Slider Grid.Row="2" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1LeftThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="3" Grid.Column="0" Text="Right:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="3" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1RightChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="3" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Right}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Right}" />
+					</Grid>
+					<Slider Grid.Row="3" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1RightThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="4" Grid.Column="0" Text="Up:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="4" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1UpChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="4" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Up}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Up}" />
+					</Grid>
+					<Slider Grid.Row="4" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1UpThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="5" Grid.Column="0" Text="Down:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="5" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1DownChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="5" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Down}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Down}" />
+					</Grid>
+					<Slider Grid.Row="5" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1DownThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="6" Grid.Column="0" Text="Fire:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="6" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1FireChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="6" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Fire}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Fire}" />
+					</Grid>
+					<Slider Grid.Row="6" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1FireThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="7" Grid.Column="0" Text="Acceleration:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="7" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick1AccelerationChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="7" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick1Acceleration}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick1Acceleration}" />
+					</Grid>
+					<Slider Grid.Row="7" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick1AccelerationThreshold, Mode=TwoWay}" />
+				</Grid>
+
+				<Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+					  ColumnDefinitions="90,140,26,*"
+					  RowSpacing="8"
+					  ColumnSpacing="8">
+					<TextBlock Grid.Row="0"
+							   Grid.ColumnSpan="4"
+							   Text="Joystick 2 Settings"
+							   FontSize="18"
+							   FontWeight="SemiBold"
+							   Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+					<TextBlock Grid.Row="1"
+							   Grid.Column="0"
+							   Text="Controller:"
+							   VerticalAlignment="Center"
+							   Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="1"
+							  Grid.Column="1"
+							  Grid.ColumnSpan="3"
+							  ItemsSource="{Binding InstalledJoysticks}"
+							  SelectedItem="{Binding Joystick2Controller, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="2" Grid.Column="0" Text="Left:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="2" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2LeftChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="2" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Left}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Left}" />
+					</Grid>
+					<Slider Grid.Row="2" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2LeftThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="3" Grid.Column="0" Text="Right:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="3" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2RightChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="3" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Right}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Right}" />
+					</Grid>
+					<Slider Grid.Row="3" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2RightThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="4" Grid.Column="0" Text="Up:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="4" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2UpChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="4" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Up}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Up}" />
+					</Grid>
+					<Slider Grid.Row="4" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2UpThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="5" Grid.Column="0" Text="Down:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="5" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2DownChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="5" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Down}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Down}" />
+					</Grid>
+					<Slider Grid.Row="5" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2DownThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="6" Grid.Column="0" Text="Fire:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="6" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2FireChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="6" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Fire}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Fire}" />
+					</Grid>
+					<Slider Grid.Row="6" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2FireThreshold, Mode=TwoWay}" />
+
+					<TextBlock Grid.Row="7" Grid.Column="0" Text="Acceleration:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+					<ComboBox Grid.Row="7" Grid.Column="1" Width="120" ItemsSource="{Binding JoystickChannels}" SelectedItem="{Binding Joystick2AccelerationChannel, Mode=TwoWay}" />
+					<Grid Grid.Row="7" Grid.Column="2" Width="14" Height="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+						<Ellipse Fill="#8A2B2B" IsVisible="{Binding !Joystick2Acceleration}" />
+						<Ellipse Fill="#31D364" IsVisible="{Binding Joystick2Acceleration}" />
+					</Grid>
+					<Slider Grid.Row="7" Grid.Column="3" Minimum="0" Maximum="100" Width="120" HorizontalAlignment="Left" Value="{Binding Joystick2AccelerationThreshold, Mode=TwoWay}" />
+				</Grid>
+			</StackPanel>
+		</ScrollViewer>
+	</Border>
+</setup:AvaloniaSetupPageBase>

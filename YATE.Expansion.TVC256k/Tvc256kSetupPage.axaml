@@ -1,0 +1,80 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.TVC256k"
+                             x:Class="YATE.Expansion.TVC256k.Tvc256kSetupPage"
+                             x:DataType="local:Tvc256kSetupViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            Padding="18">
+        <Grid RowDefinitions="Auto,16,Auto,Auto,16,Auto,Auto,16,Auto,*"
+              ColumnDefinitions="110,*,42"
+              RowSpacing="8"
+              ColumnSpacing="8">
+            <TextBlock Grid.Row="0"
+                       Grid.ColumnSpan="3"
+                       Text="TVC256k++ Card"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+            <TextBlock Grid.Row="2"
+                       Grid.Column="0"
+                       Text="IO ROM file:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="2"
+                     Grid.Column="1"
+                     Text="{Binding ROMFileName, Mode=TwoWay}"
+                     PlaceholderText="(built-in ROM)" />
+            <Button Grid.Row="2"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseRomFileClick" />
+
+            <TextBlock Grid.Row="3"
+                       Grid.Column="1"
+                       Grid.ColumnSpan="2"
+                       Text="256 KB fast RAM + 8 MB PSRAM expansion is always active."
+                       TextWrapping="Wrap"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+
+            <TextBlock Grid.Row="5"
+                       Grid.Column="0"
+                       Text="USB folder:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="5"
+                     Grid.Column="1"
+                     Text="{Binding UsbFolder, Mode=TwoWay}"
+                     PlaceholderText="(read/write drive)" />
+            <Button Grid.Row="5"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseUsbFolderClick" />
+
+            <TextBlock Grid.Row="6"
+                       Grid.Column="0"
+                       Text="Flash folder:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="6"
+                     Grid.Column="1"
+                     Text="{Binding FlashFolder, Mode=TwoWay}"
+                     PlaceholderText="(read-only drive)" />
+            <Button Grid.Row="6"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseFlashFolderClick" />
+
+            <CheckBox Grid.Row="8"
+                      Grid.Column="0"
+                      Grid.ColumnSpan="3"
+                      IsChecked="{Binding SidFilter, Mode=TwoWay}"
+                      Content="Enable 6581 SID filter (the real card is filter-less; on = truer music playback)"
+                      Foreground="{DynamicResource YateStatusTextBrush}" />
+        </Grid>
+    </Border>
+</setup:AvaloniaSetupPageBase>

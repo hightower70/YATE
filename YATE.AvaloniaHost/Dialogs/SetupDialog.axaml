@@ -1,0 +1,100 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+        xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+        x:Class="YATE.AvaloniaHost.Dialogs.SetupDialog"
+        x:DataType="vm:SetupDialogViewModel"
+        Title="Setup"
+        Icon="/Assets/MainIcon.ico"
+        Width="700"
+        Height="440"
+        MinWidth="580"
+        MinHeight="340"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False"
+        Background="{DynamicResource YateWindowFrameBackgroundBrush}">
+    <Grid Background="{DynamicResource YateAppBackgroundBrush}"
+          RowDefinitions="*,Auto">
+        <Grid x:Name="SetupContentGrid"
+              Grid.Row="0"
+              ColumnDefinitions="230,5,*">
+            <Border Grid.Column="0"
+                    Background="{DynamicResource YatePanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource YatePanelBorderBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="6">
+                <Grid RowDefinitions="*,Auto">
+                    <TreeView x:Name="SetupTree"
+                              Grid.Row="0"
+                              ItemsSource="{Binding RootItems}"
+                              SelectionChanged="OnSetupTreeSelectionChanged">
+                        <TreeView.ItemTemplate>
+                            <TreeDataTemplate DataType="{x:Type setup:AvaloniaSetupTreeItem}"
+                                              x:DataType="setup:AvaloniaSetupTreeItem"
+                                              ItemsSource="{Binding Children}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <TextBlock Text="{Binding DisplayName}"
+                                               Foreground="{DynamicResource YatePrimaryTextBrush}" />
+                                    <TextBlock Text="{Binding SlotText}"
+                                               Foreground="{DynamicResource YateMutedTextBrush}"
+                                               IsVisible="{Binding HasSlot}" />
+                                </StackPanel>
+                            </TreeDataTemplate>
+                        </TreeView.ItemTemplate>
+                    </TreeView>
+
+                    <StackPanel Grid.Row="1"
+                                Orientation="Horizontal"
+                                HorizontalAlignment="Center"
+                                Margin="0,8,0,0"
+                                Spacing="8">
+                        <Button Width="86"
+                                Height="28"
+                                Classes="emulator-command"
+                                Content="Add..."
+                                Click="OnAddExpansionClick" />
+                        <Button Width="86"
+                                Height="28"
+                                Classes="emulator-command"
+                                Content="Remove"
+                                Click="OnRemoveExpansionClick" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1"
+                          Width="5"
+                          ResizeDirection="Columns"
+                          Background="{DynamicResource YateDockSplitterBrush}" />
+
+            <Border Grid.Column="2"
+                    Background="{DynamicResource YatePanelBackgroundBrush}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <ContentControl x:Name="SetupPageHost" />
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="10">
+            <StackPanel Orientation="Horizontal"
+                        HorizontalAlignment="Center"
+                        Spacing="10">
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="OK"
+                        Click="OnOkClick"/>
+                <Button Width="76"
+                        Height="28"
+                        Classes="emulator-command"
+                        Content="Cancel"
+                        Click="OnCancelClick" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</Window>

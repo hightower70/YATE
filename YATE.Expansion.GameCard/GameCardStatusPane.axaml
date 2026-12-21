@@ -1,0 +1,129 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shared="clr-namespace:YATE.AvaloniaExpansion.Controls;assembly=YATE.AvaloniaExpansion"
+             xmlns:local="clr-namespace:YATE.Expansion.GameCard"
+             x:DataType="local:GameCardStatusPaneViewModel"
+             x:Class="YATE.Expansion.GameCard.GameCardStatusPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.gc-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.gc-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.gc-description">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto"
+                  ClipToBounds="True">
+        <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="1"
+                ClipToBounds="True">
+            <StackPanel Margin="8" Spacing="8" Width="330">
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="62,72,*"
+                          RowDefinitions="22,22,22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="gc-name" Text="EN" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="gc-value" Text="{Binding SoundEnabled}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="gc-description" Text="Sound chip enable" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="gc-name" Text="PAGE" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="gc-value" Text="{Binding PageIndex}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="gc-description" Text="ROM page index" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="gc-name" Text="P0F" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="gc-value" Text="{Binding PageRegister}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="gc-description" Text="Page/control register" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="gc-name" Text="SNW" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="gc-value" Text="{Binding LastWrite}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="gc-description" Text="Last SN write data" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="gc-name" Text="RSEL" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="gc-value" Text="{Binding ActiveRegister}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="gc-description" Text="Active SN register" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="gc-name" Text="J3" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="gc-value" Text="{Binding Joystick3Register}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="gc-description" Text="{Binding Joystick3Decoded}" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Classes="gc-name" Text="J4" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="gc-value" Text="{Binding Joystick4Register}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Classes="gc-description" Text="{Binding Joystick4Decoded}" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Classes="gc-name" Text="NOISE" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Classes="gc-value" Text="{Binding NoiseControl}" />
+                        <TextBlock Grid.Row="7" Grid.Column="2" Classes="gc-description" Text="SN noise control" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="62,72,*"
+                          RowDefinitions="22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="gc-name" Text="TONE0" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="gc-value" Text="{Binding Tone0Frequency}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="gc-description" Text="{Binding Tone0EstimatedFrequency}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="gc-name" Text="VOL0" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="gc-value" Text="{Binding Tone0Volume}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="gc-description" Text="Attenuation register" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="gc-name" Text="TONE1" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="gc-value" Text="{Binding Tone1Frequency}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="gc-description" Text="{Binding Tone1EstimatedFrequency}" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="gc-name" Text="VOL1" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="gc-value" Text="{Binding Tone1Volume}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="gc-description" Text="Attenuation register" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="gc-name" Text="TONE2" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="gc-value" Text="{Binding Tone2Frequency}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="gc-description" Text="{Binding Tone2EstimatedFrequency}" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="gc-name" Text="VOLN" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="gc-value" Text="{Binding NoiseVolume}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="gc-description" Text="Noise attenuation" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,*" MinHeight="150">
+                        <TextBlock Grid.Row="0"
+                                   Margin="0,0,0,6"
+                                   Foreground="{DynamicResource YateStatusTextBrush}"
+                                   FontWeight="SemiBold"
+                                   Text="SN76489 Audio" />
+                        <shared:AudioOscilloscopeControl Grid.Row="1"
+                                                         MinHeight="110"
+                                                         Samples="{Binding WaveformSamples}"
+                                                         TriggerEnabled="True"
+                                                         WaveformBrush="{DynamicResource YateRegisterHexBrush}"
+                                                         GridBrush="{DynamicResource YateSeparatorBorderBrush}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

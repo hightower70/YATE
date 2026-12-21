@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.0.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
+    <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
+  </ItemGroup>
+
+  <!--
+    TVC-side IO ROM: two 6 KB banks (12 KB total) served in the card window ($C000-$D7FF),
+    bank-switched by register $B7. Source: temp/TVC256k/Z80/tvc-256k++.bin.
+    An IO ROM file configured on the setup page overrides this embedded default.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\tvc256kpp.bin" />
+  </ItemGroup>
+
+  <!--
+    Default graphics the real card's MCU firmware copies into fast RAM at power-on: the C16/plus4
+    Hungarian font (2 KB @ $1000) and the 16-colour winter demo bitmap (256x240 @ $8000). The sprite
+    images (santa hat / VIDEOTON) are not available - they live only in the MCU firmware. Sources:
+    temp/TVC256k/c16-hungarian.bin and temp/TVC256k/tvc-16cimage.bmp.
+  -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\c16font.bin" />
+    <EmbeddedResource Include="Resources\tvc16cimage.bmp" />
+  </ItemGroup>
+</Project>

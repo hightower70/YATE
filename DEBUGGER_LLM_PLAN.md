@@ -1,0 +1,184 @@
+# YATE Debugger and LLM Access Plan
+
+Written 2026-12-21, from a review of YATE's active Avalonia code, [FreeTVC](https://github.com/LaM3rzLG/FreeTVC/) and [Klive IDE](https://github.com/Dotneteer/kliveide).
+
+Goal: a full debugger, plus an interface through which any LLM can compile code, run it, debug it, see the screen and analyse the sound.
+
+## 1. Main decision
+
+Build **one debug engine in `YATE.Core`** and put thin front ends on it: the Avalonia debugger, a command line and an MCP server. MCP is the common protocol for giving LLM tools access to a program. The command line covers models and scripts that do not support it.
+
+The headless and LLM part comes **before** the debugger windows. It needs the same engine, and it gives an automatic way to test everything that follows.
+
+## 2. Where YATE stands
+
+### Already usable
+
+| Piece | State |
+|---|---|
+| `YATE.Core` | No UI dependency. Boots BASIC 2.2 with no window, at about 520-620 frames/s (Debug-built core), some 10x real time |
+| Determinism | Two identical runs (boot, typing, audio, memory) gave the same hash |
+| Screen | A 640 x 576 frame from `RunFrame()`. The text screen is also readable as characters at U0:0100h, 64 x 24 (checked on BASIC 2.2) |
+| Audio | PCM per frame. A programmed 439.9 Hz tone measured 441 Hz in a 1 s capture |
+| Disassembler | `Z80Disassembler` is already compiled into `YATE.Core` |
+| Compiling | The sjasmplus plug-in returns diagnostics, segments, symbols and an address-to-line map |
+| IDE and panes | Project manager, editor, error list; register, flags, M6845, memory-map, audio and history panes |
+
+### To fix first
+
+| # | Problem | Evidence | Effect |
+|---|---|---|---|
+| 1 | Single-stepping does not move the raster | 30,000 `StepInstruction()` calls used 3.45 frames of CPU time; the video advanced 0 frames | The screen and cursor interrupt freeze while stepping, so stepped code behaves differently from running code |
+| 2 | A step can stop inside an instruction | `LD IX,1234h` took two steps, stopping after the `DDh` prefix | Wrong PC and disassembly for all DD/FD/CB/ED instructions |
+| 3 | Reading memory can change the machine | `KiloCartExpansion.ReadCartridge` switches page on read; `SDCartExpansion.ReadCartridge` reads from its coprocessor | A memory window or disassembler would disturb the program |
+| 4 | The run loop lives in `MainWindow.axaml.cs` | `RunEmulationLoop`, `_coreLock`, `InjectKey` with wall-clock delays | Cannot run without the window; typing is not repeatable |
+| 5 | Build results never reach the emulator | `IEmulatorMemory` has no implementation; `CompileResult.DebugInfo` is not used by the host | No "build and run", no source-level debugging |
+| 6 | No automated tests | No test project in the solution | Engine changes are risky |
+
+Also relevant: there are no breakpoints or save states, and history is two instructions deep.
+
+**Safety:** `YATE.Core`, `YATE.AvaloniaHost` and all `YATE.Expansion.*` folders are not in git yet. They should be committed before any refactoring.
+
+## 3. What to borrow
+
+**Licences.** YATE is GPL-3, and FreeTVC is GPL-3.0-or-later, so its code and data may be reused with attribution. It is C++, so in practice this means porting designs and reusing data files. Klive's own code is MIT, also compatible, but its `dev/research/tvc-software` folder has no usable licence and must not be copied.
+
+### From FreeTVC, the closest match
+
+FreeTVC already has nearly everything requested here, which makes it the best reference.
+
+| Feature | Priority |
+|---|---|
+| One debugger shared by all front ends, with one paused/running state | Must |
+| Breakpoints: execute, memory read/write, port in/out, interrupt, raster line; conditions, hit counts, log-only | Must |
+| Bank-aware addresses such as `U2:1000` or `SYS:0405`, needed because of TVC paging | Must |
+| Every run has a limit and reports why it stopped, so an LLM call cannot hang | Must |
+| MCP tool set (run, step, memory, screenshot, screen text, type text...) | Must |
+| TVC-aware disassembly and stepping: `RST 30h` is followed by a function byte, `RST 18h` by BASIC operations | Must |
+| ROM symbols (about 340 names for BASIC 2.2) | Should |
+| Save states, 60 s rewind, profiler, I/O log | Should |
+| Video RAM clock stretching. I found none in YATE's core, so timing-critical code runs slightly fast | Should |
+| Real tape signal (WAV/TTP) | Later |
+| DeZog and GDB servers, for debugging from VS Code | Optional |
+
+### From Klive IDE
+
+Klive emulates the TVC 64K and 64K+ too. A file-name search found no MCP server, but its headless command line is a good model.
+
+| Feature | Priority |
+|---|---|
+| `klive run`: stop conditions, typed keys, memory/register/screenshot output, JSON, distinct exit codes | Must |
+| Running machine code by placing it in RAM and typing `C=USR(address)`, so `RET` returns to BASIC | Must |
+| Source-level stepping, watches, call stack | Should |
+| Unit tests for Z80 code, with coverage | Later |
+| Reverse debugging: snapshots plus a replayed input log | Later |
+
+### Keep as YATE's own strengths
+
+GameBase browser, UPM and FAT12 disk editors, BASIC editor with live sync, SoundMagic, SoundQuartet, SDCart and the plug-in system. FreeTVC lists SoundQuartet and YATE's SDCart as not planned.
+
+## 4. Target structure
+
+```
+Avalonia windows    yate CLI    MCP (stdio / local HTTP)
+        \              |              /
+         YATE.Automation: EmulatorSession, build, capture
+                       |
+         YATE.Core: machine + debugger engine
+```
+
+| Project | Content |
+|---|---|
+| `YATE.Core` (extended) | Resumable run loop, side-effect-free reads, `Debugger`, breakpoints, trace, symbols |
+| `YATE.Automation` (new) | `EmulatorSession` (owns the machine and its thread), build service moved out of `IdeController`, keyboard typing by frame, screen and audio capture, MCP tools |
+| `YATE.Cli` (new) | `yate run`, `yate build`, `yate mcp` |
+| `YATE.Tests` (new) | Automated tests |
+
+Rules: only the session thread touches the machine; `YATE.Core` uses no clock, threads or UI; nothing listens on the network unless switched on.
+
+## 5. LLM interface
+
+A typical session: `build` -> `load_program` -> `breakpoints` -> `run` -> `screenshot` / `registers` / `audio` -> edit source -> repeat.
+
+| Tool | Purpose |
+|---|---|
+| `machine` | Info, model and ROM selection, pause, resume, reset, power cycle |
+| `build` | Compile a project or source file; errors with file and line, symbols |
+| `load_program` | CAS, binary at an address, cartridge, disk; optional start |
+| `run` | For N frames or T-states, or until an address; returns the stop reason |
+| `step` | Into, over, out; by instruction or source line |
+| `breakpoints` | Add, list, remove, enable |
+| `registers`, `memory`, `disassemble` | Read, write, search; bank-aware |
+| `screenshot` | PNG, plus video mode, palette and what changed since the last one |
+| `screen_text` | The 64 x 24 text screen as characters |
+| `type_text`, `press_keys`, `joystick` | Input timed by emulated frames |
+| `audio` | See below |
+| `trace`, `io_state`, `symbols` | Recent instructions, chip state, names |
+| `snapshot` | Save and restore (phase 6) |
+
+**Screen.** The displayed frame has doubled, dimmed scanlines. The LLM should get a clean 640 x 288 image instead: smaller and easier to read.
+
+**Audio.** Many models cannot listen to sound, so a WAV alone is not enough. `audio` returns:
+1. a WAV file, and MCP audio content for models that accept it;
+2. a text analysis: silence or sound, loudness, and a note list with time, pitch and length;
+3. a spectrogram PNG for models with vision;
+4. the log of sound-register writes, which is the most exact view for debugging a player.
+
+**Connection.** The headless program uses stdio, which any MCP client can start. The GUI offers local HTTP on 127.0.0.1 with a token, off by default, so you can watch the LLM work in the visible emulator. The official .NET package is `ModelContextProtocol` (2.5.0 on NuGet).
+
+**Safety.** File access is limited to folders you allow. Building runs a project's pre/post-build shell commands, so these stay disabled for LLM calls unless you allow them.
+
+**Knowledge.** `TVCskill.md` is offered to the model through MCP, extended with ROM calls and the memory map.
+
+## 6. Phases
+
+Each phase ends with a working emulator and a check that proves it.
+
+### Phase 0: Safety net
+- Commit the current port. Add `YATE.Tests`.
+- Tests: boot of all ROM versions, typing, frame and audio hashes, and a Z80 instruction test (ZEXDOC).
+- **Done when:** the tests pass on the unchanged emulator.
+
+### Phase 1: Engine foundation
+- Make the frame loop resumable at any instruction; stepping and running share it (fixes 1).
+- Whole-instruction steps (fixes 2). Side-effect-free `Peek` for memory and cards (fixes 3).
+- Move the run loop into `EmulatorSession`; the main window uses it (fixes 4).
+- **Done when:** a program that is stepped and one that is run reach identical memory, frame and audio, and the GUI behaves as before.
+
+### Phase 2: Debugger engine
+- All breakpoint types, conditions, bank-aware addresses, step over/out, run to address, trace, symbols, TVC-aware disassembly.
+- **Done when:** each breakpoint type is tested, and speed without breakpoints drops by less than 5 %.
+
+### Phase 3: Command line and MCP (first LLM milestone)
+- `yate run/build/mcp`, all section 5 tools except snapshots; the build service without UI (fixes 5).
+- **Done when:** an LLM, using only the tools, writes a program, fixes a compile error, finds a planted bug with a breakpoint, and confirms the picture and a melody.
+
+### Phase 4: Debugger windows
+- Disassembly with breakpoints in the margin, breakpoint list, memory view (existing hex editor control), call stack, watches, symbols.
+- Editor: breakpoints, current-line marker, Build and Run (F5), step keys.
+- **Done when:** an assembly project can be debugged at source level entirely in the GUI.
+
+### Phase 5: LLM in the visible emulator
+- MCP over local HTTP, on/off setting with token, an activity pane listing the LLM's calls, and a pause button that always works.
+- **Done when:** you and an LLM can use the same running machine without conflicts.
+
+### Phase 6: Advanced features
+- Save states first, then rewind and reverse stepping, profiler, video RAM clock stretching, real tape signal; optionally DeZog.
+- Save states need every chip and card to store its state, so they start with the base machine and grow card by card.
+
+## 7. Risks and open points
+
+| Point | Handling |
+|---|---|
+| Expansion plug-ins mix emulation and Avalonia code in one DLL | Loading them headless probably works because no window is created, but this is untested. Check in phase 3; split the DLLs only if needed |
+| sjasmplus is not on this machine's PATH | Phase 3 needs its path set, or a bundled copy |
+| sjasmplus may write line information only when the source uses `DEVICE`. The project template has none, and without that data the load address falls back to 0 | Taken from FreeTVC's documentation, not tested here. Check at the start of phase 3 |
+| Clock stretching changes timing for all programs | Make it a setting, and compare with known-good results before making it the default |
+| `MainWindow.axaml.cs` is 3,658 lines | Move code out only where a phase needs it |
+
+## 8. Assumed choices
+
+1. Avalonia only; no new work in the WPF version.
+2. LLM access before the debugger windows.
+3. sjasmplus is the first compiler; others come through the existing plug-in interface.
+4. Windows and Linux both supported, as in `MIGRATION_ROADMAP.md`.

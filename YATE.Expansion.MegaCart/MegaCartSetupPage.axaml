@@ -1,0 +1,35 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.MegaCart"
+                             x:Class="YATE.Expansion.MegaCart.MegaCartSetupPage"
+                             x:DataType="local:MegaCartSetupViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            Padding="18">
+        <Grid RowDefinitions="Auto,16,Auto,*"
+              ColumnDefinitions="130,*,42"
+              RowSpacing="8"
+              ColumnSpacing="8">
+            <TextBlock Grid.Row="0"
+                       Grid.ColumnSpan="3"
+                       Text="MegaCart"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+            <TextBlock Grid.Row="2"
+                       Grid.Column="0"
+                       Text="ROM file:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="2"
+                     Grid.Column="1"
+                     Text="{Binding ROMFileName, Mode=TwoWay}" />
+            <Button Grid.Row="2"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseRomFileClick" />
+        </Grid>
+    </Border>
+</setup:AvaloniaSetupPageBase>

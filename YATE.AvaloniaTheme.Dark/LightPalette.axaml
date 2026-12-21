@@ -1,0 +1,58 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Styles.Resources>
+        <SolidColorBrush x:Key="YateWindowFrameBackgroundBrush" Color="#FFF5F5F5" />
+        <SolidColorBrush x:Key="YateWindowTitleBackgroundBrush" Color="#FFF2F2F2" />
+        <SolidColorBrush x:Key="YateWindowBorderActiveBrush" Color="#FF0078D4" />
+        <SolidColorBrush x:Key="YateWindowBorderInactiveBrush" Color="#FFB8B8B8" />
+        <SolidColorBrush x:Key="YateWindowButtonForegroundBrush" Color="#FF1F1F1F" />
+        <SolidColorBrush x:Key="YateWindowButtonHoverBrush" Color="#FFE6E6E6" />
+        <SolidColorBrush x:Key="YateWindowButtonPressedBrush" Color="#FFD0E7F8" />
+        <SolidColorBrush x:Key="YateWindowCloseButtonHoverBrush" Color="#FFE81123" />
+        <SolidColorBrush x:Key="YateWindowCaptionBrush" Color="#E0000000" />
+
+        <SolidColorBrush x:Key="YateAppBackgroundBrush" Color="#FFEDEDED" />
+        <SolidColorBrush x:Key="YatePanelBackgroundBrush" Color="#FFF7F7F7" />
+        <SolidColorBrush x:Key="YatePanelBorderBrush" Color="#FFCFCFCF" />
+        <SolidColorBrush x:Key="YateSeparatorBorderBrush" Color="#FFDADADA" />
+        <SolidColorBrush x:Key="YateCommandBackgroundBrush" Color="#FFF3F3F3" />
+        <SolidColorBrush x:Key="YateCommandBorderBrush" Color="#FFB9B9B9" />
+        <SolidColorBrush x:Key="YateCommandHoverBackgroundBrush" Color="#FFE6F2FB" />
+        <SolidColorBrush x:Key="YateCommandHoverBorderBrush" Color="#FF0078D4" />
+        <SolidColorBrush x:Key="YateCommandPressedBackgroundBrush" Color="#FFD0E7F8" />
+        <SolidColorBrush x:Key="YateCommandPressedBorderBrush" Color="#FF005A9E" />
+        <SolidColorBrush x:Key="YateCommandDisabledBackgroundBrush" Color="#FFE8E8E8" />
+        <SolidColorBrush x:Key="YateCommandDisabledBorderBrush" Color="#FFC8C8C8" />
+        <SolidColorBrush x:Key="YateReadOnlyTextBoxBackgroundBrush" Color="#FFEDEDED" />
+        <SolidColorBrush x:Key="YateReadOnlyTextBoxBorderBrush" Color="#FFC8C8C8" />
+        <SolidColorBrush x:Key="YateToolbarIconPrimaryBrush" Color="#FF25272B" />
+        <SolidColorBrush x:Key="YateToolbarIconAccentBrush" Color="#FFD85F00" />
+        <SolidColorBrush x:Key="YateToolbarIconDisabledBrush" Color="#FF8A8D92" />
+        <SolidColorBrush x:Key="YatePrimaryTextBrush" Color="#FF1F1F1F" />
+        <SolidColorBrush x:Key="YateStatusTextBrush" Color="#FF333333" />
+        <SolidColorBrush x:Key="YateHeadingTextBrush" Color="#FF111111" />
+        <SolidColorBrush x:Key="YateSecondaryTextBrush" Color="#FF555D66" />
+        <SolidColorBrush x:Key="YateMutedTextBrush" Color="#FF747B84" />
+        <SolidColorBrush x:Key="YateRegisterNameBrush" Color="#FFB73514" />
+        <SolidColorBrush x:Key="YateRegisterHexBrush" Color="#FF006FB8" />
+        <SolidColorBrush x:Key="YateRegisterDecimalBrush" Color="#FF207A32" />
+        <SolidColorBrush x:Key="YateRegisterFlagLabelBrush" Color="#FF9C3F10" />
+        <SolidColorBrush x:Key="YateRegisterFlagValueBrush" Color="#FF005F99" />
+        <SolidColorBrush x:Key="YateRegisterSectionBackgroundBrush" Color="#FFF8FAFC" />
+        <SolidColorBrush x:Key="YateExecutionCurrentInstructionBrush" Color="#FFD87500" />
+        <SolidColorBrush x:Key="YateHexEditorChangedByteBrush" Color="#FFC14D00" />
+
+        <SolidColorBrush x:Key="YateDisplayOuterBackgroundBrush" Color="#FF111111" />
+        <SolidColorBrush x:Key="YateDisplaySurfaceBackgroundBrush" Color="#FF20242A" />
+        <SolidColorBrush x:Key="YateDisplaySurfaceBorderBrush" Color="#FF5D6670" />
+        <SolidColorBrush x:Key="YateInsetPanelBackgroundBrush" Color="#FFFFFFFF" />
+
+        <SolidColorBrush x:Key="YateDockBackgroundBrush" Color="#FFEDEDED" />
+        <SolidColorBrush x:Key="YateDockTabBackgroundBrush" Color="#FFF2F2F2" />
+        <SolidColorBrush x:Key="YateDockTabActiveBackgroundBrush" Color="#FFFFFFFF" />
+        <SolidColorBrush x:Key="YateDockTabHoverBackgroundBrush" Color="#FFE8F2FC" />
+        <SolidColorBrush x:Key="YateDockHeaderBackgroundBrush" Color="#FFF2F2F2" />
+        <SolidColorBrush x:Key="YateDockSplitterBrush" Color="#FFC9C9C9" />
+        <SolidColorBrush x:Key="YateDockAccentBrush" Color="#FF0078D4" />
+    </Styles.Resources>
+</Styles>

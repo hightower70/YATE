@@ -1,0 +1,133 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+        x:Class="YATE.AvaloniaHost.Dialogs.GamebaseBrowserDialog"
+        x:DataType="vm:GamebaseBrowserViewModel"
+        Title="Load from GameBase"
+        Width="770"
+        Height="535"
+        MinWidth="620"
+        MinHeight="420"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YateAppBackgroundBrush}">
+    <Grid RowDefinitions="*,Auto"
+          ColumnDefinitions="300,*">
+        <Border Grid.Row="0"
+                Grid.Column="0"
+                Margin="8"
+                BorderThickness="1"
+                BorderBrush="{DynamicResource YatePaneBorderBrush}"
+                Background="{DynamicResource YatePanelBackgroundBrush}">
+            <ListBox ItemsSource="{Binding Games}"
+                     SelectedItem="{Binding SelectedGame, Mode=TwoWay}"
+                     Background="{DynamicResource YatePanelBackgroundBrush}"
+                     BorderThickness="0">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding Name}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Foreground="{DynamicResource YateStatusTextBrush}" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <Grid Grid.Row="0"
+              Grid.Column="1"
+              RowDefinitions="320,*"
+              Margin="0,8,8,8">
+            <Border Grid.Row="0"
+                    BorderThickness="1"
+                    BorderBrush="{DynamicResource YatePaneBorderBrush}"
+                    Background="Black">
+                <Image Source="{Binding Screenshot}"
+                       Stretch="Uniform" />
+            </Border>
+
+            <Grid Grid.Row="1"
+                  Margin="0,8,0,0"
+                  ColumnDefinitions="74,180,Auto,*"
+                  RowDefinitions="Auto,Auto,Auto,Auto,*"
+                  RowSpacing="4"
+                  ColumnSpacing="8">
+                <TextBlock Grid.Row="0"
+                           Grid.Column="0"
+                           Text="Year:"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <TextBlock Grid.Row="0"
+                           Grid.Column="1"
+                           Text="{Binding SelectedGame.Year}"
+                           Foreground="{DynamicResource YateAccentTextBrush}" />
+
+                <TextBlock Grid.Row="1"
+                           Grid.Column="0"
+                           Text="Publisher:"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <TextBlock Grid.Row="1"
+                           Grid.Column="1"
+                           Text="{Binding SelectedGame.Publisher}"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource YateAccentTextBrush}" />
+
+                <TextBlock Grid.Row="2"
+                           Grid.Column="0"
+                           Text="Genre:"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <TextBlock Grid.Row="2"
+                           Grid.Column="1"
+                           Text="{Binding SelectedGame.Genre}"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource YateAccentTextBrush}" />
+
+                <TextBlock Grid.Row="3"
+                           Grid.Column="0"
+                           Text="Language:"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <TextBlock Grid.Row="3"
+                           Grid.Column="1"
+                           Text="{Binding SelectedGame.Language}"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource YateAccentTextBrush}" />
+
+                <TextBlock Grid.Row="0"
+                           Grid.Column="2"
+                           Text="Memo:"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ScrollViewer Grid.Row="1"
+                              Grid.Column="2"
+                              Grid.ColumnSpan="2"
+                              Grid.RowSpan="4"
+                              VerticalScrollBarVisibility="Auto">
+                    <TextBlock Text="{Binding SelectedGame.MemoText}"
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource YateAccentTextBrush}" />
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="1"
+                Grid.ColumnSpan="2"
+                BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                Background="{DynamicResource YatePanelBackgroundBrush}"
+                Padding="8">
+            <Grid ColumnDefinitions="*,Auto,8,Auto">
+                <TextBlock Grid.Column="0"
+                           Text="{Binding StatusText}"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <Button Grid.Column="1"
+                        Classes="emulator-command"
+                        MinWidth="76"
+                        Content="Load"
+                        IsEnabled="{Binding HasSelection}"
+                        Click="OnLoadClick" />
+                <Button Grid.Column="3"
+                        Classes="emulator-command"
+                        MinWidth="76"
+                        Content="Cancel"
+                        IsCancel="True" />
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

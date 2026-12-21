@@ -22,7 +22,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 using MultiCart;
 using System;
-using System.Runtime.CompilerServices;
 using YATECommon;
 
 namespace Multicart

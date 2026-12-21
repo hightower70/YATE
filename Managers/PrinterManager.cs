@@ -56,7 +56,7 @@ namespace YATE.Managers
       m_main_window = in_main_window;
       m_execution_manager = in_execution_control;
 
-      // Get cartridge file folder
+      // Get printer file 
       PrinterSettings settings = SettingsFile.Default.GetSettings<PrinterSettings>();
       if(settings.IsPrinterCaptureEnabled && !string.IsNullOrEmpty(settings.PrinterCaptureFileName))
       {
@@ -81,7 +81,7 @@ namespace YATE.Managers
         Filter = "Text file (*.txt)|*.TXT|All files (*.*)|*.*"
       };
 
-      // Get cartridge file folder
+      // Get printer file folder
       PrinterSettings settings = SettingsFile.Default.GetSettings<PrinterSettings>();
 
       if (settings != null && !string.IsNullOrEmpty(settings.PrinterCaptureFileName))
@@ -103,7 +103,7 @@ namespace YATE.Managers
 
         SetPrinterDisableMenuItemText(file_name);
 
-        // save cartidge file name
+        // save printer capture file name
         settings.IsPrinterCaptureEnabled = true;
         settings.PrinterCaptureFileName = file_name;
         SettingsFile.Default.SetSettings(settings);
@@ -117,6 +117,7 @@ namespace YATE.Managers
     public void OnPrinterCaptureDisabled()
     {
       m_execution_manager.TVC.Printer.PrinterFileName = null;
+      SetPrinterDisableMenuItemText(string.Empty);
 
       PrinterSettings settings = SettingsFile.Default.GetSettings<PrinterSettings>();
 

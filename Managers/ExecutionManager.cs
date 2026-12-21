@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Net;
 using System.Runtime.CompilerServices;
 using System.Threading;
-using System.Windows;
 using System.Windows.Input;
 using YATE.Emulator.TVCHardware;
 using YATE.Emulator.Z80CPU;
@@ -79,8 +78,6 @@ namespace YATE.Managers
 
 		private DateTime m_debug_event_timestamp;
 
-		public readonly Window ParentWindow;
-
 		private StepInstructionInfo m_step_instruction_info;
 
 		private SemaphoreSlim m_audio_sync = new SemaphoreSlim(0, AudioManager.AudioBufferCount);
@@ -92,10 +89,8 @@ namespace YATE.Managers
 		/// <summary>
 		/// Default constructor
 		/// </summary>
-		public ExecutionManager(Window in_parent_window)
+		public ExecutionManager()
 		{
-			ParentWindow = in_parent_window;
-
 			TVC = new TVComputer();
 			ExecutionHistory = new ExecutionHistoryCollection(2);
 
@@ -209,9 +204,9 @@ namespace YATE.Managers
 		public DebuggerAnimationEventDelegate DebuggerAnimationEvent;
 		public DebuggerEventDelegate DebuggerEvent;
 
-		public void Initialize()
+		public void Initialize(IAudioManager in_audio_manager)
 		{
-			TVC.Initialize();
+			TVC.Initialize(in_audio_manager);
 
 			DebuggerAnimationEvent?.Invoke(TVC);
 		}

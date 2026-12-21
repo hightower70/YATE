@@ -1,0 +1,432 @@
+using System;
+using System.IO;
+using System.Linq;
+using YATE.Core.Emulation;
+using YATE.Core.Emulation.Chips;
+using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.Expansions;
+using YATE.Core.Platform;
+using YATE.AvaloniaExpansion;
+
+namespace YATE.Expansion.GameCard;
+
+public sealed class GameCardExpansion : IPortableTvcCard, IPortableTvcExpansion, IPortableTvcDisplayMouseInputReceiver, IPortableTvcDisplayMouseInputSubscriptionProvider
+{
+    public const string ExpansionId = "GameCard";
+    public const string SlotIndexSettingName = "SlotIndex";
+    public const string RomFileNameSettingName = "ROMFileName";
+    public const string Joystick3DeviceIdSettingName = "Joystick3DeviceId";
+    public const string Joystick3DeviceIndexSettingName = "Joystick3DeviceIndex";
+    public const string Joystick3LeftChannelSettingName = "Joystick3LeftChannel";
+    public const string Joystick3LeftThresholdSettingName = "Joystick3LeftThreshold";
+    public const string Joystick3RightChannelSettingName = "Joystick3RightChannel";
+    public const string Joystick3RightThresholdSettingName = "Joystick3RightThreshold";
+    public const string Joystick3UpChannelSettingName = "Joystick3UpChannel";
+    public const string Joystick3UpThresholdSettingName = "Joystick3UpThreshold";
+    public const string Joystick3DownChannelSettingName = "Joystick3DownChannel";
+    public const string Joystick3DownThresholdSettingName = "Joystick3DownThreshold";
+    public const string Joystick3FireChannelSettingName = "Joystick3FireChannel";
+    public const string Joystick3FireThresholdSettingName = "Joystick3FireThreshold";
+    public const string Joystick3AccelerationChannelSettingName = "Joystick3AccelerationChannel";
+    public const string Joystick3AccelerationThresholdSettingName = "Joystick3AccelerationThreshold";
+    public const string Joystick3InputModeSettingName = "Joystick3InputMode";
+    public const string Joystick3MouseSensitivityDivisorSettingName = "Joystick3MouseSensitivityDivisor";
+    public const string Joystick4DeviceIdSettingName = "Joystick4DeviceId";
+    public const string Joystick4DeviceIndexSettingName = "Joystick4DeviceIndex";
+    public const string Joystick4LeftChannelSettingName = "Joystick4LeftChannel";
+    public const string Joystick4LeftThresholdSettingName = "Joystick4LeftThreshold";
+    public const string Joystick4RightChannelSettingName = "Joystick4RightChannel";
+    public const string Joystick4RightThresholdSettingName = "Joystick4RightThreshold";
+    public const string Joystick4UpChannelSettingName = "Joystick4UpChannel";
+    public const string Joystick4UpThresholdSettingName = "Joystick4UpThreshold";
+    public const string Joystick4DownChannelSettingName = "Joystick4DownChannel";
+    public const string Joystick4DownThresholdSettingName = "Joystick4DownThreshold";
+    public const string Joystick4FireChannelSettingName = "Joystick4FireChannel";
+    public const string Joystick4FireThresholdSettingName = "Joystick4FireThreshold";
+    public const string Joystick4AccelerationChannelSettingName = "Joystick4AccelerationChannel";
+    public const string Joystick4AccelerationThresholdSettingName = "Joystick4AccelerationThreshold";
+    public const string Joystick4InputModeSettingName = "Joystick4InputMode";
+    public const string Joystick4MouseSensitivityDivisorSettingName = "Joystick4MouseSensitivityDivisor";
+
+    private const int RomPageCount = 8;
+    private const int RomPageSize = 8192;
+    private const int MaxRomSize = RomPageCount * RomPageSize;
+    private const uint SnClock = 3125000;
+    private const int JoystickRefreshRateMs = 20;
+
+    private readonly byte[] _rom = new byte[MaxRomSize];
+    private readonly SN76489 _soundChip = new();
+    private readonly PortableTvcJoystick _joystick3 = new();
+    private readonly PortableTvcJoystick _joystick4 = new();
+    private readonly string _romFileName;
+    private readonly int _slotIndex;
+    private readonly PortableTvcJoystickSettings _joystick3Settings;
+    private readonly PortableTvcJoystickSettings _joystick4Settings;
+    private readonly GameCardJoystickInputMode _joystick3InputMode;
+    private readonly GameCardJoystickInputMode _joystick4InputMode;
+    private readonly GameCardQuadratureMouse _joystick3Mouse;
+    private readonly GameCardQuadratureMouse _joystick4Mouse;
+    private readonly GameCardJoystickPulseMouse _joystick3PulseMouse;
+    private readonly GameCardJoystickPulseMouse _joystick4PulseMouse;
+    private readonly IHostJoystickInput _joystickInput;
+    private readonly IExpansionFileSystem _fileSystem;
+
+    private PortableTvcCore? _core;
+    private int _pageIndex = 7;
+    private int _pageAddress = 7 * RomPageSize;
+    private bool _soundChipEnable;
+    private int _audioChannelIndex = -1;
+    private ulong _joystickRefreshTimestamp;
+    private byte _lastSnWrite;
+    private byte _lastPageRegister;
+    private byte _joystick3Register = 0xFF;
+    private byte _joystick4Register = 0xFF;
+
+    public string Id => ExpansionId;
+    public string DisplayName => "Game Card";
+    public bool IsDisplayMouseInputSubscribed =>
+        _joystick3InputMode == GameCardJoystickInputMode.QuadratureMouse ||
+        _joystick3InputMode == GameCardJoystickInputMode.JoystickPulseMouse ||
+        _joystick4InputMode == GameCardJoystickInputMode.QuadratureMouse ||
+        _joystick4InputMode == GameCardJoystickInputMode.JoystickPulseMouse;
+
+    public GameCardExpansion(
+        string romFileName,
+        int slotIndex,
+        PortableTvcJoystickSettings joystick3Settings,
+        PortableTvcJoystickSettings joystick4Settings,
+        GameCardJoystickInputMode joystick3InputMode,
+        GameCardJoystickInputMode joystick4InputMode,
+        int joystick3MouseSensitivityDivisor,
+        int joystick4MouseSensitivityDivisor,
+        IHostJoystickInput joystickInput,
+        IExpansionFileSystem fileSystem)
+    {
+        _romFileName = romFileName;
+        _slotIndex = slotIndex;
+        _joystick3Settings = joystick3Settings;
+        _joystick4Settings = joystick4Settings;
+        _joystick3InputMode = joystick3InputMode;
+        _joystick4InputMode = joystick4InputMode;
+        _joystick3Mouse = new GameCardQuadratureMouse(joystick3MouseSensitivityDivisor);
+        _joystick4Mouse = new GameCardQuadratureMouse(joystick4MouseSensitivityDivisor);
+        _joystick3PulseMouse = new GameCardJoystickPulseMouse(joystick3MouseSensitivityDivisor);
+        _joystick4PulseMouse = new GameCardJoystickPulseMouse(joystick4MouseSensitivityDivisor);
+        _joystickInput = joystickInput;
+        _fileSystem = fileSystem;
+
+        Array.Fill(_rom, (byte)0xFF);
+        LoadRom();
+    }
+
+    public void Install(PortableTvcCore core)
+    {
+        _core = core;
+        GameCardDebugStateStore.Reset();
+
+        // Initialize sound chip
+        _soundChip.Initialize((uint)core.Sound.SampleRate, SnClock);
+
+        // Configure joysticks
+        ResolveJoystickDeviceIndex(_joystick3Settings);
+        ResolveJoystickDeviceIndex(_joystick4Settings);
+        _joystick3.Configure(_joystick3Settings, _joystickInput);
+        _joystick4.Configure(_joystick4Settings, _joystickInput);
+
+        // Register audio rendering callback
+        _audioChannelIndex = core.Sound.ExpansionAudio.OpenChannel(RenderAudio, core.TotalTStates);
+
+        // Insert card into the configured host slot.
+        core.CardSlots.InsertCard(_slotIndex, this);
+
+        PublishDebugState();
+    }
+
+    public void Remove(PortableTvcCore core)
+    {
+        if (_audioChannelIndex >= 0)
+        {
+            core.Sound.ExpansionAudio.CloseChannel(_audioChannelIndex);
+            _audioChannelIndex = -1;
+        }
+
+        _joystick3.Dispose();
+        _joystick4.Dispose();
+
+        core.CardSlots.RemoveCard(_slotIndex);
+
+        _core = null;
+    }
+
+    public void Reset()
+    {
+        _soundChipEnable = false;
+        _pageIndex = 7;
+        _pageAddress = _pageIndex * RomPageSize;
+        _lastPageRegister = 0;
+        _lastSnWrite = 0;
+        _joystick3Register = 0xFF;
+        _joystick4Register = 0xFF;
+        _soundChip.Reset();
+        PublishDebugState();
+    }
+
+    public byte GetId()
+    {
+        return 0x03; // Game Card ID
+    }
+
+    public byte MemoryRead(ushort address)
+    {
+        int romAddress = (address & 0x1fff) + _pageAddress;
+        return romAddress < _rom.Length ? _rom[romAddress] : (byte)0xFF;
+    }
+
+    public void MemoryWrite(ushort address, byte data)
+    {
+        // ROM is read-only
+    }
+
+    public void PortRead(ushort address, ref byte data)
+    {
+        switch (address & 0x0f)
+        {
+            case 0x02: // Joystick 3
+                data = _joystick3Register;
+                break;
+
+            case 0x03: // Joystick 4
+                data = _joystick4Register;
+                break;
+
+            default:
+                data = 0xff;
+                break;
+        }
+
+            PublishDebugState();
+    }
+
+    public void PortWrite(ushort address, byte data)
+    {
+        switch (address & 0x0f)
+        {
+            case 0x00: // Sound chip
+                // Keep register writes even when output is disabled.
+                // Original implementation latched SN76489 state regardless of enable bit.
+                AdvanceAudio();
+                _soundChip.WriteRegister(data);
+                _lastSnWrite = data;
+                PublishDebugState();
+                break;
+
+            case 0x0f: // Page register and sound enable
+                _pageIndex = data & 0x07;
+                _pageAddress = _pageIndex * RomPageSize;
+                _soundChipEnable = (data & 0x08) != 0;
+                _lastPageRegister = data;
+                PublishDebugState();
+                break;
+        }
+    }
+
+    public void PeriodicCallback(ulong cpuTStates)
+    {
+        // Refresh joystick state periodically
+        if (_core == null) return;
+
+        ulong elapsed = cpuTStates - _joystickRefreshTimestamp;
+        if (elapsed >= JoystickRefreshRateMs * PortableTvcCore.CpuClock / 1000)
+        {
+            _joystickRefreshTimestamp = cpuTStates;
+
+            switch (_joystick3InputMode)
+            {
+                case GameCardJoystickInputMode.QuadratureMouse:
+                    _joystick3Register = _joystick3Mouse.GetStateByte();
+                    break;
+
+                case GameCardJoystickInputMode.JoystickPulseMouse:
+                    _joystick3Register = _joystick3PulseMouse.GetStateByte(cpuTStates);
+                    break;
+
+                default:
+                    _joystick3.Update();
+                    _joystick3Register = _joystick3.GetStateByte();
+                    break;
+            }
+
+            switch (_joystick4InputMode)
+            {
+                case GameCardJoystickInputMode.QuadratureMouse:
+                    _joystick4Register = _joystick4Mouse.GetStateByte();
+                    break;
+
+                case GameCardJoystickInputMode.JoystickPulseMouse:
+                    _joystick4Register = _joystick4PulseMouse.GetStateByte(cpuTStates);
+                    break;
+
+                default:
+                    _joystick4.Update();
+                    _joystick4Register = _joystick4.GetStateByte();
+                    break;
+            }
+
+            PublishDebugState();
+        }
+    }
+
+    public void OnDisplayMouseInput(PortableTvcDisplayMouseInput input)
+    {
+        if (_joystick3InputMode == GameCardJoystickInputMode.QuadratureMouse)
+        {
+            _joystick3Mouse.OnDisplayMouseInput(input);
+        }
+        else if (_joystick3InputMode == GameCardJoystickInputMode.JoystickPulseMouse)
+        {
+            _joystick3PulseMouse.OnDisplayMouseInput(input);
+        }
+
+        if (_joystick4InputMode == GameCardJoystickInputMode.QuadratureMouse)
+        {
+            _joystick4Mouse.OnDisplayMouseInput(input);
+        }
+        else if (_joystick4InputMode == GameCardJoystickInputMode.JoystickPulseMouse)
+        {
+            _joystick4PulseMouse.OnDisplayMouseInput(input);
+        }
+    }
+
+    private void AdvanceAudio()
+    {
+        if (_core is not null && _audioChannelIndex >= 0)
+        {
+            _core.Sound.AdvanceTo(_core.TotalTStates);
+            _core.Sound.ExpansionAudio.AdvanceChannel(_audioChannelIndex, _core.TotalTStates);
+        }
+    }
+
+    private void RenderAudio(int[] buffer, int startSampleIndex, int endSampleIndex)
+    {
+        if (!_soundChipEnable)
+        {
+            for (int sampleIndex = startSampleIndex; sampleIndex < endSampleIndex; sampleIndex++)
+            {
+                GameCardDebugStateStore.AppendWaveformSample(0);
+            }
+
+            return;
+        }
+
+        int samplePosition = startSampleIndex * 2;
+        for (int sampleIndex = startSampleIndex; sampleIndex < endSampleIndex; sampleIndex++)
+        {
+            int leftSample = 0;
+            int rightSample = 0;
+            _soundChip.RenderAudioStream(ref leftSample, ref rightSample);
+            buffer[samplePosition++] += leftSample;
+            buffer[samplePosition++] += rightSample;
+
+            int mono = (leftSample + rightSample) / 2;
+            if (mono > short.MaxValue)
+            {
+                mono = short.MaxValue;
+            }
+            else if (mono < short.MinValue)
+            {
+                mono = short.MinValue;
+            }
+
+            GameCardDebugStateStore.AppendWaveformSample((short)mono);
+        }
+    }
+
+    private void PublishDebugState()
+    {
+        SN76489DebugSnapshot snSnapshot = _soundChip.CreateDebugSnapshot();
+        GameCardDebugStateStore.UpdateState(
+            _soundChipEnable,
+            _pageIndex,
+            _lastPageRegister,
+            _lastSnWrite,
+            _joystick3Register,
+            _joystick4Register,
+            snSnapshot);
+    }
+
+    private void LoadRom()
+    {
+        if (string.IsNullOrEmpty(_romFileName))
+        {
+            LoadRomFromResource();
+        }
+        else
+        {
+            LoadRomFromFile(_romFileName);
+        }
+    }
+
+    private void LoadRomFromResource()
+    {
+        try
+        {
+            var assembly = typeof(GameCardExpansion).Assembly;
+            const string resourceName = "YATE.Expansion.GameCard.Resources.GameCard.bin";
+
+            using var stream = assembly.GetManifestResourceStream(resourceName);
+            if (stream != null)
+            {
+                stream.Read(_rom, 0, Math.Min((int)stream.Length, MaxRomSize));
+            }
+        }
+        catch
+        {
+            // ROM remains filled with 0xFF
+        }
+    }
+
+    private void LoadRomFromFile(string fileName)
+    {
+        try
+        {
+            string fullPath = _fileSystem.ResolveConfiguredPath(fileName);
+            if (File.Exists(fullPath))
+            {
+                byte[] fileData = File.ReadAllBytes(fullPath);
+                int copyLength = Math.Min(fileData.Length, MaxRomSize);
+                Array.Copy(fileData, 0, _rom, 0, copyLength);
+                return;
+            }
+
+            LoadRomFromResource();
+        }
+        catch
+        {
+            // Fall back to resource
+            LoadRomFromResource();
+        }
+    }
+
+    private void ResolveJoystickDeviceIndex(PortableTvcJoystickSettings settings)
+    {
+        if (settings.DeviceIndex >= 0)
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(settings.DeviceId) ||
+            string.Equals(settings.DeviceId, "none", StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        HostJoystickInfo? joystickInfo = _joystickInput
+            .GetAvailableJoysticks()
+            .FirstOrDefault(info => string.Equals(info.Id, settings.DeviceId, StringComparison.OrdinalIgnoreCase));
+
+        if (joystickInfo is not null)
+        {
+            settings.DeviceIndex = joystickInfo.DeviceIndex;
+        }
+    }
+}

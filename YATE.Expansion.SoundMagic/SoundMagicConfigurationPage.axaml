@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YATE.Expansion.SoundMagic"
+             x:DataType="local:SoundMagicConfigurationViewModel"
+             x:Class="YATE.Expansion.SoundMagic.SoundMagicConfigurationPage">
+    <Grid Margin="16" RowDefinitions="Auto,Auto,Auto,*" ColumnDefinitions="Auto,*,Auto" RowSpacing="10" ColumnSpacing="10">
+        <TextBlock Grid.Row="0" Grid.Column="0" Grid.ColumnSpan="3"
+                   Text="SoundMagic ROM"
+                   FontSize="18"
+                   FontWeight="SemiBold" />
+
+        <TextBlock Grid.Row="1" Grid.Column="0"
+                   VerticalAlignment="Center"
+                   Text="ROM file" />
+
+        <TextBox Grid.Row="1" Grid.Column="1"
+                 Text="{Binding RomFileName, Mode=TwoWay}"
+                 PlaceholderText="Empty = embedded firmware" />
+
+        <Button Grid.Row="1" Grid.Column="2"
+                Width="90"
+                Content="Browse..."
+                Click="OnBrowseRomFileClick" />
+
+        <TextBlock Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3"
+                   Foreground="{DynamicResource YateMutedTextBrush}"
+                   TextWrapping="Wrap"
+                   Text="Leave ROM file empty to use embedded sndmx-fw-v1.0.1.bin. The file path can be absolute or relative to the host configuration directory." />
+    </Grid>
+</UserControl>

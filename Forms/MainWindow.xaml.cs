@@ -1,7 +1,5 @@
 ﻿using CustomControls;
 using System.Windows;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using YATE.Managers;
 using YATE.Dialogs;
 using YATE.Drivers;
@@ -17,6 +15,8 @@ using System.Globalization;
 using System.Linq;
 using System.Windows.Controls;
 using System.Windows.Data;
+using YATE.Platform;
+using YATECommon.Platform;
 
 namespace YATE.Forms
 {
@@ -25,14 +25,13 @@ namespace YATE.Forms
   /// </summary>
   public partial class MainWindow : Window
   {
-    private WriteableBitmap m_image_source = null;
-    private Int32Rect m_refresh_rect;
+    private IHostVideoSink m_video_sink;
 
     public ExecutionManager ExecutionControl { get { return (ExecutionManager)TVCManagers.Default.ExecutionManager; } }
     public BreakpointManager BreakpointControl { get { return (BreakpointManager)TVCManagers.Default.BreakpointManager; } }
     public TVCCartridgeManager CartridgeControl { get { return (TVCCartridgeManager)TVCManagers.Default.CartridgeManager; } }
-
     public PrinterManager PrinterControl { get { return (PrinterManager)TVCManagers.Default.PrinterManager; } }
+    public TapeManager TapeControl { get { return (TapeManager)TVCManagers.Default.TapeManager; } }
 
     private KeyboardHook m_keyboard_hook;
 
@@ -52,6 +51,9 @@ namespace YATE.Forms
       DataContext = this;
 
       InitializeComponent();
+
+      m_video_sink = new WpfVideoSink(iDisplay);
+      ExecutionControl.TVC.Video.FrameReady += FrameReady;
     }
 
     private void CreateManagers()
@@ -71,19 +73,20 @@ namespace YATE.Forms
       TVCManagers.Default.SetCartridgeManager(new TVCCartridgeManager());
 
       // setup execution manager
-      ExecutionManager execution_manager = new ExecutionManager(this);
+      ExecutionManager execution_manager = new ExecutionManager();
       TVCManagers.Default.SetExecutionManager(execution_manager);
 
       // Create Audio manager
       TVCManagers.Default.SetAudioManager(new AudioManager(execution_manager));
 
       // Intialize execution manager
-      TVCManagers.Default.ExecutionManager.Initialize();
-      ((ExecutionManager)TVCManagers.Default.ExecutionManager).TVC.Video.FrameReady += FrameReady;
+      TVCManagers.Default.ExecutionManager.Initialize(TVCManagers.Default.AudioManager);
 
       // Printer Manager
       TVCManagers.Default.SetPrinterManager(new PrinterManager());
 
+      // Tape manager
+      TVCManagers.Default.SetTapeManager(new TapeManager());
     }
 
 
@@ -102,6 +105,9 @@ namespace YATE.Forms
       // setup printer control
       PrinterControl.Initialize(this, ExecutionControl);
 
+      // Setup tapt control
+      TapeControl.Initialize(this, ExecutionControl);
+
       // load modules
       TVCManagers.Default.SetExpansionManager(new ExpansionManager(SettingsFile.Default));
       TVCManagers.Default.ExpansionManager.AddMainModule(typeof(MainModule));
@@ -118,21 +124,9 @@ namespace YATE.Forms
       ExecutionControl.Start();
     }
 
-    private void FrameReady(object sender, TVCVideo.FrameReadyEventparam in_event_param)
+    private void FrameReady(object sender, HostVideoFrame in_frame)
     {
-      // reallocate bitmap if needed
-      if (m_image_source == null || in_event_param.Width != m_image_source.Width || in_event_param.Height != m_image_source.Height)
-      {
-        m_refresh_rect = new Int32Rect(0, 0, in_event_param.Width, in_event_param.Height);
-        m_image_source = new WriteableBitmap(in_event_param.Width, in_event_param.Height, 96, 96, PixelFormats.Bgr32, null);
-        iDisplay.Width = in_event_param.Width;
-        iDisplay.Height = in_event_param.Height;
-        iDisplay.Source = m_image_source;
-      }
-
-      int stride = in_event_param.Width * (System.Drawing.Image.GetPixelFormatSize(System.Drawing.Imaging.PixelFormat.Format32bppRgb) / 8);
-
-      m_image_source.WritePixels(m_refresh_rect, in_event_param.FrameData, stride, 0);
+      m_video_sink.PresentFrame(in_frame);
     }
 
     private void Window_Closing(object sender, System.ComponentModel.CancelEventArgs e)
@@ -173,20 +167,23 @@ namespace YATE.Forms
           if (key == Key.System)
             key = e.SystemKey;
 
-          ExecutionControl.TVC.Keyboard.KeyDown(key);
+          HostKey host_key = WpfHostKeyMapper.MapKey(key);
+          if (host_key != HostKey.None)
+            ExecutionControl.TVC.Keyboard.KeyDown(host_key, WpfHostKeyMapper.MapModifiers(Keyboard.Modifiers));
         }
       }
     }
 
     private void HookKeyDown(object sender, Key key, ModifierKeys modifiers)
     {
-      ExecutionControl.TVC.Keyboard.KeyDown(Key.LeftCtrl);
-      ExecutionControl.TVC.Keyboard.KeyDown(Key.Escape);
+      ExecutionControl.TVC.Keyboard.KeyDown(HostKey.LeftCtrl, HostKeyModifiers.Control);
+      ExecutionControl.TVC.Keyboard.KeyDown(HostKey.Escape, HostKeyModifiers.Control);
     }
 
     private void HookKeyUp(object sender, Key key, ModifierKeys modifiers)
     {
-      ExecutionControl.TVC.Keyboard.KeyUp(Key.Escape);
+      ExecutionControl.TVC.Keyboard.KeyUp(HostKey.Escape, HostKeyModifiers.Control);
+      ExecutionControl.TVC.Keyboard.KeyUp(HostKey.LeftCtrl, HostKeyModifiers.None);
     }
 
     private void Window_KeyUp(object sender, KeyEventArgs e)
@@ -213,7 +210,9 @@ namespace YATE.Forms
           if (key == Key.System)
             key = e.SystemKey;
 
-          ExecutionControl.TVC.Keyboard.KeyUp(key);
+          HostKey host_key = WpfHostKeyMapper.MapKey(key);
+          if (host_key != HostKey.None)
+            ExecutionControl.TVC.Keyboard.KeyUp(host_key, WpfHostKeyMapper.MapModifiers(Keyboard.Modifiers));
         }
       }
     }
@@ -289,6 +288,37 @@ namespace YATE.Forms
     private void MiCartridgeMemoryClear_Click(object sender, RoutedEventArgs e)
     {
       CartridgeControl.OnCartridgeMemoryClear();
+    }
+
+    private void MiTape1FileName_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape1Assigned();
+    }
+
+    private void MiTape2FileName_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape2Assigned();
+    }
+
+
+    private void MiTape1FileRemove_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape1Close();
+    }
+
+    private void MiTape2FileRemove_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape2Close();
+    }
+
+    private void MiTape1Rewind_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape1Rewind();
+    }
+
+    private void MiTape2Rewind_Click(object sender, RoutedEventArgs e)
+    {
+      TapeControl.OnTape2Rewind();
     }
 
     private void MiLoadFromGameBase_Click(object sender, RoutedEventArgs e)

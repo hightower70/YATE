@@ -292,6 +292,7 @@ namespace YATE.Drivers
       // queue buffers
       for (int i = 0; i < BufferCount; i++)
       {
+        OnSampleRequest?.Invoke(m_wave_out_buffers[i].Data);
         m_wave_out_buffers[i].Enqueue();
       }
 
@@ -424,7 +425,7 @@ namespace YATE.Drivers
         device.Guid = new Guid(guidBytes);
       }
       device.Description = Marshal.PtrToStringAnsi(lpcstrDescription);
-      if (lpcstrModule != null)
+      if (lpcstrModule != IntPtr.Zero)
       {
         device.ModuleName = Marshal.PtrToStringAnsi(lpcstrModule);
       }

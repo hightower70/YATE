@@ -1,5 +1,5 @@
 ﻿///////////////////////////////////////////////////////////////////////////////
-// Copyright (c) 2019-2020 Laszlo Arvai. All rights reserved.
+// Copyright (c) 2019-2023 Laszlo Arvai. All rights reserved.
 //
 // This library is free software; you can redistribute it and/or modify it 
 // under the terms of the GNU Lesser General Public License as published
@@ -30,7 +30,7 @@ namespace HBF
   {
     private int m_rom_type;
     private string m_rom_file_name;
-    private string m_disk_image_file_name;
+
     private HBFDriveSettings m_drive1_settings;
     private HBFDriveSettings m_drive2_settings;
     private HBFDriveSettings m_drive3_settings;
@@ -38,7 +38,6 @@ namespace HBF
 
     public int ROMType { get { return m_rom_type; } set { m_rom_type = value; OnPropertyChanged(); } }
     public string ROMFileName { get { return m_rom_file_name; } set { m_rom_file_name = value; OnPropertyChanged(); } }
-    public string DiskImageFileName { get { return m_disk_image_file_name; } set { m_disk_image_file_name = value; OnPropertyChanged(); } }
 
     public HBFDriveSettings Drive1Settings { get { return m_drive1_settings; } set { m_drive1_settings = value; } }
     public HBFDriveSettings Drive2Settings { get { return m_drive2_settings; } set { m_drive2_settings = value; } }
@@ -61,7 +60,6 @@ namespace HBF
 
       ROMType = 3;
       ROMFileName = "";
-      DiskImageFileName = "";
 
       Drive1Settings.SetDefaultValues();
       Drive2Settings.SetDefaultValues();

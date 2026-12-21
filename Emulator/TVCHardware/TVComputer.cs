@@ -27,10 +27,10 @@ namespace YATE.Emulator.TVCHardware
 		public ITVCCartridge Cartridge { get; private set; }
     public ITVCCard MemoryExpansion { get; private set; }
     public TVCSound Sound { get; private set; }
-
 		public TVCPrinter Printer { get;private set; }
+		public TVCTape Tape { get;private set; }
 
-		public void Initialize()
+		public void Initialize(IAudioManager in_audio_manager)
 		{
 			Ports = new TVCPorts();
 			Memory = new TVCMemory(this);
@@ -40,9 +40,9 @@ namespace YATE.Emulator.TVCHardware
       Video = new TVCVideo(this);
       Keyboard = new TVCKeyboard(this);
       Interrupt = new TVCInterrupt(this);
-      Sound = new TVCSound(this);
+      Sound = new TVCSound(this, in_audio_manager);
 			Printer = new TVCPrinter(this);
-			Printer.PrinterFileName = @"d:\test.txt";
+			Tape = new TVCTape(this);
 
       Cards = new ITVCCard[TVComputerConstants.ExpansionCardCount];
 

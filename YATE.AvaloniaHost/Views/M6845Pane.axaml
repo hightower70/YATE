@@ -1,0 +1,117 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:M6845PaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.M6845Pane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.crtc-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.crtc-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.crtc-description">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      ClipToBounds="True">
+            <Border Margin="8"
+                    Padding="8"
+                    MinWidth="210"
+                    Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                    BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                    BorderThickness="1"
+                    ClipToBounds="True">
+                <Grid ColumnDefinitions="32,40,*"
+                      RowDefinitions="22,22,22,22,22,22,22,22,22,22,22,22,22,22,22,22,22,22,22">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Classes="crtc-name" Text="R0" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[0]}" />
+                    <TextBlock Grid.Row="0" Grid.Column="2" Classes="crtc-description" Text="Horizontal total" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Classes="crtc-name" Text="R1" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[1]}" />
+                    <TextBlock Grid.Row="1" Grid.Column="2" Classes="crtc-description" Text="Horizontal displayed" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Classes="crtc-name" Text="R2" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[2]}" />
+                    <TextBlock Grid.Row="2" Grid.Column="2" Classes="crtc-description" Text="H. Sync position" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Classes="crtc-name" Text="R3" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[3]}" />
+                    <TextBlock Grid.Row="3" Grid.Column="2" Classes="crtc-description" Text="Sync width" />
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Classes="crtc-name" Text="R4" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[4]}" />
+                    <TextBlock Grid.Row="4" Grid.Column="2" Classes="crtc-description" Text="Vertical total" />
+
+                    <TextBlock Grid.Row="5" Grid.Column="0" Classes="crtc-name" Text="R5" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[5]}" />
+                    <TextBlock Grid.Row="5" Grid.Column="2" Classes="crtc-description" Text="V. Total Adjust" />
+
+                    <TextBlock Grid.Row="6" Grid.Column="0" Classes="crtc-name" Text="R6" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[6]}" />
+                    <TextBlock Grid.Row="6" Grid.Column="2" Classes="crtc-description" Text="Vertical Displayed" />
+
+                    <TextBlock Grid.Row="7" Grid.Column="0" Classes="crtc-name" Text="R7" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[7]}" />
+                    <TextBlock Grid.Row="7" Grid.Column="2" Classes="crtc-description" Text="V. Sync Position" />
+
+                    <TextBlock Grid.Row="8" Grid.Column="0" Classes="crtc-name" Text="R8" />
+                    <TextBlock Grid.Row="8" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[8]}" />
+                    <TextBlock Grid.Row="8" Grid.Column="2" Classes="crtc-description" Text="Interlace Mode and Skew" />
+
+                    <TextBlock Grid.Row="9" Grid.Column="0" Classes="crtc-name" Text="R9" />
+                    <TextBlock Grid.Row="9" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[9]}" />
+                    <TextBlock Grid.Row="9" Grid.Column="2" Classes="crtc-description" Text="Max Scan Line Address" />
+
+                    <TextBlock Grid.Row="10" Grid.Column="0" Classes="crtc-name" Text="R10" />
+                    <TextBlock Grid.Row="10" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[10]}" />
+                    <TextBlock Grid.Row="10" Grid.Column="2" Classes="crtc-description" Text="Cursor Start" />
+
+                    <TextBlock Grid.Row="11" Grid.Column="0" Classes="crtc-name" Text="R11" />
+                    <TextBlock Grid.Row="11" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[11]}" />
+                    <TextBlock Grid.Row="11" Grid.Column="2" Classes="crtc-description" Text="Cursor End" />
+
+                    <TextBlock Grid.Row="12" Grid.Column="0" Classes="crtc-name" Text="R12" />
+                    <TextBlock Grid.Row="12" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[12]}" />
+                    <TextBlock Grid.Row="12" Grid.Column="2" Classes="crtc-description" Text="Start Address (H)" />
+
+                    <TextBlock Grid.Row="13" Grid.Column="0" Classes="crtc-name" Text="R13" />
+                    <TextBlock Grid.Row="13" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[13]}" />
+                    <TextBlock Grid.Row="13" Grid.Column="2" Classes="crtc-description" Text="Start Address (L)" />
+
+                    <TextBlock Grid.Row="14" Grid.Column="0" Classes="crtc-name" Text="R14" />
+                    <TextBlock Grid.Row="14" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[14]}" />
+                    <TextBlock Grid.Row="14" Grid.Column="2" Classes="crtc-description" Text="Cursor (H)" />
+
+                    <TextBlock Grid.Row="15" Grid.Column="0" Classes="crtc-name" Text="R15" />
+                    <TextBlock Grid.Row="15" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[15]}" />
+                    <TextBlock Grid.Row="15" Grid.Column="2" Classes="crtc-description" Text="Cursor (L)" />
+
+                    <TextBlock Grid.Row="16" Grid.Column="0" Classes="crtc-name" Text="R16" />
+                    <TextBlock Grid.Row="16" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[16]}" />
+                    <TextBlock Grid.Row="16" Grid.Column="2" Classes="crtc-description" Text="Light Pen (H)" />
+
+                    <TextBlock Grid.Row="17" Grid.Column="0" Classes="crtc-name" Text="R17" />
+                    <TextBlock Grid.Row="17" Grid.Column="1" Classes="crtc-value" Text="{Binding Registers[17]}" />
+                    <TextBlock Grid.Row="17" Grid.Column="2" Classes="crtc-description" Text="Light Pen (L)" />
+
+                    <TextBlock Grid.Row="18" Grid.Column="0" Classes="crtc-name" Text="RA" />
+                    <TextBlock Grid.Row="18" Grid.Column="1" Classes="crtc-value" Text="{Binding RegisterAddress}" />
+                    <TextBlock Grid.Row="18" Grid.Column="2" Classes="crtc-description" Text="Register Address" />
+                </Grid>
+            </Border>
+        </ScrollViewer>
+    </Border>
+</UserControl>

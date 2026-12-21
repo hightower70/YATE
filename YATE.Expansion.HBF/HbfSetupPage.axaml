@@ -1,0 +1,68 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.HBF"
+                             x:Class="YATE.Expansion.HBF.HbfSetupPage"
+                             x:DataType="local:HbfSetupViewModel">
+    <ScrollViewer>
+        <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+                Padding="18">
+            <Grid RowDefinitions="Auto,16,Auto,16,Auto,8,Auto,8,Auto,8,Auto,8,Auto"
+                  ColumnDefinitions="130,190,*,42"
+                  RowSpacing="8"
+                  ColumnSpacing="8">
+                <TextBlock Grid.Row="0"
+                           Grid.ColumnSpan="4"
+                           Text="HBF Floppy Interface"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                <TextBlock Grid.Row="2"
+                           Grid.Column="0"
+                           Text="ROM:"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ComboBox Grid.Row="2"
+                          Grid.Column="1"
+                          ItemsSource="{Binding RomTypeList}"
+                          SelectedIndex="{Binding ROMType, Mode=TwoWay}"
+                          HorizontalAlignment="Stretch" />
+                <TextBox Grid.Row="2"
+                         Grid.Column="2"
+                         Text="{Binding ROMFileName, Mode=TwoWay}" />
+                <Button Grid.Row="2"
+                        Grid.Column="3"
+                        Classes="emulator-command"
+                        Content="..."
+                        Click="OnBrowseRomFileClick" />
+
+                <TextBlock Grid.Row="4"
+                           Grid.ColumnSpan="4"
+                           Text="Drives"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                <TextBlock Grid.Row="6" Grid.Column="0" Text="Drive 1:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive1Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Row="6" Grid.Column="2" Text="{Binding Drive1ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive1PathVisible}" />
+                <Button Grid.Row="6" Grid.Column="3" Classes="emulator-command" Content="..." Tag="1" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive1PathVisible}" />
+
+                <TextBlock Grid.Row="8" Grid.Column="0" Text="Drive 2:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive2Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Row="8" Grid.Column="2" Text="{Binding Drive2ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive2PathVisible}" />
+                <Button Grid.Row="8" Grid.Column="3" Classes="emulator-command" Content="..." Tag="2" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive2PathVisible}" />
+
+                <TextBlock Grid.Row="10" Grid.Column="0" Text="Drive 3:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive3Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Row="10" Grid.Column="2" Text="{Binding Drive3ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive3PathVisible}" />
+                <Button Grid.Row="10" Grid.Column="3" Classes="emulator-command" Content="..." Tag="3" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive3PathVisible}" />
+
+                <TextBlock Grid.Row="12" Grid.Column="0" Text="Drive 4:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                <ComboBox Grid.Row="12" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive4Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                <TextBox Grid.Row="12" Grid.Column="2" Text="{Binding Drive4ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive4PathVisible}" />
+                <Button Grid.Row="12" Grid.Column="3" Classes="emulator-command" Content="..." Tag="4" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive4PathVisible}" />
+            </Grid>
+        </Border>
+    </ScrollViewer>
+</setup:AvaloniaSetupPageBase>

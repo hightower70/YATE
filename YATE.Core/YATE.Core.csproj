@@ -1,0 +1,25 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Emulator\Z80CPU\*.cs" Link="Emulation\Z80CPU\%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="..\Resources\rom_1_2.bin" Link="Resources\rom_1_2.bin" />
+    <EmbeddedResource Include="..\Resources\rom_1_2_ru.bin" Link="Resources\rom_1_2_ru.bin" />
+    <EmbeddedResource Include="..\Resources\rom_2_1.bin" Link="Resources\rom_2_1.bin" />
+    <EmbeddedResource Include="..\Resources\rom_2_2.bin" Link="Resources\rom_2_2.bin" />
+    <EmbeddedResource Include="..\Resources\ext_1_2.bin" Link="Resources\ext_1_2.bin" />
+    <EmbeddedResource Include="..\Resources\ext_1_2_ru.bin" Link="Resources\ext_1_2_ru.bin" />
+    <EmbeddedResource Include="..\Resources\ext_2_1.bin" Link="Resources\ext_2_1.bin" />
+    <EmbeddedResource Include="..\Resources\ext_2_2.bin" Link="Resources\ext_2_2.bin" />
+    <EmbeddedResource Include="..\Resources\DefaultKeyMapping.txt" Link="Resources\DefaultKeyMapping.txt" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,28 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.MultiCart"
+                             x:Class="YATE.Expansion.MultiCart.MultiCartSetupPage"
+                             x:DataType="local:MultiCartSetupViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}" Padding="18">
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,16,Auto,*"
+              ColumnDefinitions="130,*,42"
+              RowSpacing="8"
+              ColumnSpacing="8">
+            <TextBlock Grid.Row="0" Grid.ColumnSpan="3" Text="MultiCart" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="ROM1 file:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="2" Grid.Column="1" Text="{Binding ROM1FileName, Mode=TwoWay}" />
+            <Button Grid.Row="2" Grid.Column="2" Classes="emulator-command" Content="..." Click="OnBrowseRom1FileClick" />
+
+            <TextBlock Grid.Row="3" Grid.Column="0" Text="ROM2 file:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="3" Grid.Column="1" Text="{Binding ROM2FileName, Mode=TwoWay}" />
+            <Button Grid.Row="3" Grid.Column="2" Classes="emulator-command" Content="..." Click="OnBrowseRom2FileClick" />
+
+            <CheckBox Grid.Row="4" Grid.Column="1" Content="Autosave FLASH ROM content" IsChecked="{Binding AutosaveFlashContent, Mode=TwoWay}" />
+
+            <TextBlock Grid.Row="6" Grid.Column="0" Text="RAM size:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding RAMSizeList}" SelectedIndex="{Binding RAMSize, Mode=TwoWay}" />
+        </Grid>
+    </Border>
+</setup:AvaloniaSetupPageBase>

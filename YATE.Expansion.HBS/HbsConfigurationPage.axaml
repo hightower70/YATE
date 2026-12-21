@@ -1,0 +1,75 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.HBS"
+                             x:Class="YATE.Expansion.HBS.HbsConfigurationPage"
+                             x:DataType="local:HbsConfigurationViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            Padding="18">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="16">
+                <TextBlock Text="HBS Configuration"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                                        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                      ColumnDefinitions="140,*"
+                      RowSpacing="10"
+                      ColumnSpacing="10">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Mode:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <ComboBox Grid.Row="0" Grid.Column="1"
+                              ItemsSource="{Binding Modes}"
+                              SelectedItem="{Binding Mode, Mode=TwoWay}" />
+
+                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Mouse protocol:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <ComboBox Grid.Row="1" Grid.Column="1"
+                              ItemsSource="{Binding MouseProtocols}"
+                              SelectedItem="{Binding MouseProtocol, Mode=TwoWay}"
+                              IsEnabled="{Binding IsMousePortMode}" />
+
+                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Serial port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <ComboBox Grid.Row="2" Grid.Column="1"
+                              ItemsSource="{Binding SerialPorts}"
+                              SelectedItem="{Binding SelectedSerialPort, Mode=TwoWay}"
+                              DisplayMemberBinding="{Binding DisplayName}"
+                              IsEnabled="{Binding IsSerialPortMode}" />
+
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Sensitivity X:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
+                        <NumericUpDown Grid.Column="0"
+                                       Minimum="1"
+                                       Maximum="32"
+                                       Increment="1"
+                                       Value="{Binding MouseSensitivityDivisorX, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="1"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource YateStatusTextBrush}"
+                                   Text="Higher value means slower horizontal movement (deltaX/divisorX)."
+                                   TextWrapping="Wrap" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Sensitivity Y:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
+                        <NumericUpDown Grid.Column="0"
+                                       Minimum="1"
+                                       Maximum="32"
+                                       Increment="1"
+                                       Value="{Binding MouseSensitivityDivisorY, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="1"
+                                   VerticalAlignment="Center"
+                                   Foreground="{DynamicResource YateStatusTextBrush}"
+                                   Text="Higher value means slower vertical movement (deltaY/divisorY)."
+                                   TextWrapping="Wrap" />
+                    </Grid>
+
+                    <TextBlock Grid.Row="5" Grid.Column="1"
+                               Text="Mouse-port mode converts TVC display pointer events into UART bytes using the selected Microsoft or Logitech protocol."
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource YateStatusTextBrush}" />
+                </Grid>
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</setup:AvaloniaSetupPageBase>

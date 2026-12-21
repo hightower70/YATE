@@ -25,9 +25,9 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.IO;
 using System.Reflection;
-using System.Windows.Input;
 using YATECommon;
 using YATECommon.Helpers;
+using YATECommon.Platform;
 using YATECommon.Settings;
 
 namespace YATE.Emulator.TVCHardware
@@ -72,14 +72,14 @@ namespace YATE.Emulator.TVCHardware
     };
 
     /// <summary>
-    /// Storage of one mapped (Windows->TVC) key
+    /// Storage of one mapped host key to TVC key.
     /// </summary>
     private class KeyMappingEntry
     {
-      /// <summary>Windows key code</summary>
-      public Key WindowsKey;
-      /// <summary> Windows modifier code</summary>
-      public ModifierKeys WindowsModifiers;
+      /// <summary>Host key code</summary>
+      public HostKey HostKey;
+      /// <summary>Host modifier code</summary>
+      public HostKeyModifiers HostModifiers;
 
       /// <summary>TVC key row</summary>
       public int Row;
@@ -89,17 +89,17 @@ namespace YATE.Emulator.TVCHardware
       public KeyModifiers Modifiers;
 
       /// <summary>
-      /// Construct key mapping entry
+      /// Construct key mapping entry.
       /// </summary>
-      /// <param name="in_windows_key">Windows key code</param>
-      /// <param name="in_windows_modifiers">Windows modifier</param>
+      /// <param name="in_host_key">Host key code</param>
+      /// <param name="in_host_modifiers">Host modifier</param>
       /// <param name="in_row">TVC key row</param>
       /// <param name="in_column">TVC key column</param>
       /// <param name="in_modifiers">TVC modifiers</param>
-      public KeyMappingEntry(Key in_windows_key, ModifierKeys in_windows_modifiers, int in_row, int in_column, KeyModifiers in_modifiers)
+      public KeyMappingEntry(HostKey in_host_key, HostKeyModifiers in_host_modifiers, int in_row, int in_column, KeyModifiers in_modifiers)
       {
-        WindowsKey = in_windows_key;
-        WindowsModifiers = in_windows_modifiers;
+        HostKey = in_host_key;
+        HostModifiers = in_host_modifiers;
 
         Row = in_row;
         Column = in_column;
@@ -107,14 +107,14 @@ namespace YATE.Emulator.TVCHardware
       }
 
       /// <summary>
-      /// Construct entry for storing windows key information only (used for lookup)
+      /// Construct entry for storing host key information only (used for lookup)
       /// </summary>
-      /// <param name="in_windows_key">Windows key code</param>
-      /// <param name="in_windows_modifiers">Windows key modifier</param>
-      public KeyMappingEntry(Key in_windows_key, ModifierKeys in_windows_modifiers)
+      /// <param name="in_host_key">Host key code</param>
+      /// <param name="in_host_modifiers">Host key modifier</param>
+      public KeyMappingEntry(HostKey in_host_key, HostKeyModifiers in_host_modifiers)
       {
-        WindowsKey = in_windows_key;
-        WindowsModifiers = in_windows_modifiers;
+        HostKey = in_host_key;
+        HostModifiers = in_host_modifiers;
 
         Row = 0;
         Column = 0;
@@ -127,11 +127,11 @@ namespace YATE.Emulator.TVCHardware
       /// <returns></returns>
       public override int GetHashCode()
       {
-        return HashCodeHelper.Hash(WindowsKey.GetHashCode(), WindowsModifiers.GetHashCode());
+        return HashCodeHelper.Hash(HostKey.GetHashCode(), HostModifiers.GetHashCode());
       }
 
       /// <summary>
-      /// Checks for equiality of windows keys
+      /// Checks for equality of host keys.
       /// </summary>
       /// <param name="obj"></param>
       /// <returns></returns>
@@ -141,7 +141,7 @@ namespace YATE.Emulator.TVCHardware
         {
           KeyMappingEntry entry = (KeyMappingEntry)obj;
 
-          return (entry.WindowsKey == WindowsKey) && (entry.WindowsModifiers == WindowsModifiers);
+          return (entry.HostKey == HostKey) && (entry.HostModifiers == HostModifiers);
         }
         else
         {
@@ -151,7 +151,7 @@ namespace YATE.Emulator.TVCHardware
     }
 
     /// <summary>
-    /// Collection of key mappings (Windows->TVC)
+    /// Collection of key mappings (host->TVC)
     /// </summary>
     private class KeyMappingCollection : KeyedCollection<int, KeyMappingEntry>
     {
@@ -176,13 +176,14 @@ namespace YATE.Emulator.TVCHardware
     // Current TVC matrix state
     private byte[] m_keyboard_matrix;
 
-    // currently pressed key on windows
-    private Key[] m_pressed_keys;
+    // currently pressed host keys
+    private HostKey[] m_pressed_keys;
+    private HostKeyModifiers[] m_pressed_key_modifiers;
 
     // TVC hardware selected rows
     private int m_selected_row = 0;
 
-    // Key mapping table (Windows->TVC)
+    // Key mapping table (host->TVC)
     private KeyMappingCollection m_key_mapping;
 
     // Cached modifier keys from the key mapping table
@@ -202,6 +203,8 @@ namespace YATE.Emulator.TVCHardware
     // Joysticks
     public TVCJoystick JoyStick1 { get; private set; }
     public TVCJoystick JoyStick2 { get; private set; }
+
+    public bool KeyboardDiagnosticsEnabled { get; set; }
 
     byte m_joystick1_state;
     byte m_joystick2_state;
@@ -308,10 +311,10 @@ namespace YATE.Emulator.TVCHardware
     }
 
     /// <summary>
-    /// Windows key down event handler
+    /// Host key down event handler.
     /// </summary>
-    /// <param name="in_keys">Pressed Key Code</param>
-    public void KeyDown(Key in_key)
+    /// <param name="in_key">Pressed key code</param>
+    public void KeyDown(HostKey in_key, HostKeyModifiers in_modifiers)
     {
       // check if this key is already in the list
       bool found = false;
@@ -331,16 +334,17 @@ namespace YATE.Emulator.TVCHardware
         // find empty slot in the pressed key array and store the pressed key
         for (int i = 0; i < PressedKeyCount; i++)
         {
-          if (m_pressed_keys[i] == Key.None)
+          if (m_pressed_keys[i] == HostKey.None)
           {
             m_pressed_keys[i] = in_key;
+            m_pressed_key_modifiers[i] = in_modifiers;
             j = i;
             break;
           }
         }
 
 #if DEBUG_TVC_KEYBOARD
-        Debug.Write("D: " + in_key.ToString() + " " + Keyboard.Modifiers.ToString() + " [" + j.ToString() + "] M:");
+        Debug.Write("D: " + in_key.ToString() + " " + in_modifiers.ToString() + " [" + j.ToString() + "] M:");
 #endif
         // update TVC keyboard
         UpdateKeyboardMatrix();
@@ -348,13 +352,13 @@ namespace YATE.Emulator.TVCHardware
     }
 
     /// <summary>
-    /// Windows key up event handler
+    /// Host key up event handler.
     /// </summary>
     /// <param name="in_key">Released Key Code</param>
-    public void KeyUp(Key in_key)
+    public void KeyUp(HostKey in_key, HostKeyModifiers in_modifiers)
     {
 #if DEBUG_TVC_KEYBOARD
-      Debug.Write("U: " + in_key.ToString() + " " + Keyboard.Modifiers.ToString() + " M:");
+      Debug.Write("U: " + in_key.ToString() + " " + in_modifiers.ToString() + " M:");
 #endif
       // delete this key from the store of the pressed key
       int i;
@@ -362,7 +366,8 @@ namespace YATE.Emulator.TVCHardware
       {
         if (m_pressed_keys[i] == in_key)
         {
-          m_pressed_keys[i] = Key.None;
+          m_pressed_keys[i] = HostKey.None;
+          m_pressed_key_modifiers[i] = HostKeyModifiers.None;
         }
       }
 
@@ -391,7 +396,7 @@ namespace YATE.Emulator.TVCHardware
 
 			if (m_keyboard_injection_pos >= 0)
 			{
-				Key pressed_key;
+				HostKey pressed_key;
 
 				if (m_tvc.GetTicksSince(m_keyboard_injection_timestamp) > m_keyboard_injection_rate)
 				{
@@ -405,13 +410,13 @@ namespace YATE.Emulator.TVCHardware
 
 				if (m_keyboard_injection_pos >= 0)
 				{
-					pressed_key = (Key)Enum.Parse(typeof(Key), m_keyboard_injection_string.Substring(m_keyboard_injection_pos, 1), true);
+					pressed_key = (HostKey)Enum.Parse(typeof(HostKey), m_keyboard_injection_string.Substring(m_keyboard_injection_pos, 1), true);
 
-					KeyMappingEntry windows_key = new KeyMappingEntry(pressed_key, ModifierKeys.None, 0, 0, KeyModifiers.None);
+					KeyMappingEntry host_key_entry = new KeyMappingEntry(pressed_key, HostKeyModifiers.None, 0, 0, KeyModifiers.None);
 
-					if (m_key_mapping.Contains(windows_key))
+					if (m_key_mapping.Contains(host_key_entry))
 					{
-						KeyMappingEntry entry = m_key_mapping[windows_key.GetHashCode()];
+						KeyMappingEntry entry = m_key_mapping[host_key_entry.GetHashCode()];
 
 						keyboard_matrix[entry.Row] &= (byte)(~(1 << entry.Column));
 					}
@@ -422,21 +427,26 @@ namespace YATE.Emulator.TVCHardware
 
 				/////////////////////////////////
 				// Add pressed keys to the matrix
-				KeyModifiers modifiers = KeyModifiers.KeepAll;
+				KeyModifiers modifiers = KeyModifiers.None;
 
 				for (int i = 0; i < PressedKeyCount; i++)
 				{
-					if (m_pressed_keys[i] != Key.None)
+					if (m_pressed_keys[i] != HostKey.None)
 					{
-						KeyMappingEntry windows_key = new KeyMappingEntry(m_pressed_keys[i], Keyboard.Modifiers, 0, 0, KeyModifiers.None);
+						KeyMappingEntry host_key_entry = new KeyMappingEntry(m_pressed_keys[i], m_pressed_key_modifiers[i], 0, 0, KeyModifiers.None);
 
-						if (m_key_mapping.Contains(windows_key))
+						if (m_key_mapping.Contains(host_key_entry))
 						{
-							KeyMappingEntry entry = m_key_mapping[windows_key.GetHashCode()];
+							KeyMappingEntry entry = m_key_mapping[host_key_entry.GetHashCode()];
 
 							keyboard_matrix[entry.Row] &= (byte)(~(1 << entry.Column));
-							modifiers = entry.Modifiers;
+							modifiers |= entry.Modifiers;
+              TraceKeyboardMapping("Mapped", m_pressed_keys[i], m_pressed_key_modifiers[i], entry);
 						}
+            else
+            {
+              TraceKeyboardMapping("Unmapped", m_pressed_keys[i], m_pressed_key_modifiers[i], null);
+            }
 					}
 				}
 
@@ -444,34 +454,13 @@ namespace YATE.Emulator.TVCHardware
 				// Handle modifiers
 
 				// shift key
-				if (m_shift_key != null)
-				{
-					if ((modifiers & KeyModifiers.AddShift) != 0)
-						keyboard_matrix[m_shift_key.Row] &= (byte)(~(1 << m_shift_key.Column));
-
-					if ((modifiers & KeyModifiers.RemoveShift) != 0)
-						keyboard_matrix[m_shift_key.Row] |= (byte)(1 << m_shift_key.Column);
-				}
+        ApplyModifierKey(keyboard_matrix, m_shift_key, modifiers, KeyModifiers.AddShift, KeyModifiers.RemoveShift);
 
 				// Ctrl shift key
-				if (m_ctrl_key != null)
-				{
-					if ((modifiers & KeyModifiers.AddCtrl) != 0)
-						keyboard_matrix[m_ctrl_key.Row] &= (byte)(~(1 << m_ctrl_key.Column));
-
-					if ((modifiers & KeyModifiers.RemoveCtrl) != 0)
-						keyboard_matrix[m_ctrl_key.Row] |= (byte)(1 << m_ctrl_key.Column);
-				}
+        ApplyModifierKey(keyboard_matrix, m_ctrl_key, modifiers, KeyModifiers.AddCtrl, KeyModifiers.RemoveCtrl);
 
 				// Alt shift key
-				if (m_alt_key != null)
-				{
-					if ((modifiers & KeyModifiers.AddAlt) != 0)
-						keyboard_matrix[m_alt_key.Row] &= (byte)(~(1 << m_alt_key.Column));
-
-					if ((modifiers & KeyModifiers.RemoveAlt) != 0)
-						keyboard_matrix[m_alt_key.Row] |= (byte)(1 << m_alt_key.Column);
-				}
+        ApplyModifierKey(keyboard_matrix, m_alt_key, modifiers, KeyModifiers.AddAlt, KeyModifiers.RemoveAlt);
 			}
 
 			////////////////////////
@@ -487,6 +476,33 @@ namespace YATE.Emulator.TVCHardware
 			Debug.WriteLine("");
 #endif
 		}
+
+    private static void ApplyModifierKey(byte[] inout_keyboard_matrix, KeyMappingEntry in_modifier_key, KeyModifiers in_modifiers, KeyModifiers in_add_modifier, KeyModifiers in_remove_modifier)
+    {
+      if (in_modifier_key == null)
+        return;
+
+      if ((in_modifiers & in_remove_modifier) != 0)
+        inout_keyboard_matrix[in_modifier_key.Row] |= (byte)(1 << in_modifier_key.Column);
+
+      if ((in_modifiers & in_add_modifier) != 0)
+        inout_keyboard_matrix[in_modifier_key.Row] &= (byte)(~(1 << in_modifier_key.Column));
+    }
+
+    private void TraceKeyboardMapping(string in_state, HostKey in_key, HostKeyModifiers in_modifiers, KeyMappingEntry in_entry)
+    {
+      if (!KeyboardDiagnosticsEnabled)
+        return;
+
+      if (in_entry == null)
+      {
+        Debug.WriteLine("TVC keyboard: " + in_state + " " + in_key + " " + in_modifiers);
+      }
+      else
+      {
+        Debug.WriteLine("TVC keyboard: " + in_state + " " + in_key + " " + in_modifiers + " -> row " + in_entry.Row + ", column " + in_entry.Column + ", modifiers " + in_entry.Modifiers);
+      }
+    }
 
 		/// <summary>
 		/// Updates injected key, advaces to the nxt character with the desired rate
@@ -546,13 +562,13 @@ namespace YATE.Emulator.TVCHardware
 
 					if (!string.IsNullOrEmpty(key))
 					{
-						Key key_code = (Key)Enum.Parse(typeof(Key), key, true);
+						HostKey key_code = (HostKey)Enum.Parse(typeof(HostKey), key, true);
 
-						KeyMappingEntry windows_key = new KeyMappingEntry(key_code, ModifierKeys.None, 0, 0, KeyModifiers.None);
+						KeyMappingEntry host_key_entry = new KeyMappingEntry(key_code, HostKeyModifiers.None, 0, 0, KeyModifiers.None);
 
-						if (m_key_mapping.Contains(windows_key))
+						if (m_key_mapping.Contains(host_key_entry))
 						{
-							key_map_entry = m_key_mapping[windows_key.GetHashCode()];
+							key_map_entry = m_key_mapping[host_key_entry.GetHashCode()];
 						}
 					}
 
@@ -601,14 +617,20 @@ namespace YATE.Emulator.TVCHardware
 		/// <param name="in_stream">Stream conatining the key mapping text file</param>
 		public void LoadKeyMappingTable(Stream in_stream)
 		{
+      if (in_stream == null)
+        throw new InvalidDataException("Keyboard mapping resource stream is missing.");
+
 			KeyMappingCollection key_mapping = new KeyMappingCollection();
 
 			using (StreamReader reader = new StreamReader(in_stream))
 			{
+        int line_number = 0;
+
 				while (!reader.EndOfStream)
 				{
 					int pos;
 					string line = reader.ReadLine();
+          line_number++;
 
 					// remove spaces
 					line = line.Replace(" ", "");
@@ -619,37 +641,54 @@ namespace YATE.Emulator.TVCHardware
 					if (pos >= 0)
 						line = line.Substring(0, pos);
 
+          if (string.IsNullOrEmpty(line))
+            continue;
+
 					// create keyboard entry
 					string[] fields = line.Split('|');
 
-					if (fields.Length == 5)
-					{
-						Key windows_key = (Key)Enum.Parse(typeof(Key), fields[0], true);
-						ModifierKeys modifier_keys = (ModifierKeys)Enum.Parse(typeof(ModifierKeys), fields[1], true);
-						int row = int.Parse(fields[2]);
-						int col = int.Parse(fields[3]);
-						KeyModifiers key_modifiers = (KeyModifiers)Enum.Parse(typeof(KeyModifiers), fields[4], true);
+          if (fields.Length != 5)
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": expected 5 fields.");
 
-						key_mapping.Add(new KeyMappingEntry(windows_key, modifier_keys, row, col, key_modifiers));
+          HostKey host_key;
+          if (!Enum.TryParse(fields[0], true, out host_key))
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": unknown host key '" + fields[0] + "'.");
+
+          HostKeyModifiers modifier_keys;
+          if (!Enum.TryParse(fields[1], true, out modifier_keys))
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": unknown host modifiers '" + fields[1] + "'.");
+
+          int row;
+          if (!int.TryParse(fields[2], out row) || row < 0 || row >= KeyboardRowCount)
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": row must be between 0 and " + (KeyboardRowCount - 1) + ".");
+
+          int col;
+          if (!int.TryParse(fields[3], out col) || col < 0 || col > 7)
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": column must be between 0 and 7.");
+
+          KeyModifiers key_modifiers;
+          if (!Enum.TryParse(fields[4], true, out key_modifiers))
+            throw new InvalidDataException("Invalid keyboard mapping at line " + line_number + ": unknown TVC modifiers '" + fields[4] + "'.");
+
+          AddKeyMappingEntry(key_mapping, host_key, modifier_keys, row, col, key_modifiers, line_number);
 
             // Add Shift + key
 						if (key_modifiers.HasFlag(KeyModifiers.KeepShift))
 						{
-							key_mapping.Add(new KeyMappingEntry(windows_key, modifier_keys | ModifierKeys.Shift, row, col, key_modifiers));
+							AddKeyMappingEntry(key_mapping, host_key, modifier_keys | HostKeyModifiers.Shift, row, col, key_modifiers, line_number);
 						}
 
             // Add Ctrl + key
             if (key_modifiers.HasFlag(KeyModifiers.KeepCtrl))
             {
-              key_mapping.Add(new KeyMappingEntry(windows_key, modifier_keys | ModifierKeys.Control, row, col, key_modifiers));
+              AddKeyMappingEntry(key_mapping, host_key, modifier_keys | HostKeyModifiers.Control, row, col, key_modifiers, line_number);
             }
 
             // Add Alt + key
             if (key_modifiers.HasFlag(KeyModifiers.KeepAlt))
             {
-              key_mapping.Add(new KeyMappingEntry(windows_key, modifier_keys | ModifierKeys.Alt, row, col, key_modifiers));
+              AddKeyMappingEntry(key_mapping, host_key, modifier_keys | HostKeyModifiers.Alt, row, col, key_modifiers, line_number);
             }
-          }
         }
 			}
 
@@ -658,20 +697,33 @@ namespace YATE.Emulator.TVCHardware
 			m_ctrl_key = null;
 			m_alt_key = null;
 
-			KeyMappingEntry shift_key = new KeyMappingEntry(Key.LeftShift, ModifierKeys.Shift);
+			KeyMappingEntry shift_key = new KeyMappingEntry(HostKey.LeftShift, HostKeyModifiers.Shift);
 			if (key_mapping.Contains(shift_key))
 				m_shift_key = key_mapping[shift_key.GetHashCode()];
 
-			KeyMappingEntry ctrl_key = new KeyMappingEntry(Key.LeftCtrl, ModifierKeys.Control);
+			KeyMappingEntry ctrl_key = new KeyMappingEntry(HostKey.LeftCtrl, HostKeyModifiers.Control);
 			if (key_mapping.Contains(ctrl_key))
 				m_ctrl_key = key_mapping[ctrl_key.GetHashCode()];
 
-			KeyMappingEntry alt_key = new KeyMappingEntry(Key.LeftAlt, ModifierKeys.Alt);
+			KeyMappingEntry alt_key = new KeyMappingEntry(HostKey.LeftAlt, HostKeyModifiers.Alt);
 			if (key_mapping.Contains(alt_key))
-				m_ctrl_key = key_mapping[alt_key.GetHashCode()];
+				m_alt_key = key_mapping[alt_key.GetHashCode()];
 
 			m_key_mapping = key_mapping;
 		}
+
+    private static void AddKeyMappingEntry(KeyMappingCollection in_key_mapping, HostKey in_host_key, HostKeyModifiers in_host_modifiers, int in_row, int in_col, KeyModifiers in_key_modifiers, int in_line_number)
+    {
+      KeyMappingEntry entry = new KeyMappingEntry(in_host_key, in_host_modifiers, in_row, in_col, in_key_modifiers);
+
+      if (in_key_mapping.Contains(entry))
+      {
+        KeyMappingEntry existing_entry = in_key_mapping[entry.GetHashCode()];
+        throw new InvalidDataException("Duplicate keyboard mapping at line " + in_line_number + ": " + in_host_key + " with " + in_host_modifiers + " is already mapped to row " + existing_entry.Row + ", column " + existing_entry.Column + ".");
+      }
+
+      in_key_mapping.Add(entry);
+    }
 
     public void SettingsChanged(ref bool in_restart_tvc)
     {
@@ -685,10 +737,12 @@ namespace YATE.Emulator.TVCHardware
       JoyStick2.SetSettings(settings.Joystick2);
 
       // clear pressed key table
-      m_pressed_keys = new Key[PressedKeyCount];
+      m_pressed_keys = new HostKey[PressedKeyCount];
+      m_pressed_key_modifiers = new HostKeyModifiers[PressedKeyCount];
       for (int i = 0; i < PressedKeyCount; i++)
       {
-        m_pressed_keys[i] = Key.None;
+        m_pressed_keys[i] = HostKey.None;
+        m_pressed_key_modifiers[i] = HostKeyModifiers.None;
       }
     }
 	}

@@ -1,0 +1,165 @@
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia">
+    <Style Selector="Button.window-button">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="Foreground" Value="{DynamicResource YateWindowButtonForegroundBrush}" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Width" Value="34" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.window-button:pointerover">
+        <Setter Property="Background" Value="{DynamicResource YateWindowButtonHoverBrush}" />
+    </Style>
+
+    <Style Selector="Button.window-button:pressed">
+        <Setter Property="Background" Value="{DynamicResource YateWindowButtonPressedBrush}" />
+    </Style>
+
+    <Style Selector="Button.close-button:pointerover">
+        <Setter Property="Background" Value="{DynamicResource YateWindowCloseButtonHoverBrush}" />
+    </Style>
+
+    <Style Selector="Button.emulator-command">
+        <Setter Property="Background" Value="{DynamicResource YateCommandBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+        <Setter Property="Padding" Value="12,5" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+
+    <Style Selector="Button.emulator-command /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:pointerover">
+        <Setter Property="Background" Value="{DynamicResource YateCommandHoverBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandHoverBorderBrush}" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandHoverBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandHoverBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:pressed">
+        <Setter Property="Background" Value="{DynamicResource YateCommandPressedBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandPressedBorderBrush}" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandPressedBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandPressedBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:disabled">
+        <Setter Property="Background" Value="{DynamicResource YateCommandDisabledBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandDisabledBorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+    </Style>
+
+    <Style Selector="Button.emulator-command:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource YateCommandDisabledBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateCommandDisabledBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="TextBox:read-only, TextBox.readonlyfield">
+        <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource YateReadOnlyTextBoxBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateReadOnlyTextBoxBorderBrush}" />
+    </Style>
+
+    <Style Selector="TextBox:read-only /template/ Border#PART_BorderElement, TextBox.readonlyfield /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource YateReadOnlyTextBoxBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateReadOnlyTextBoxBorderBrush}" />
+    </Style>
+
+    <Style Selector="TextBox.readonlyfield:pointerover, TextBox.readonlyfield:focus">
+        <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        <Setter Property="Background" Value="{DynamicResource YateReadOnlyTextBoxBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateReadOnlyTextBoxBorderBrush}" />
+    </Style>
+
+    <Style Selector="TextBox.readonlyfield:pointerover /template/ Border#PART_BorderElement, TextBox.readonlyfield:focus /template/ Border#PART_BorderElement">
+        <Setter Property="Background" Value="{DynamicResource YateReadOnlyTextBoxBackgroundBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YateReadOnlyTextBoxBorderBrush}" />
+    </Style>
+
+    <Style Selector="dock|DockControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="dock|RootDockControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="dock|DocumentDockControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolDockControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="dock|DocumentControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabActiveBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolControl">
+        <Setter Property="Background" Value="{DynamicResource YatePanelBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolChromeControl">
+        <Setter Property="Background" Value="{DynamicResource YateDockHeaderBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource YatePanelBorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
+    <Style Selector="dock|DocumentTabStrip">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabBackgroundBrush}" />
+    </Style>
+
+    <Style Selector="dock|DocumentTabStripItem">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YateSecondaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|DocumentTabStripItem:pointerover">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabHoverBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|DocumentTabStripItem:selected">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabActiveBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolTabStripItem">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YateSecondaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolTabStripItem:pointerover">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabHoverBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+
+    <Style Selector="dock|ToolTabStripItem:selected">
+        <Setter Property="Background" Value="{DynamicResource YateDockTabActiveBackgroundBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+    </Style>
+</Styles>

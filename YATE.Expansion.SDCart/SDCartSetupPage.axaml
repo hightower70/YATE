@@ -1,0 +1,35 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.SDCart"
+                             x:Class="YATE.Expansion.SDCart.SDCartSetupPage"
+                             x:DataType="local:SDCartSetupViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            Padding="18">
+        <Grid RowDefinitions="Auto,16,Auto,*"
+              ColumnDefinitions="110,*,42"
+              RowSpacing="8"
+              ColumnSpacing="8">
+            <TextBlock Grid.Row="0"
+                       Grid.ColumnSpan="3"
+                       Text="File System"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+            <TextBlock Grid.Row="2"
+                       Grid.Column="0"
+                       Text="File folder:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="2"
+                     Grid.Column="1"
+                     Text="{Binding FilesystemFolder, Mode=TwoWay}" />
+            <Button Grid.Row="2"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseFolderClick" />
+        </Grid>
+    </Border>
+</setup:AvaloniaSetupPageBase>

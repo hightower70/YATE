@@ -20,12 +20,10 @@
 // ----------------
 // Multi Channel Audio Manager Class
 ///////////////////////////////////////////////////////////////////////////////
-using System.Threading;
-using System.Windows;
-using YATE.Drivers;
-using YATE.Forms;
+using YATE.Platform;
 using YATE.Settings;
 using YATECommon;
+using YATECommon.Platform;
 using YATECommon.Settings;
 
 namespace YATE.Managers
@@ -64,7 +62,7 @@ namespace YATE.Managers
     #endregion
 
     #region · Data members · 
-    private WaveOut m_wave_out;
+    private IHostAudioOutput m_audio_output;
     private ChannelInfo[] m_channels;
     private SetupAudioSettings m_settings;
     private ExecutionManager m_execution_manager;
@@ -118,31 +116,10 @@ namespace YATE.Managers
     /// </summary>
     public void Start()
     {
-      int device_id;
-
       m_settings = SettingsFile.Default.GetSettings<SetupAudioSettings>();
 
-      device_id = m_settings.AudioOutDevice;
-      if (device_id == 0)
-      {
-        device_id = WaveNative.WAVE_MAPPER;
-      }
-      else
-      {
-        device_id = device_id - 1;
-      }
-
-      m_wave_out = new WaveOut();
-      m_wave_out.OnSampleRequest = FinishAllChannels;
-
-      m_wave_out.ChannelCount = StereoChannelCount;
-      m_wave_out.SampleRate = (int)SampleRate;
-      m_wave_out.BufferCount = AudioBufferCount;
-      m_wave_out.BufferLength = AudioBufferSampleLength;
-
-      m_wave_out.Open(device_id);
-
-      m_wave_out.Start();
+      m_audio_output = new WaveOutAudioOutput(m_settings.AudioOutDevice, (int)SampleRate, StereoChannelCount, AudioBufferCount, AudioBufferSampleLength);
+      m_audio_output.Start(RenderHostAudio);
     }
 
     /// <summary>
@@ -150,8 +127,11 @@ namespace YATE.Managers
     /// </summary>
     public void Stop()
     {
-      if (m_wave_out != null)
-        m_wave_out.Stop();
+      if (m_audio_output != null)
+      {
+        m_audio_output.Stop();
+        m_audio_output = null;
+      }
     }
 
     /// <summary>
@@ -296,6 +276,12 @@ namespace YATE.Managers
       }
 
       m_execution_manager.SetSoundEvent();
+    }
+
+    private int RenderHostAudio(short[] inout_audio_buffer, int in_sample_frames)
+    {
+      FinishAllChannels(inout_audio_buffer);
+      return AudioBufferSampleLength;
     }
 
     public void UpdateSettings(bool in_restart_tvc)

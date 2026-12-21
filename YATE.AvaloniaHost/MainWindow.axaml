@@ -1,0 +1,207 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dock="clr-namespace:Dock.Avalonia.Controls;assembly=Dock.Avalonia"
+        xmlns:dockModels="clr-namespace:Dock.Model.Mvvm.Controls;assembly=Dock.Model.Mvvm"
+        xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+        xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="600"
+        x:Class="YATE.AvaloniaHost.MainWindow"
+        Title="YATE Avalonia Host"
+        Icon="/Assets/MainIcon.ico"
+        Width="1024"
+        Height="720"
+        MinWidth="720"
+        MinHeight="480"
+        Background="Transparent"
+        TransparencyLevelHint="Transparent"
+        TransparencyBackgroundFallback="Transparent"
+        WindowDecorations="None"
+        ExtendClientAreaToDecorationsHint="False"
+        ExtendClientAreaTitleBarHeightHint="0"
+        Focusable="True"
+        UseLayoutRounding="True">
+    <!-- Pane view templates live in App.axaml (Application.DataTemplates) so floated Dock host
+         windows can resolve them too; keeping them here would leave floated panes empty. -->
+    <Grid Margin="0,7,0,0" Background="Transparent">
+        <Border x:Name="WindowFrame"
+                Background="{DynamicResource YateWindowFrameBackgroundBrush}"
+                BorderBrush="{DynamicResource YateWindowBorderActiveBrush}"
+                BorderThickness="1">
+            <DockPanel>
+                <Border x:Name="TitleBar"
+                        DockPanel.Dock="Top"
+                        Background="{DynamicResource YateWindowTitleBackgroundBrush}"
+                        PointerPressed="OnTitleBarPointerPressed"
+                        DoubleTapped="OnTitleBarDoubleTapped">
+                    <Grid Height="32" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                        <Image x:Name="WindowIcon"
+                               Grid.Column="0"
+                               Width="32"
+                               Height="32"
+                               Margin="4,-7,4,7"
+                               Source="/Assets/MainIcon.png"
+                               PointerPressed="OnWindowIconPointerPressed">
+                            <Image.ContextMenu>
+                                <ContextMenu x:Name="WindowMenu">
+                                    <MenuItem x:Name="RestoreMenuItem" Header="Restore" Click="OnRestoreMenuItemClick" />
+                                    <MenuItem x:Name="MoveMenuItem" Header="Move" Click="OnMoveMenuItemClick" />
+                                    <MenuItem x:Name="SizeMenuItem" Header="Size" Click="OnSizeMenuItemClick" />
+                                    <MenuItem x:Name="MinimizeMenuItem" Header="Minimize" Click="OnMinimizeMenuItemClick" />
+                                    <MenuItem x:Name="MaximizeMenuItem" Header="Maximize" Click="OnMaximizeMenuItemClick" />
+                                    <Separator />
+                                    <MenuItem Header="Close" Click="OnCloseMenuItemClick" />
+                                </ContextMenu>
+                            </Image.ContextMenu>
+                        </Image>
+                        <TextBlock Grid.Column="1"
+                                   Margin="4,0,0,0"
+                                   VerticalAlignment="Center"
+                                   FontFamily="Segoe UI"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource YateWindowCaptionBrush}"
+                                   Text="{Binding Title, RelativeSource={RelativeSource AncestorType=Window}}" />
+                        <Button Grid.Column="2"
+                                Classes="window-button"
+                                ToolTip.Tip="Minimize"
+                                Click="OnMinimizeClick">
+                            <Path Width="9"
+                                  Height="9"
+                                  Data="M0.5,7.5 H8.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1"
+                                  StrokeLineCap="Square"
+                                  Stretch="None" />
+                        </Button>
+                        <Button Grid.Column="3"
+                                Classes="window-button"
+                                ToolTip.Tip="Maximize"
+                                Click="OnMaximizeRestoreClick">
+                            <Path x:Name="MaximizeIcon"
+                                  Width="10"
+                                  Height="10"
+                                  Data="M0.5,0.5 H8.5 V8.5 H0.5 Z M0.5,2.5 H8.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1"
+                                  StrokeLineCap="Square"
+                                  Stretch="None" />
+                        </Button>
+                        <Button Grid.Column="4"
+                                Classes="window-button close-button"
+                                ToolTip.Tip="Close"
+                                Click="OnCloseClick">
+                            <Path Width="10"
+                                  Height="10"
+                                  Data="M1.5,1.5 L8.5,8.5 M1.5,8.5 L8.5,1.5"
+                                  Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                  StrokeThickness="1.5"
+                                  StrokeLineCap="Square"
+                                  Stretch="None" />
+                        </Button>
+                    </Grid>
+                </Border>
+
+                <DockPanel Background="{DynamicResource YateAppBackgroundBrush}">
+                    <Menu DockPanel.Dock="Top"
+                          Background="{DynamicResource YatePanelBackgroundBrush}"
+                          Foreground="{DynamicResource YateStatusTextBrush}">
+                        <MenuItem Header="_File">
+                            <MenuItem Header="Cartridge _Load..." Click="OnCartridgeLoadMenuItemClick" />
+                            <MenuItem Header="Cartridge _Remove" Click="OnCartridgeRemoveMenuItemClick" />
+                            <Separator />
+                            <MenuItem Header="Memory _Load..." Click="OnProgramLoadMenuItemClick" />
+                            <MenuItem Header="Load from _GameBase..." Click="OnLoadFromGamebaseMenuItemClick" />
+                            <Separator />
+                            <MenuItem Header="Load _BASIC Program..." Click="OnLoadBasicProgramMenuItemClick" />
+                            <MenuItem Header="Save BASIC _Program As..." Click="OnSaveBasicProgramMenuItemClick" />
+                            <Separator />
+                            <MenuItem Header="_Log Printer..." Click="OnLogPrinterMenuItemClick" />
+                            <MenuItem Header="_Stop Printer Log" Click="OnStopPrinterLogMenuItemClick" />
+                            <Separator />
+                            <MenuItem Header="E_xit" Click="OnCloseMenuItemClick" />
+                        </MenuItem>
+                        <MenuItem Header="_Emulation">
+                            <MenuItem Header="_Start / Stop" Click="OnRunClick" />
+                            <MenuItem Header="_Step" Click="OnStepClick" />
+                            <MenuItem Header="_Reset" Click="OnResetClick" />
+                        </MenuItem>
+                        <MenuItem x:Name="ConfigMenuItem" Header="_Config">
+                            <MenuItem Header="TVC _Setup..." Click="OnSetupMenuItemClick" />
+                            <MenuItem Header="_Plug-in Configuration..." Click="OnPluginConfigMenuItemClick" />
+                            <Separator x:Name="ConfigExpansionSeparator" IsVisible="False" />
+                        </MenuItem>
+                        <MenuItem Header="_View">
+                            <MenuItem Header="_Theme">
+                                <MenuItem x:Name="DarkThemeMenuItem" Header="_Dark" Click="OnDarkThemeMenuItemClick" />
+                                <MenuItem x:Name="LightThemeMenuItem" Header="_Light" Click="OnLightThemeMenuItemClick" />
+                            </MenuItem>
+                        </MenuItem>
+                        <MenuItem Header="_Windows">
+                            <MenuItem Header="_TVC Core">
+                                <MenuItem x:Name="TimingPaneMenuItem" Header="_Timing" Click="OnTimingPaneMenuItemClick" />
+                                <MenuItem x:Name="RegisterPaneMenuItem" Header="_Registers" Click="OnRegisterPaneMenuItemClick" />
+                                <MenuItem x:Name="M6845PaneMenuItem" Header="_M6845" Click="OnM6845PaneMenuItemClick" />
+                                <MenuItem x:Name="AudioPaneMenuItem" Header="_Audio" Click="OnAudioPaneMenuItemClick" />
+                                <MenuItem x:Name="MemoryStatusPaneMenuItem" Header="_Memory Status" Click="OnMemoryStatusPaneMenuItemClick" />
+                                <MenuItem x:Name="ExecutionHistoryPaneMenuItem" Header="_Execution History" Click="OnExecutionHistoryPaneMenuItemClick" />
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="_Tools">
+                                <MenuItem x:Name="BasicEditorPaneMenuItem" Header="_BASIC Editor" Click="OnBasicEditorMenuItemClick" />
+                                <MenuItem x:Name="CpmDiskImageEditorPaneMenuItem" Header="_CP/M Disk Image Editor" Click="OnCpmDiskImageEditorMenuItemClick" />
+                                <MenuItem x:Name="Fat12DiskImageEditorPaneMenuItem" Header="_FAT12 Disk Image Editor" Click="OnFat12DiskImageEditorMenuItemClick" />
+                                <MenuItem Header="_Assembly IDE">
+                                    <MenuItem x:Name="AsmEditorPaneMenuItem" Header="_Editor" Click="OnAsmEditorMenuItemClick" />
+                                    <MenuItem x:Name="ProjectManagerPaneMenuItem" Header="_Project Manager" Click="OnProjectManagerMenuItemClick" />
+                                    <MenuItem x:Name="ErrorListPaneMenuItem" Header="Error _List" Click="OnErrorListMenuItemClick" />
+                                    <Separator />
+                                    <MenuItem Header="_New Project…" Click="OnIdeNewProjectClick" />
+                                    <MenuItem Header="_Open Project…" Click="OnIdeOpenProjectClick" />
+                                    <MenuItem Header="_Save Project" Click="OnIdeSaveProjectClick" />
+                                    <Separator />
+                                    <MenuItem Header="_Build" Click="OnIdeBuildClick" />
+                                </MenuItem>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem x:Name="ExpansionWindowsMenuItem" Header="_Expansions" />
+                            <Separator />
+                            <MenuItem Header="_Interrupt marker">
+                                <MenuItem x:Name="InterruptMarkerOffMenuItem" Header="_Off" Click="OnInterruptMarkerOffMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerLeftArrowMenuItem" Header="_Left arrow" Click="OnInterruptMarkerLeftArrowMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerRightArrowMenuItem" Header="_Right arrow" Click="OnInterruptMarkerRightArrowMenuItemClick" />
+                                <MenuItem x:Name="InterruptMarkerHorizontalLineMenuItem" Header="_Horizontal line" Click="OnInterruptMarkerHorizontalLineMenuItemClick" />
+                            </MenuItem>
+                        </MenuItem>
+                        <MenuItem Header="_Help">
+                            <MenuItem Header="_About" Click="OnAboutMenuItemClick" />
+                        </MenuItem>
+                    </Menu>
+
+                    <Border DockPanel.Dock="Top"
+                            Background="{DynamicResource YatePanelBackgroundBrush}"
+                            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                            BorderThickness="0,1,0,1"
+                            Padding="8">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8">
+                            <Button Grid.Column="0" x:Name="RunButton" Classes="emulator-command" Content="Start" Focusable="False" Click="OnRunClick" />
+                            <Button Grid.Column="1" Classes="emulator-command" Content="Step" Focusable="False" Click="OnStepClick" />
+                            <Button Grid.Column="2" Classes="emulator-command" Content="Reset" Focusable="False" Click="OnResetClick" />
+                        </Grid>
+                    </Border>
+
+                    <ContentControl x:Name="MainDockHost" />
+                </DockPanel>
+            </DockPanel>
+        </Border>
+
+        <Rectangle Height="4" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeNorth" />
+        <Rectangle Height="4" VerticalAlignment="Bottom" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeSouth" />
+        <Rectangle Width="4" HorizontalAlignment="Left" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeWest" />
+        <Rectangle Width="4" HorizontalAlignment="Right" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeEast" />
+        <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeNorthWest" />
+        <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeNorthEast" />
+        <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
+        <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
+    </Grid>
+</Window>

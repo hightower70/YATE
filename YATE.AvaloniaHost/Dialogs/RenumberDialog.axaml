@@ -1,0 +1,53 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="YATE.AvaloniaHost.Dialogs.RenumberDialog"
+        Width="320"
+        Height="200"
+        MinWidth="300"
+        MinHeight="180"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="Renumber">
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16" RowSpacing="10">
+        <Grid Grid.Row="0" ColumnDefinitions="*,120">
+            <TextBlock Grid.Column="0"
+                       Text="Start line number"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YatePrimaryTextBrush}" />
+            <NumericUpDown x:Name="StartBox"
+                           Grid.Column="1"
+                           Minimum="0"
+                           Maximum="65535"
+                           Increment="10"
+                           FormatString="0"
+                           Value="10" />
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,120">
+            <TextBlock Grid.Column="0"
+                       Text="Increment (step)"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YatePrimaryTextBrush}" />
+            <NumericUpDown x:Name="StepBox"
+                           Grid.Column="1"
+                           Minimum="1"
+                           Maximum="65535"
+                           Increment="10"
+                           FormatString="0"
+                           Value="10" />
+        </Grid>
+        <StackPanel Grid.Row="3"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Cancel"
+                    Click="OnCancelClick" />
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Renumber"
+                    Click="OnOkClick" />
+        </StackPanel>
+    </Grid>
+</Window>

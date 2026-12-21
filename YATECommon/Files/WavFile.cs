@@ -27,7 +27,7 @@ using YATECommon.Helpers;
 
 namespace YATECommon.Files
 {
-  class WavFile : IDisposable
+  public class WavFile : IDisposable
   {
     #region · Constants ·
     const int WAVE_BLOCK_LENGTH = 65536;
@@ -169,6 +169,11 @@ namespace YATECommon.Files
         // move to the next chunk
         if (!data_chunk_found)
           m_input_wav_stream.Seek(pos + chunk_header.ChunkSize, SeekOrigin.Begin);
+      }
+
+      if(!success)
+      {
+        SampleCount = 0;
       }
 
 

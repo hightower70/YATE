@@ -1,0 +1,597 @@
+using System.Runtime.CompilerServices;
+using YATE.Core.Emulation.Debug;
+using YATE.Emulator.Z80CPU;
+using YATE.Core.Emulation.Files;
+
+namespace YATE.Core.Emulation;
+
+public enum PortableTvcHardwareVersion
+{
+    Tvc32k = 0,
+    Tvc64k = 1,
+    Tvc64kPaging = 2,
+    Tvc64kPlus = 3
+}
+
+public sealed class PortableTvcMemory : IZ80Memory
+{
+    public const int PageCount = 4;
+    public const int VideoPageCount = 4;
+    public const int PageLength = 0x4000;
+    public const int VideoPageLength = 0x4000;
+    public const int SystemRomLength = 0x4000;
+    public const int ExtensionRomLength = 0x2000;
+    public const int CartridgeLength = 0x4000;
+
+    public delegate byte UserMemoryReadDelegate(ushort pageAddress);
+    public delegate void UserMemoryWriteDelegate(ushort pageAddress, byte data);
+    public delegate byte CartridgeMemoryReadDelegate(ushort pageAddress);
+    public delegate void CartridgeMemoryWriteDelegate(ushort pageAddress, byte data);
+
+    private delegate byte MemoryReadDelegate(ushort pageAddress);
+    private delegate void MemoryWriteDelegate(ushort pageAddress, byte data);
+
+    private readonly byte[] _systemRom = new byte[SystemRomLength];
+    private readonly byte[] _extensionRom = new byte[ExtensionRomLength];
+    private readonly byte[] _cartridgeMemory = new byte[CartridgeLength];
+    private readonly byte[] _userMemory = new byte[PageCount * PageLength];
+    private readonly byte[][] _videoMemory = new byte[VideoPageCount][];
+    private readonly MemoryReadDelegate[] _pageReaders = new MemoryReadDelegate[PageCount];
+    private readonly MemoryWriteDelegate[] _pageWriters = new MemoryWriteDelegate[PageCount];
+
+    private byte[] _page1VideoMemory;
+    private byte[] _page2VideoMemory;
+    private byte _port02;
+    private byte _port03;
+    private byte _port0f;
+    private PortableTvcHardwareVersion _hardwareVersion = PortableTvcHardwareVersion.Tvc64k;
+    private UserMemoryReadDelegate _u2UserMemoryReader;
+    private UserMemoryWriteDelegate _u2UserMemoryWriter;
+    private UserMemoryReadDelegate _u3UserMemoryReader;
+    private UserMemoryWriteDelegate _u3UserMemoryWriter;
+    private CartridgeMemoryReadDelegate _cartridgeMemoryReader;
+    private CartridgeMemoryWriteDelegate _cartridgeMemoryWriter;
+    private bool _isCartridgeBufferLoaded;
+    private Z80 _cpu;
+    private Expansions.PortableTvcCardSlotManager _cardSlots;
+
+    public PortableTvcMemory(PortableTvcPorts ports, PortableTvcRomVersion romVersion = PortableTvcRomVersion.Basic22)
+    {
+        for (int i = 0; i < _videoMemory.Length; i++)
+        {
+            _videoMemory[i] = new byte[VideoPageLength];
+        }
+
+        VisibleVideoMemory = _videoMemory[0];
+        _page1VideoMemory = _videoMemory[0];
+        _page2VideoMemory = _videoMemory[0];
+
+        LoadRom(PortableRomSet.Load(romVersion));
+        ClearCartridge();
+        RegisterPorts(ports);
+        ResetPaging();
+    }
+
+    public byte[] VisibleVideoMemory { get; private set; }
+    public bool IsCartridgeLoaded => _isCartridgeBufferLoaded || _cartridgeMemoryReader is not null;
+    public event Action VideoMemoryChanged = delegate { };
+    public event Action VideoMemoryConfigurationChanged = delegate { };
+
+    public PortableTvcHardwareVersion HardwareVersion
+    {
+        get => _hardwareVersion;
+        set
+        {
+            if (_hardwareVersion == value)
+            {
+                return;
+            }
+
+            _hardwareVersion = value;
+            RebuildMemoryMapping();
+        }
+    }
+
+    public void SetCPU(Z80 in_cpu)
+    {
+        _cpu = in_cpu;
+    }
+
+    public void SetCardSlots(Expansions.PortableTvcCardSlotManager cardSlots)
+    {
+        _cardSlots = cardSlots;
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public byte Read(ushort in_address, bool in_m1_state = false)
+    {
+        int pageIndex = in_address >> 14;
+        ushort pageAddress = (ushort)(in_address & 0x3fff);
+
+        return _pageReaders[pageIndex](pageAddress);
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    public void Write(ushort in_address, byte in_value)
+    {
+        int pageIndex = in_address >> 14;
+        ushort pageAddress = (ushort)(in_address & 0x3fff);
+
+        _pageWriters[pageIndex](pageAddress, in_value);
+    }
+
+    public void Clear()
+    {
+        Array.Clear(_userMemory);
+
+        for (int i = 0; i < _videoMemory.Length; i++)
+        {
+            Array.Clear(_videoMemory[i]);
+        }
+    }
+
+    public void LoadCartridge(ReadOnlySpan<byte> data)
+    {
+        int copyLength = Math.Min(data.Length, CartridgeLength);
+        data[..copyLength].CopyTo(_cartridgeMemory);
+
+        for (int i = copyLength; i < _cartridgeMemory.Length; i++)
+        {
+            _cartridgeMemory[i] = 0xff;
+        }
+
+        SetCartridgeMemoryHandler(null);
+        _isCartridgeBufferLoaded = copyLength > 0;
+    }
+
+    public void ClearCartridge()
+    {
+        for (int i = 0; i < _cartridgeMemory.Length; i++)
+        {
+            _cartridgeMemory[i] = 0xff;
+        }
+
+        SetCartridgeMemoryHandler(null);
+        _isCartridgeBufferLoaded = false;
+    }
+
+    public void Load(ReadOnlySpan<byte> data, ushort startAddress)
+    {
+        for (int i = 0; i < data.Length; i++)
+        {
+            Write((ushort)(startAddress + i), data[i]);
+        }
+    }
+
+    /// <summary>Current BASIC program pointers (LOMEM/TEXT/TOP), for diagnostics and pre-load validation.</summary>
+    public (ushort Lomem, ushort Text, ushort Top) GetBasicProgramPointers() => (Vlomem, Text, Top);
+
+    public void LoadProgram(PortableProgramStorage storage)
+    {
+        ushort address = Vlomem;
+
+        for (int i = 0; i < storage.Length; i++)
+        {
+            WriteUserMemory((ushort)(address + i), storage.Data[i]);
+        }
+
+        Text = Vlomem;
+        Top = (ushort)(address + storage.Length + 1);
+    }
+
+    /// <summary>
+    /// Reads the BASIC program currently residing in user memory into a <see cref="PortableProgramStorage"/>.
+    /// The program is walked line by line from the TEXT pointer until the program-end byte (0x00), which is
+    /// included as the last byte. TOP is not used to bound the range because after a program load it points
+    /// one byte past the terminator, which would otherwise leak trailing garbage into the extracted program.
+    /// </summary>
+    public PortableProgramStorage ExtractBasicProgram()
+    {
+        var storage = new PortableProgramStorage
+        {
+            FileType = PortableProgramStorage.ProgramType.Program
+        };
+
+        ushort start = Text;
+
+        // Walk the tokenized lines (first byte of each line is its length) until the 0x00 terminator.
+        int length = 0;
+        while (length < PortableProgramStorage.StorageSize)
+        {
+            byte lineLength = ReadUserMemory((ushort)(start + length));
+            if (lineLength == 0x00)
+            {
+                length++; // include the program-end byte
+                break;
+            }
+
+            if (lineLength < 3)
+            {
+                break; // malformed line header; stop defensively
+            }
+
+            length += lineLength;
+        }
+
+        if (length > PortableProgramStorage.StorageSize)
+        {
+            length = PortableProgramStorage.StorageSize;
+        }
+
+        for (int i = 0; i < length; i++)
+        {
+            storage.Data[i] = ReadUserMemory((ushort)(start + i));
+        }
+
+        storage.Length = (ushort)length;
+
+        return storage;
+    }
+
+    public ReadOnlyMemory<byte> Snapshot()
+    {
+        byte[] snapshot = new byte[PageCount * PageLength];
+
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            snapshot[i] = Read((ushort)i);
+        }
+
+        return snapshot;
+    }
+
+    public MemoryStatusSnapshot CreateStatusSnapshot()
+    {
+        return new MemoryStatusSnapshot(
+            _port02,
+            _port03,
+            _port0f,
+            GetHardwareVersionDisplayName(),
+            GetPageMappingName(0),
+            GetPageMappingName(1),
+            GetPageMappingName(2),
+            GetPageMappingName(3),
+            (_port03 >> 6) & 0x03,
+            (_port0f >> 4) & 0x03,
+            _port0f & 0x03,
+            (_port0f >> 2) & 0x03);
+    }
+
+    public void ResetPaging()
+    {
+        PortWrite03H(0x03, 0);
+        PortWrite0FH(0x0f, 0);
+        PortWrite02H(0x02, 0);
+    }
+
+    public void SetU2UserMemoryHandler(UserMemoryReadDelegate reader, UserMemoryWriteDelegate writer)
+    {
+        _u2UserMemoryReader = reader;
+        _u2UserMemoryWriter = writer;
+        RebuildMemoryMapping();
+    }
+
+    public void SetU3UserMemoryHandler(UserMemoryReadDelegate reader, UserMemoryWriteDelegate writer)
+    {
+        _u3UserMemoryReader = reader;
+        _u3UserMemoryWriter = writer;
+        RebuildMemoryMapping();
+    }
+
+    public void SetCartridgeMemoryHandler(CartridgeMemoryReadDelegate reader, CartridgeMemoryWriteDelegate writer = null)
+    {
+        _cartridgeMemoryReader = reader;
+        _cartridgeMemoryWriter = writer;
+        RebuildMemoryMapping();
+    }
+
+    public void LoadRom(PortableRomSet romSet)
+    {
+        Buffer.BlockCopy(romSet.SystemRom, 0, _systemRom, 0, _systemRom.Length);
+        Buffer.BlockCopy(romSet.ExtensionRom, 0, _extensionRom, 0, _extensionRom.Length);
+    }
+
+    private void RegisterPorts(PortableTvcPorts ports)
+    {
+        ports.AddPortWriter(0x02, PortWrite02H);
+        ports.AddPortWriter(0x03, PortWrite03H);
+        ports.AddPortWriter(0x0f, PortWrite0FH);
+        ports.AddPortReset(0x02, () => PortWrite02H(0x02, 0));
+        ports.AddPortReset(0x03, () => PortWrite03H(0x03, 0));
+        ports.AddPortReset(0x0f, () => PortWrite0FH(0x0f, 0));
+    }
+
+    private ushort Vlomem
+    {
+        get => ReadUserMemoryWord(0x1720);
+        set => WriteUserMemoryWord(0x1720, value);
+    }
+
+    private ushort Text
+    {
+        get => ReadUserMemoryWord(0x1722);
+        set => WriteUserMemoryWord(0x1722, value);
+    }
+
+    private ushort Top
+    {
+        get => ReadUserMemoryWord(0x1726);
+        set => WriteUserMemoryWord(0x1726, value);
+    }
+
+    private byte ReadUserMemory(ushort address) => _userMemory[address];
+
+    private void WriteUserMemory(ushort address, byte data)
+    {
+        _userMemory[address] = data;
+    }
+
+    private ushort ReadUserMemoryWord(ushort address)
+    {
+        return (ushort)(ReadUserMemory((ushort)(address + 1)) << 8 | ReadUserMemory(address));
+    }
+
+    private void WriteUserMemoryWord(ushort address, ushort data)
+    {
+        WriteUserMemory(address, (byte)(data & 0xff));
+        WriteUserMemory((ushort)(address + 1), (byte)(data >> 8));
+    }
+
+    private void PortWrite02H(ushort address, byte data)
+    {
+        _port02 = data;
+
+        _pageReaders[0] = GetPage0Mapping() switch
+        {
+            0 => ReadSystemRom,
+            1 => ReadCartridge,
+            2 => ReadUserPage0,
+            3 => GetPage0User3Reader(),
+            _ => ReadFloatingBus
+        };
+        _pageWriters[0] = GetPage0Mapping() switch
+        {
+            1 => GetCartridgeWriter(),
+            2 => WriteUserPage0,
+            3 => GetPage0User3Writer(),
+            _ => IgnoreWrite
+        };
+
+        bool page1VideoMapped = GetPage1Mapping() == 1 && _hardwareVersion == PortableTvcHardwareVersion.Tvc64kPlus;
+        _pageReaders[1] = page1VideoMapped ? ReadVideoPage1 : ReadUserPage1;
+        _pageWriters[1] = page1VideoMapped ? WriteVideoPage1 : WriteUserPage1;
+
+        _pageReaders[2] = GetPage2Mapping() == 0 ? ReadVideoPage2 : GetUser2Reader();
+        _pageWriters[2] = GetPage2Mapping() == 0 ? WriteVideoPage2 : GetUser2Writer();
+
+        _pageReaders[3] = GetPage3Mapping() switch
+        {
+            0 => ReadCartridge,
+            1 => ReadSystemRom,
+            2 => GetUser3Reader(),
+            3 => ReadExternalMemory,
+            _ => ReadFloatingBus
+        };
+        _pageWriters[3] = GetPage3Mapping() switch
+        {
+            0 => GetCartridgeWriter(),
+            2 => GetUser3Writer(),
+            3 => WriteExternalMemory,
+            _ => IgnoreWrite
+        };
+    }
+
+    private void PortWrite03H(ushort address, byte data)
+    {
+        _port03 = data;
+        RebuildMemoryMapping();
+    }
+
+    private void PortWrite0FH(ushort address, byte data)
+    {
+        byte oldPort0f = _port0f;
+        _port0f = data;
+
+        if (_hardwareVersion == PortableTvcHardwareVersion.Tvc64kPlus)
+        {
+            VisibleVideoMemory = _videoMemory[(data >> 4) & 0x03];
+            _page1VideoMemory = _videoMemory[data & 0x03];
+            _page2VideoMemory = _videoMemory[(data >> 2) & 0x03];
+        }
+        else
+        {
+            VisibleVideoMemory = _videoMemory[0];
+            _page1VideoMemory = _videoMemory[0];
+            _page2VideoMemory = _videoMemory[0];
+        }
+
+        if (oldPort0f != _port0f)
+        {
+            VideoMemoryConfigurationChanged();
+        }
+    }
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetPage0Mapping() => (_port02 >> 3) & 0x03;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetPage1Mapping() => (_port02 >> 2) & 0x01;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetPage2Mapping() => (_port02 >> 5) & 0x01;
+
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private int GetPage3Mapping() => (_port02 >> 6) & 0x03;
+
+    private string GetPageMappingName(int pageIndex)
+    {
+        return pageIndex switch
+        {
+            0 => GetPage0Mapping() switch
+            {
+                0 => "SYS",
+                1 => "CART",
+                2 => "U0",
+                3 => _hardwareVersion == PortableTvcHardwareVersion.Tvc64k ? "U0" : "U3",
+                _ => string.Empty
+            },
+            1 => _hardwareVersion == PortableTvcHardwareVersion.Tvc64kPlus && GetPage1Mapping() == 1 ? "VID" : "U1",
+            2 => GetPage2Mapping() == 0 ? "VID" : "U2",
+            3 => GetPage3Mapping() switch
+            {
+                0 => "CART",
+                1 => "SYS",
+                2 => "U3",
+                3 => $"CST{GetExternalMemorySlot()}",
+                _ => string.Empty
+            },
+            _ => string.Empty
+        };
+    }
+
+    private string GetHardwareVersionDisplayName()
+    {
+        return _hardwareVersion switch
+        {
+            PortableTvcHardwareVersion.Tvc32k => "TVC 32K",
+            PortableTvcHardwareVersion.Tvc64k => "TVC 64K",
+            PortableTvcHardwareVersion.Tvc64kPaging => "TVC 64K Paging",
+            PortableTvcHardwareVersion.Tvc64kPlus => "TVC 64K+",
+            _ => _hardwareVersion.ToString()
+        };
+    }
+
+    private void RebuildMemoryMapping()
+    {
+        PortWrite0FH(0x0f, _port0f);
+        PortWrite02H(0x02, _port02);
+    }
+
+    private MemoryReadDelegate GetPage0User3Reader()
+    {
+        return _hardwareVersion switch
+        {
+            PortableTvcHardwareVersion.Tvc32k => GetUser3Reader(),
+            PortableTvcHardwareVersion.Tvc64kPaging => ReadUserPage3,
+            PortableTvcHardwareVersion.Tvc64kPlus => ReadUserPage3,
+            _ => ReadUserPage0
+        };
+    }
+
+    private MemoryWriteDelegate GetPage0User3Writer()
+    {
+        return _hardwareVersion switch
+        {
+            PortableTvcHardwareVersion.Tvc32k => GetUser3Writer(),
+            PortableTvcHardwareVersion.Tvc64kPaging => WriteUserPage3,
+            PortableTvcHardwareVersion.Tvc64kPlus => WriteUserPage3,
+            _ => WriteUserPage0
+        };
+    }
+
+    private MemoryReadDelegate GetUser2Reader()
+    {
+        if (_u2UserMemoryReader is not null)
+        {
+            return ReadUserPage2Expansion;
+        }
+
+        return _hardwareVersion == PortableTvcHardwareVersion.Tvc32k
+            ? ReadFloatingBus
+            : ReadUserPage2;
+    }
+
+    private MemoryWriteDelegate GetUser2Writer()
+    {
+        if (_u2UserMemoryWriter is not null)
+        {
+            return WriteUserPage2Expansion;
+        }
+
+        return _hardwareVersion == PortableTvcHardwareVersion.Tvc32k
+            ? IgnoreWrite
+            : WriteUserPage2;
+    }
+
+    private MemoryReadDelegate GetUser3Reader()
+    {
+        if (_u3UserMemoryReader is not null)
+        {
+            return ReadUserPage3Expansion;
+        }
+
+        return _hardwareVersion == PortableTvcHardwareVersion.Tvc32k
+            ? ReadFloatingBus
+            : ReadUserPage3;
+    }
+
+    private MemoryWriteDelegate GetUser3Writer()
+    {
+        if (_u3UserMemoryWriter is not null)
+        {
+            return WriteUserPage3Expansion;
+        }
+
+        return _hardwareVersion == PortableTvcHardwareVersion.Tvc32k
+            ? IgnoreWrite
+            : WriteUserPage3;
+    }
+
+    private MemoryWriteDelegate GetCartridgeWriter()
+    {
+        return _cartridgeMemoryWriter is null ? IgnoreWrite : WriteCartridge;
+    }
+
+    private byte ReadSystemRom(ushort pageAddress) => _systemRom[pageAddress];
+    private byte ReadCartridge(ushort pageAddress) => _cartridgeMemoryReader?.Invoke(pageAddress) ?? _cartridgeMemory[pageAddress];
+    private void WriteCartridge(ushort pageAddress, byte data) => _cartridgeMemoryWriter(pageAddress, data);
+    private byte ReadExtensionRom(ushort pageAddress) => (pageAddress & 0x2000) == 0 ? (byte)0xff : _extensionRom[pageAddress & 0x1fff];
+    private byte ReadExternalMemory(ushort pageAddress) => (pageAddress & 0x2000) == 0
+        ? _cardSlots?.MemoryRead(GetExternalMemorySlot(), pageAddress) ?? 0xff
+        : _extensionRom[pageAddress & 0x1fff];
+    private void WriteExternalMemory(ushort pageAddress, byte data)
+    {
+        if ((pageAddress & 0x2000) == 0)
+        {
+            _cardSlots?.MemoryWrite(GetExternalMemorySlot(), pageAddress, data);
+        }
+    }
+
+    private int GetExternalMemorySlot() => (_port03 >> 6) & 0x03;
+    private byte ReadFloatingBus(ushort pageAddress) => 0xff;
+    private void IgnoreWrite(ushort pageAddress, byte data) { }
+
+    private byte ReadUserPage0(ushort pageAddress) => _userMemory[pageAddress];
+    private byte ReadUserPage1(ushort pageAddress) => _userMemory[0x4000 + pageAddress];
+    private byte ReadUserPage2(ushort pageAddress) => _userMemory[0x8000 + pageAddress];
+    private byte ReadUserPage3(ushort pageAddress) => _userMemory[0xc000 + pageAddress];
+    private byte ReadUserPage2Expansion(ushort pageAddress) => _u2UserMemoryReader(pageAddress);
+    private byte ReadUserPage3Expansion(ushort pageAddress) => _u3UserMemoryReader(pageAddress);
+
+    private void WriteUserPage0(ushort pageAddress, byte data) => _userMemory[pageAddress] = data;
+    private void WriteUserPage1(ushort pageAddress, byte data) => _userMemory[0x4000 + pageAddress] = data;
+    private void WriteUserPage2(ushort pageAddress, byte data) => _userMemory[0x8000 + pageAddress] = data;
+    private void WriteUserPage3(ushort pageAddress, byte data) => _userMemory[0xc000 + pageAddress] = data;
+    private void WriteUserPage2Expansion(ushort pageAddress, byte data) => _u2UserMemoryWriter(pageAddress, data);
+    private void WriteUserPage3Expansion(ushort pageAddress, byte data) => _u3UserMemoryWriter(pageAddress, data);
+
+    private byte ReadVideoPage1(ushort pageAddress) => _page1VideoMemory[pageAddress];
+    private byte ReadVideoPage2(ushort pageAddress) => _page2VideoMemory[pageAddress];
+    private void WriteVideoPage1(ushort pageAddress, byte data)
+    {
+        if (_page1VideoMemory[pageAddress] != data)
+        {
+            _page1VideoMemory[pageAddress] = data;
+            VideoMemoryChanged();
+        }
+    }
+
+    private void WriteVideoPage2(ushort pageAddress, byte data)
+    {
+        if (_page2VideoMemory[pageAddress] != data)
+        {
+            _page2VideoMemory[pageAddress] = data;
+            VideoMemoryChanged();
+        }
+    }
+}

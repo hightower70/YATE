@@ -20,12 +20,9 @@
 // ----------------
 // System settings handler class
 ///////////////////////////////////////////////////////////////////////////////
-using CustomControls.Utils;
-using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Linq;
 using System.Net;
 using System.Reflection;
@@ -362,10 +359,26 @@ namespace YATECommon.Settings
     /// </summary>
     public bool Load()
     {
+      return Load(new WindowsSettingsPathProvider());
+    }
+
+    /// <summary>
+    /// Loads settings file using the specified path provider
+    /// </summary>
+    public bool Load(ISettingsPathProvider in_path_provider)
+    {
+      return Load(in_path_provider.GetConfigFileName());
+    }
+
+    /// <summary>
+    /// Loads settings file
+    /// </summary>
+    public bool Load(string in_config_file_name)
+    {
       bool success = true;
 
       // get file name
-      ConfigFileName = GetConfigFileName();
+      ConfigFileName = in_config_file_name;
 
       try
       {
@@ -848,18 +861,7 @@ namespace YATECommon.Settings
     /// <returns>File name</returns>
     static public string GetConfigFileName()
     {
-      string application_name = SystemPaths.GetExecutableName();
-      RegistryKey software = Registry.CurrentUser.OpenSubKey("Software");
-      RegistryKey application_name_key = software.OpenSubKey(application_name);
-
-      if (application_name_key != null && application_name_key.GetValue("SettingsFile") != null)
-        return application_name_key.GetValue("SettingsFile").ToString();
-      else
-      {
-        string application_directory = SystemPaths.GetApplicationDataPath();
-
-        return Path.Combine(application_directory, application_name + ".config");
-      }
+      return new WindowsSettingsPathProvider().GetConfigFileName();
     }
     #endregion
   }

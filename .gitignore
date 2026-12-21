@@ -366,3 +366,8 @@ MigrationBackup/
 
 # Ionide (cross platform F# VS Code tools) working folder
 .ionide/
+# Source folders whose names match the rules above
+!/YATE.Core/Emulation/Debug/
+!/YATE.Core/Emulation/Files/
+!/YATE.AvaloniaHost/Gamebase/
+!/Emulator/Files/

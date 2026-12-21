@@ -1,0 +1,90 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+                             x:Class="YATE.AvaloniaHost.Setup.Pages.TvcConfigurationSetupPage"
+                             x:DataType="vm:TvcConfigurationSetupViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            Padding="18">
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,*"
+              ColumnDefinitions="130,*,42"
+              RowSpacing="8"
+              ColumnSpacing="8">
+            <TextBlock Grid.Row="0"
+                       Grid.ColumnSpan="3"
+                       Text="Hardware Configuration"
+                       FontSize="18"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+            <TextBlock Grid.Row="2"
+                       Grid.Column="0"
+                       Text="Computer Model:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="2"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      HorizontalAlignment="Stretch"
+                      MinWidth="280"
+                      ItemsSource="{Binding ComputerVersionList}"
+                      SelectedIndex="{Binding ComputerVersion, Mode=TwoWay}" />
+
+            <TextBlock Grid.Row="3"
+                       Grid.Column="0"
+                       Text="Hardware version:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="3"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      HorizontalAlignment="Stretch"
+                      MinWidth="280"
+                      ItemsSource="{Binding HardwareVersionList}"
+                      SelectedIndex="{Binding HardwareVersion, Mode=TwoWay}"
+                      IsEnabled="{Binding IsCustomConfiguration}" />
+
+            <TextBlock Grid.Row="4"
+                       Grid.Column="0"
+                       Text="ROM version:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="4"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      HorizontalAlignment="Stretch"
+                      MinWidth="280"
+                      ItemsSource="{Binding RomVersionList}"
+                      SelectedIndex="{Binding RomVersion, Mode=TwoWay}"
+                      IsEnabled="{Binding IsCustomConfiguration}" />
+
+            <TextBlock Grid.Row="5"
+                       Grid.Column="0"
+                       Text="Custom Sys ROM:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="5"
+                     Grid.Column="1"
+                     Text="{Binding RomPath, Mode=TwoWay}" />
+            <Button Grid.Row="5"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseSystemRomClick" />
+
+            <TextBlock Grid.Row="6"
+                       Grid.Column="0"
+                       Text="Custom Ext ROM:"
+                       VerticalAlignment="Center"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+            <TextBox Grid.Row="6"
+                     Grid.Column="1"
+                     Text="{Binding ExtRomPath, Mode=TwoWay}" />
+            <Button Grid.Row="6"
+                    Grid.Column="2"
+                    Classes="emulator-command"
+                    Content="..."
+                    Click="OnBrowseExtensionRomClick" />
+        </Grid>
+    </Border>
+</setup:AvaloniaSetupPageBase>

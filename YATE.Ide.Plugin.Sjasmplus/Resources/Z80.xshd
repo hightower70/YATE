@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<SyntaxDefinition name="Z80" xmlns="http://icsharpcode.net/sharpdevelop/syntaxdefinition/2008">
+  <Color name="Comment"   foreground="#6A9955" />
+  <Color name="String"    foreground="#CE9178" />
+  <Color name="Number"    foreground="#B5CEA8" />
+  <Color name="Directive" foreground="#C586C0" fontWeight="bold" />
+  <Color name="Mnemonic"  foreground="#569CD6" fontWeight="bold" />
+  <Color name="Register"  foreground="#4EC9B0" />
+  <Color name="Condition" foreground="#D7BA7D" />
+
+  <RuleSet ignoreCase="true">
+    <Span color="Comment" begin=";" />
+    <Span color="Comment" multiline="true" begin="/\*" end="\*/" />
+
+    <Span color="String">
+      <Begin>"</Begin>
+      <End>"</End>
+    </Span>
+    <Span color="String">
+      <Begin>'</Begin>
+      <End>'</End>
+    </Span>
+
+    <Keywords color="Mnemonic">
+      <Word>adc</Word><Word>add</Word><Word>and</Word><Word>bit</Word><Word>call</Word>
+      <Word>ccf</Word><Word>cp</Word><Word>cpd</Word><Word>cpdr</Word><Word>cpi</Word>
+      <Word>cpir</Word><Word>cpl</Word><Word>daa</Word><Word>dec</Word><Word>di</Word>
+      <Word>djnz</Word><Word>ei</Word><Word>ex</Word><Word>exx</Word><Word>halt</Word>
+      <Word>im</Word><Word>in</Word><Word>inc</Word><Word>ind</Word><Word>indr</Word>
+      <Word>ini</Word><Word>inir</Word><Word>jp</Word><Word>jr</Word><Word>ld</Word>
+      <Word>ldd</Word><Word>lddr</Word><Word>ldi</Word><Word>ldir</Word><Word>neg</Word>
+      <Word>nop</Word><Word>or</Word><Word>otdr</Word><Word>otir</Word><Word>out</Word>
+      <Word>outd</Word><Word>outi</Word><Word>pop</Word><Word>push</Word><Word>res</Word>
+      <Word>ret</Word><Word>reti</Word><Word>retn</Word><Word>rl</Word><Word>rla</Word>
+      <Word>rlc</Word><Word>rlca</Word><Word>rld</Word><Word>rr</Word><Word>rra</Word>
+      <Word>rrc</Word><Word>rrca</Word><Word>rrd</Word><Word>rst</Word><Word>sbc</Word>
+      <Word>scf</Word><Word>set</Word><Word>sla</Word><Word>sll</Word><Word>sli</Word>
+      <Word>sra</Word><Word>srl</Word><Word>sub</Word><Word>xor</Word>
+    </Keywords>
+
+    <Keywords color="Register">
+      <Word>a</Word><Word>b</Word><Word>c</Word><Word>d</Word><Word>e</Word>
+      <Word>h</Word><Word>l</Word><Word>i</Word><Word>r</Word>
+      <Word>af</Word><Word>bc</Word><Word>de</Word><Word>hl</Word><Word>sp</Word>
+      <Word>ix</Word><Word>iy</Word><Word>ixh</Word><Word>ixl</Word><Word>iyh</Word><Word>iyl</Word>
+    </Keywords>
+
+    <Keywords color="Condition">
+      <Word>nz</Word><Word>z</Word><Word>nc</Word><Word>po</Word><Word>pe</Word><Word>p</Word><Word>m</Word>
+    </Keywords>
+
+    <Keywords color="Directive">
+      <Word>org</Word><Word>equ</Word><Word>db</Word><Word>dw</Word><Word>dd</Word>
+      <Word>ds</Word><Word>dc</Word><Word>dz</Word><Word>defb</Word><Word>defw</Word>
+      <Word>defs</Word><Word>defm</Word><Word>byte</Word><Word>word</Word><Word>block</Word>
+      <Word>include</Word><Word>incbin</Word><Word>insert</Word><Word>binary</Word>
+      <Word>macro</Word><Word>endm</Word><Word>endmacro</Word><Word>rept</Word><Word>endr</Word>
+      <Word>dup</Word><Word>edup</Word><Word>while</Word><Word>endw</Word>
+      <Word>if</Word><Word>ifn</Word><Word>ifdef</Word><Word>ifndef</Word><Word>ifused</Word>
+      <Word>ifnused</Word><Word>else</Word><Word>elseif</Word><Word>endif</Word>
+      <Word>module</Word><Word>endmodule</Word><Word>struct</Word><Word>ends</Word>
+      <Word>align</Word><Word>phase</Word><Word>dephase</Word><Word>unphase</Word>
+      <Word>output</Word><Word>outend</Word><Word>define</Word><Word>undefine</Word>
+      <Word>assert</Word><Word>display</Word><Word>fpos</Word><Word>page</Word><Word>slot</Word>
+      <Word>device</Word><Word>sldopt</Word><Word>export</Word><Word>end</Word>
+      <Word>label</Word><Word>defl</Word><Word>setbreakpoint</Word>
+    </Keywords>
+
+    <!-- Numbers: $hex, 0xhex, hexH, %bin, 0bbin, decimal -->
+    <Rule color="Number">
+      \$[0-9a-fA-F]+ |
+      0x[0-9a-fA-F]+ |
+      \b[0-9][0-9a-fA-F]*[hH]\b |
+      %[01]+ |
+      0b[01]+ |
+      \b[0-9]+\b
+    </Rule>
+  </RuleSet>
+</SyntaxDefinition>

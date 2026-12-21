@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shared="clr-namespace:YATE.AvaloniaExpansion.Controls;assembly=YATE.AvaloniaExpansion"
+             xmlns:local="clr-namespace:YATE.Expansion.TVC256k"
+             x:DataType="local:Tvc256kStatusPaneViewModel"
+             x:Class="YATE.Expansion.TVC256k.Tvc256kStatusPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.tvc-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.tvc-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.tvc-description">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.tvc-header">
+            <Setter Property="Foreground" Value="{DynamicResource YateStatusTextBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                  VerticalScrollBarVisibility="Auto"
+                  ClipToBounds="True">
+        <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                BorderThickness="1"
+                ClipToBounds="True">
+            <StackPanel Margin="8" Spacing="8" Width="340">
+
+                <!-- Card state -->
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="70,80,*" RowDefinitions="22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="tvc-name" Text="DRIVE" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-description" Text="{Binding ActiveDrive}" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="tvc-name" Text="U2" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-description" Text="{Binding MemoryU2}" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="tvc-name" Text="U3" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-description" Text="{Binding MemoryU3}" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="tvc-name" Text="ROMBANK" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="tvc-value" Text="{Binding RomBank}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="tvc-description" Text="IO ROM bank" />
+                    </Grid>
+                </Border>
+
+                <!-- vSID global + per-voice detail -->
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="tvc-header" Text="vSID" />
+
+                        <Grid ColumnDefinitions="70,80,*" RowDefinitions="22,22">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="tvc-name" Text="VOL" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="tvc-value" Text="{Binding Volume}" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="tvc-description" Text="Master volume" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="tvc-name" Text="V3 OFF" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="tvc-value" Text="{Binding Voice3Off}" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Classes="tvc-description" Text="Voice 3 disconnected" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="70,34,60,*" RowDefinitions="26,22,22,22,22,22,22">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="tvc-name" Text="VOICE" />
+                            <Button Grid.Row="0" Grid.Column="1" Width="28" Height="22" Padding="0" Content="◀" Click="OnVoicePreviousClick" />
+                            <TextBlock Grid.Row="0" Grid.Column="2" Classes="tvc-value" Text="{Binding VoiceLabel}" />
+                            <Button Grid.Row="0" Grid.Column="3" Width="28" Height="22" Padding="0" HorizontalAlignment="Left" Content="▶" Click="OnVoiceNextClick" />
+
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="tvc-name" Text="FREQ" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-value" Text="{Binding VoiceFrequency}" />
+                            <TextBlock Grid.Row="1" Grid.Column="3" Classes="tvc-description" Text="{Binding VoiceFrequencyHz}" />
+
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="tvc-name" Text="PW" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-value" Text="{Binding VoicePulseWidth}" />
+                            <TextBlock Grid.Row="2" Grid.Column="3" Classes="tvc-description" Text="Pulse width" />
+
+                            <TextBlock Grid.Row="3" Grid.Column="0" Classes="tvc-name" Text="WAVE" />
+                            <TextBlock Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="3" Classes="tvc-description" Text="{Binding VoiceWaveform}" />
+
+                            <TextBlock Grid.Row="4" Grid.Column="0" Classes="tvc-name" Text="GATE" />
+                            <TextBlock Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-value" Text="{Binding VoiceGate}" />
+                            <TextBlock Grid.Row="4" Grid.Column="3" Classes="tvc-description" Text="Gate bit" />
+
+                            <TextBlock Grid.Row="5" Grid.Column="0" Classes="tvc-name" Text="ADSR" />
+                            <TextBlock Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-value" Text="{Binding VoiceAdsr}" />
+                            <TextBlock Grid.Row="5" Grid.Column="3" Classes="tvc-description" Text="Attack/Decay/Sustain/Release" />
+
+                            <TextBlock Grid.Row="6" Grid.Column="0" Classes="tvc-name" Text="ENV" />
+                            <TextBlock Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" Classes="tvc-value" Text="{Binding VoiceEnvelope}" />
+                            <TextBlock Grid.Row="6" Grid.Column="3" Classes="tvc-description" Text="{Binding VoiceEnvelopeState}" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="70,*" RowDefinitions="22,22,22">
+                            <TextBlock Grid.Row="0" Grid.Column="0" Classes="tvc-name" Text="V1" />
+                            <TextBlock Grid.Row="0" Grid.Column="1" Classes="tvc-description" Text="{Binding Voice1Summary}" />
+                            <TextBlock Grid.Row="1" Grid.Column="0" Classes="tvc-name" Text="V2" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Classes="tvc-description" Text="{Binding Voice2Summary}" />
+                            <TextBlock Grid.Row="2" Grid.Column="0" Classes="tvc-name" Text="V3" />
+                            <TextBlock Grid.Row="2" Grid.Column="1" Classes="tvc-description" Text="{Binding Voice3Summary}" />
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Sprites: per-sprite page with a rendered preview -->
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="tvc-header" Text="Sprites" />
+
+                        <Grid ColumnDefinitions="70,34,60,*" RowDefinitions="26">
+                            <TextBlock Grid.Column="0" Classes="tvc-name" Text="SPRITE" />
+                            <Button Grid.Column="1" Width="28" Height="22" Padding="0" Content="◀" Click="OnSpritePreviousClick" />
+                            <TextBlock Grid.Column="2" Classes="tvc-value" Text="{Binding SpriteLabel}" />
+                            <Button Grid.Column="3" Width="28" Height="22" Padding="0" HorizontalAlignment="Left" Content="▶" Click="OnSpriteNextClick" />
+                        </Grid>
+
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                            <Border Grid.Column="0"
+                                    Width="76"
+                                    Height="68"
+                                    Background="{DynamicResource YatePanelBackgroundBrush}"
+                                    BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True">
+                                <Image Source="{Binding SpriteImage}"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapInterpolationMode="None" />
+                            </Border>
+
+                            <Grid Grid.Column="1" ColumnDefinitions="70,*" RowDefinitions="22,22,22,22,22,22">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Classes="tvc-name" Text="ENABLE" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Classes="tvc-description" Text="{Binding SpriteEnabled}" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Classes="tvc-name" Text="POS" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Classes="tvc-description" Text="{Binding SpritePosition}" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Classes="tvc-name" Text="PHASE" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Classes="tvc-description" Text="{Binding SpritePhase}" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Classes="tvc-name" Text="MODE" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Classes="tvc-description" Text="{Binding SpriteMode}" />
+                                <TextBlock Grid.Row="4" Grid.Column="0" Classes="tvc-name" Text="COLOUR" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Classes="tvc-description" Text="{Binding SpriteColor}" />
+                                <TextBlock Grid.Row="5" Grid.Column="0" Classes="tvc-name" Text="LAYER" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Classes="tvc-description" Text="{Binding SpriteLayer}" />
+                            </Grid>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+
+                <!-- Oscilloscope -->
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,*" MinHeight="150">
+                        <TextBlock Grid.Row="0" Classes="tvc-header" Text="vSID Audio" />
+                        <shared:AudioOscilloscopeControl Grid.Row="1"
+                                                         MinHeight="110"
+                                                         Samples="{Binding WaveformSamples}"
+                                                         TriggerEnabled="True"
+                                                         WaveformBrush="{DynamicResource YateRegisterHexBrush}"
+                                                         GridBrush="{DynamicResource YateSeparatorBorderBrush}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</UserControl>

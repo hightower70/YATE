@@ -1,0 +1,97 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
+             xmlns:shared="clr-namespace:YATE.AvaloniaExpansion.Controls;assembly=YATE.AvaloniaExpansion"
+             x:DataType="vm:AudioPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.AudioPane">
+    <UserControl.Styles>
+        <Style Selector="TextBlock.audio-name">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+        </Style>
+        <Style Selector="TextBlock.audio-value">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="0,0,8,0" />
+        </Style>
+        <Style Selector="TextBlock.audio-description">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+        </Style>
+    </UserControl.Styles>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Auto"
+                      VerticalScrollBarVisibility="Auto"
+                      ClipToBounds="True">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+            BorderThickness="1"
+            ClipToBounds="True">
+            <StackPanel Margin="8" Spacing="8" Width="250">
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid ColumnDefinitions="40,60,*"
+                          RowDefinitions="22,22,22,22,22,22,22,22">
+                        <TextBlock Grid.Row="0" Grid.Column="0" Classes="audio-name" Text="P04" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="audio-value" Text="{Binding Port04}" />
+                        <TextBlock Grid.Row="0" Grid.Column="2" Classes="audio-description" Text="Frequency low" />
+
+                        <TextBlock Grid.Row="1" Grid.Column="0" Classes="audio-name" Text="P05" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="audio-value" Text="{Binding Port05}" />
+                        <TextBlock Grid.Row="1" Grid.Column="2" Classes="audio-description" Text="Frequency/control" />
+
+                        <TextBlock Grid.Row="2" Grid.Column="0" Classes="audio-name" Text="P06" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="audio-value" Text="{Binding Port06}" />
+                        <TextBlock Grid.Row="2" Grid.Column="2" Classes="audio-description" Text="Volume" />
+
+                        <TextBlock Grid.Row="3" Grid.Column="0" Classes="audio-name" Text="FRQ" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="audio-value" Text="{Binding FrequencyRegister}" />
+                        <TextBlock Grid.Row="3" Grid.Column="2" Classes="audio-description" Text="{Binding EstimatedToneFrequency}" />
+
+                        <TextBlock Grid.Row="4" Grid.Column="0" Classes="audio-name" Text="CNT" />
+                        <TextBlock Grid.Row="4" Grid.Column="1" Classes="audio-value" Text="{Binding Counter}" />
+                        <TextBlock Grid.Row="4" Grid.Column="2" Classes="audio-description" Text="Counter" />
+
+                        <TextBlock Grid.Row="5" Grid.Column="0" Classes="audio-name" Text="POST" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="audio-value" Text="{Binding PostScaler}" />
+                        <TextBlock Grid.Row="5" Grid.Column="2" Classes="audio-description" Text="Postscaler" />
+
+                        <TextBlock Grid.Row="6" Grid.Column="0" Classes="audio-name" Text="DAC" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="audio-value" Text="{Binding DacValue}" />
+                        <TextBlock Grid.Row="6" Grid.Column="2" Classes="audio-description" Text="Output level" />
+
+                        <TextBlock Grid.Row="7" Grid.Column="0" Classes="audio-name" Text="INT" />
+                        <TextBlock Grid.Row="7" Grid.Column="1" Classes="audio-value" Text="{Binding InterruptEnabled}" />
+                        <TextBlock Grid.Row="7" Grid.Column="2" Classes="audio-description" Text="Interrupt enable" />
+                    </Grid>
+                </Border>
+
+                <Border Padding="8"
+                        Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+                        BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+                        BorderThickness="1"
+                        ClipToBounds="True">
+                    <Grid RowDefinitions="Auto,*" MinHeight="150">
+                        <TextBlock Grid.Row="0"
+                                   Margin="0,0,0,6"
+                                   Foreground="{DynamicResource YateStatusTextBrush}"
+                                   FontWeight="SemiBold"
+                                   Text="Audio" />
+                        <shared:AudioOscilloscopeControl Grid.Row="1"
+                                                         MinHeight="110"
+                                                         Samples="{Binding WaveformSamples}"
+                                                         TriggerEnabled="True"
+                                                         WaveformBrush="{DynamicResource YateRegisterHexBrush}"
+                                                         GridBrush="{DynamicResource YateSeparatorBorderBrush}" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+    </Border>
+        </ScrollViewer>
+</UserControl>

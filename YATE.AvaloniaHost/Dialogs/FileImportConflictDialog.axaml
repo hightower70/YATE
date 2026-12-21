@@ -1,0 +1,39 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:dialogs="clr-namespace:YATE.AvaloniaHost.Dialogs"
+        x:Class="YATE.AvaloniaHost.Dialogs.FileImportConflictDialog"
+        x:DataType="dialogs:FileImportConflictDialog"
+        Width="400"
+        Height="170"
+        MinWidth="360"
+        MinHeight="150"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="File exists">
+    <Grid RowDefinitions="*,Auto"
+          Margin="14">
+        <TextBlock Grid.Row="0"
+                   Text="{Binding Message}"
+                   TextWrapping="Wrap"
+                   VerticalAlignment="Center"
+                   Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <StackPanel Grid.Row="1"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Spacing="8">
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Cancel"
+                    Click="OnCancelClick" />
+            <Button Classes="emulator-command"
+                    MinWidth="76"
+                    Content="Skip"
+                    Click="OnSkipClick" />
+            <Button Classes="emulator-command"
+                    MinWidth="86"
+                    Content="Replace"
+                    Click="OnReplaceClick" />
+        </StackPanel>
+    </Grid>
+</Window>

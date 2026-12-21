@@ -22,7 +22,6 @@
 ///////////////////////////////////////////////////////////////////////////////
 using System.IO;
 using System.Text;
-using System.Windows.Shapes;
 using YATECommon;
 
 namespace YATE.Emulator.TVCHardware
@@ -70,8 +69,6 @@ namespace YATE.Emulator.TVCHardware
 
       m_tvc.Ports.AddPortReader(0x5B, PortRead59H);
     }
-
-
 
     // PORT 01H
     // ========
@@ -125,7 +122,7 @@ namespace YATE.Emulator.TVCHardware
     // ========
     //
     // +-------+-------+-------+-------+-------+-------+-------+-------+
-    // |         P R I N T E R  A N D  T A P E  I N                    |
+    // |                     P R I N T E R  A C K                      |
     // +---7---+---6---+---5---+---4---+---3---+---2---+---1---+---0---+
     // |  NACK |   +   |   +   |   +   |   +   |   +   |   +   |   +   |
     // +-------+-------+-------+-------+-------+-------+-------+-------+
@@ -145,12 +142,12 @@ namespace YATE.Emulator.TVCHardware
     /// </summary>
     /// <param name="in_character"></param>
     private void WriteCharacter(byte in_character)
-    {
+    {  
       // convert to UTF-8
       char tvc_char = TVCCharacterCodePage.TVCCharToUNICODEChar((char)in_character);
 
       // add character to line buffer (except line end characters)
-      if (tvc_char != '\r' && tvc_char != '\r')
+      if (tvc_char != '\r' && tvc_char != '\n')
         m_line_buffer.Append(tvc_char);
 
       // write line at the end of the line
@@ -161,8 +158,8 @@ namespace YATE.Emulator.TVCHardware
         {
           using (StreamWriter writer = File.AppendText(m_printer_file_name))
           {
-            writer.Write(m_line_buffer.ToString());
-          }
+            writer.WriteLine(m_line_buffer.ToString());
+          } 
         }
         catch
         {

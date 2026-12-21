@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
+             x:DataType="vm:TimingPaneViewModel"
+             x:Class="YATE.AvaloniaHost.Views.TimingPane">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+            BorderBrush="{DynamicResource YatePanelBorderBrush}"
+            BorderThickness="1,0,0,0"
+            Padding="12">
+        <StackPanel Spacing="12">
+            <TextBlock FontSize="16"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource YateHeadingTextBrush}"
+                       Text="Timing" />
+            <TextBlock x:Name="DiagnosticsStatusText"
+                       Foreground="{DynamicResource YateSecondaryTextBrush}"
+                       TextWrapping="Wrap"
+                       Text="{Binding Status}" />
+            <Border Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource YatePanelBorderBrush}"
+                    BorderThickness="1"
+                    Padding="10">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="5">
+                    <TextBlock Grid.Row="0" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="CPU clock 1s avg" />
+                    <TextBlock Grid.Row="0" Grid.Column="1" x:Name="CpuClockText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding CpuClock}" />
+                    <TextBlock Grid.Row="1" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Emulated FPS 1s avg" />
+                    <TextBlock Grid.Row="1" Grid.Column="1" x:Name="EmulatedFpsText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding EmulatedFps}" />
+                    <TextBlock Grid.Row="2" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Presented FPS 1s avg" />
+                    <TextBlock Grid.Row="2" Grid.Column="1" x:Name="PresentedFpsText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding PresentedFps}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Frames" />
+                    <TextBlock Grid.Row="3" Grid.Column="1" x:Name="FrameCountText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding FrameCount}" />
+                    <TextBlock Grid.Row="4" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Queued / dropped" />
+                    <TextBlock Grid.Row="4" Grid.Column="1" x:Name="VideoQueueText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding VideoQueue}" />
+                    <TextBlock Grid.Row="5" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="CPU cycles" />
+                    <TextBlock Grid.Row="5" Grid.Column="1" x:Name="CpuCyclesText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding CpuCycles}" />
+                    <TextBlock Grid.Row="6" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Frame T-states" />
+                    <TextBlock Grid.Row="6" Grid.Column="1" x:Name="FrameTStatesText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding FrameTStates}" />
+                    <TextBlock Grid.Row="7" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Audio buffer" />
+                    <TextBlock Grid.Row="7" Grid.Column="1" x:Name="AudioBufferText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding AudioBuffer}" />
+                    <TextBlock Grid.Row="8" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Audio underruns" />
+                    <TextBlock Grid.Row="8" Grid.Column="1" x:Name="AudioUnderrunText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding AudioUnderrun}" />
+                    <TextBlock Grid.Row="9" Grid.Column="0" Foreground="{DynamicResource YateStatusTextBrush}" Text="Interrupts" />
+                    <TextBlock Grid.Row="9" Grid.Column="1" x:Name="InterruptText" Foreground="{DynamicResource YateMutedTextBrush}" Text="{Binding Interrupts}" />
+                </Grid>
+            </Border>
+            <Border Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                    BorderBrush="{DynamicResource YatePanelBorderBrush}"
+                    BorderThickness="1"
+                    Padding="10">
+                <StackPanel Spacing="4">
+                    <TextBlock Foreground="{DynamicResource YateStatusTextBrush}" Text="Last key" />
+                    <TextBlock x:Name="LastKeyText"
+                               Foreground="{DynamicResource YateMutedTextBrush}"
+                               Text="{Binding LastKey}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </Border>
+</UserControl>
