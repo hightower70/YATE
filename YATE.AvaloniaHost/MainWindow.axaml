@@ -199,6 +199,14 @@
                         </MenuItem>
                         <MenuItem Header="_View">
                             <MenuItem Header="_Full Screen" c:Shortcuts.Command="View.FullScreen" Click="OnFullScreenClick" />
+                            <MenuItem Header="_Picture">
+                                <MenuItem x:Name="SharpPictureMenuItem" Header="_Sharp" c:Shortcuts.Command="View.SharpPicture" Click="OnSharpPictureClick" />
+                                <MenuItem x:Name="ScanLinesPictureMenuItem" Header="Scan _Lines" c:Shortcuts.Command="View.ScanLinesPicture" Click="OnScanLinesPictureClick" />
+                                <MenuItem x:Name="CrtPictureMenuItem" Header="_CRT TV" c:Shortcuts.Command="View.CrtPicture" Click="OnCrtPictureClick" />
+                                <Separator />
+                                <MenuItem Header="_Next Style" c:Shortcuts.Command="View.NextPicture" Click="OnNextPictureClick" />
+                                <MenuItem Header="_Adjust..." c:Shortcuts.Command="View.AdjustPicture" Click="OnAdjustPictureClick" />
+                            </MenuItem>
                             <MenuItem Header="Save _Screenshot" c:Shortcuts.Command="View.Screenshot" Click="OnScreenshotClick" />
                             <MenuItem Header="_Open the Screenshots Folder" c:Shortcuts.Command="View.ScreenshotFolder" Click="OnScreenshotFolderClick" />
                             <Separator />

@@ -138,7 +138,7 @@ public sealed class DebuggerTests
         int[] after = core.Video.GetCompletedFrame().Int32Pixels.ToArray();
 
         int firstChange = Enumerable.Range(0, after.Length).First(i => after[i] != before[i]) / width;
-        Assert.Equal(pictureTop + 2 * 121, firstChange); // two rows of pixels for each line
+        Assert.Equal(pictureTop + 121, firstChange);
     }
 
     [Fact]

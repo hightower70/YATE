@@ -1,5 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="clr-namespace:YATE.AvaloniaHost.Views"
              xmlns:vm="clr-namespace:YATE.AvaloniaHost.ViewModels"
              x:DataType="vm:DisplayPaneViewModel"
              x:Class="YATE.AvaloniaHost.Views.EmulatorDisplayPane"
@@ -19,16 +20,16 @@
         <Grid>
             <Viewbox x:Name="Zoom" Stretch="None">
                 <Border x:Name="Surface"
-                        Width="640"
-                        Height="576"
+                        Width="642"
+                        Height="578"
                         HorizontalAlignment="Center"
                         VerticalAlignment="Center"
                         Background="{DynamicResource YateDisplaySurfaceBackgroundBrush}"
                         BorderBrush="{DynamicResource YateDisplaySurfaceBorderBrush}"
                         BorderThickness="1">
-                    <Image x:Name="DisplayImage"
-                           Source="{Binding VideoSource}"
-                           Stretch="Uniform" />
+                    <views:TvcScreen x:Name="DisplayImage"
+                                     Picture="{Binding Picture}"
+                                     Settings="{Binding PictureSettings}" />
                 </Border>
             </Viewbox>
             <Border HorizontalAlignment="Left"

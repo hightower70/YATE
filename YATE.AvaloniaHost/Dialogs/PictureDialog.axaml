@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="YATE.AvaloniaHost.Dialogs.PictureDialog"
+        Width="380"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="Adjust the Picture">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" Margin="16" RowSpacing="4">
+        <ComboBox x:Name="StyleBox" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" Margin="0,0,0,8">
+            <ComboBoxItem Content="Sharp" />
+            <ComboBoxItem Content="Scan lines" />
+            <ComboBoxItem Content="CRT TV" />
+        </ComboBox>
+        <TextBlock Grid.Row="1" Text="Scan lines" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="ScanLinesSlider" Grid.Row="1" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
+        <TextBlock Grid.Row="2" Text="Glow" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="GlowSlider" Grid.Row="2" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
+        <TextBlock Grid.Row="3" Text="Colour stripes" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="StripesSlider" Grid.Row="3" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
+        <TextBlock Grid.Row="4" Text="Curved screen" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="CurveSlider" Grid.Row="4" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
+        <TextBlock x:Name="NoShadersText"
+                   Grid.Row="5"
+                   Grid.ColumnSpan="2"
+                   Text="The CRT TV needs a graphics card. Here it shows only scan lines."
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource YateStatusTextBrush}" />
+        <StackPanel Grid.Row="6"
+                    Grid.ColumnSpan="2"
+                    Orientation="Horizontal"
+                    HorizontalAlignment="Right"
+                    Margin="0,8,0,0"
+                    Spacing="8">
+            <Button Classes="emulator-command" MinWidth="76" Content="Defaults" Click="OnDefaultsClick" />
+            <Button Classes="emulator-command" MinWidth="76" Content="Close" IsCancel="True" Click="OnCloseClick" />
+        </StackPanel>
+    </Grid>
+</Window>

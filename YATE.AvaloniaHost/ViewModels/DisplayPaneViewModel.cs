@@ -1,4 +1,6 @@
+using YATE.AvaloniaHost.Platform;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Platform;
 
 namespace YATE.AvaloniaHost.ViewModels;
 
@@ -7,14 +9,16 @@ public sealed class DisplayPaneViewModel : ViewModelBase
     public event System.EventHandler? VideoFrameUpdated;
     public event System.EventHandler<DisplayMouseInputEventArgs>? MouseInput;
 
-    private object? _videoSource;
+    private PictureSettings _pictureSettings = PictureSettings.Default;
     private bool _isMouseCaptureEnabled;
     private string? _notice;
 
-    public object? VideoSource
+    public TvcPicture Picture { get; } = new();
+
+    public PictureSettings PictureSettings
     {
-        get => _videoSource;
-        set => SetProperty(ref _videoSource, value);
+        get => _pictureSettings;
+        set => SetProperty(ref _pictureSettings, value);
     }
 
     public bool IsMouseCaptureEnabled
@@ -30,9 +34,9 @@ public sealed class DisplayPaneViewModel : ViewModelBase
         set => SetProperty(ref _notice, value);
     }
 
-    public void RefreshVideoSource()
+    public void ShowFrame(HostVideoFrame frame)
     {
-        OnPropertyChanged(nameof(VideoSource));
+        Picture.Update(frame);
         VideoFrameUpdated?.Invoke(this, System.EventArgs.Empty);
     }
 

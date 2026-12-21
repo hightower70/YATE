@@ -25,8 +25,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
     public const int MC6845RegisterCount = 18;
     public const int PaletteColorCount = 4;
     public const int Width = 640;
-    public const int Height = 576;
-    public const byte DimScanlineColorMultiplier = 192;
+    public const int Height = 288; // twice as high on the display
     public const int ScanlineVSyncBackPorch = 24;
     public const int PixelHSyncBackPorch = 130;
     private const int VideoMemoryAddressCount = 0x4000;
@@ -76,10 +75,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private readonly byte[] _registers = new byte[MC6845RegisterCount];
     private readonly byte[] _palettePorts = new byte[PaletteColorCount];
     private int _borderColor;
-    private int _dimBorderColor;
     private readonly int[] _paletteColors = new int[PaletteColorCount];
-    private readonly int[] _dimPaletteColors = new int[PaletteColorCount];
-    private readonly int[] _dimTvcColors;
     private readonly int[] _interruptMarkerScanlines = new int[MaxInterruptMarkerCount];
     private readonly PortableTvcInterrupt _interrupt;
 
@@ -119,7 +115,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _memory.VideoMemoryChanged += MarkVideoMemoryDirty;
         _memory.VideoMemoryConfigurationChanged += MarkVideoRegistersDirty;
 
-        _dimTvcColors = Array.ConvertAll(_tvcColors, ConvertDimScanlineColor);
         RegisterPorts(ports);
         InitializeDefaultRegisters();
         InitializeDefaultPalette();
@@ -469,7 +464,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private void RenderCurrentLine()
     {
         int frameLine = _scanlineIndex - ScanlineVSyncBackPorch;
-        int frameLineLength = Width;
 
         if (_scanlineIndex == ScanlineVSyncBackPorch)
         {
@@ -477,9 +471,9 @@ public sealed class PortableTvcVideo : IPortableTvcState
             _ma = ((_registers[MC6845_STARTADDRHI] & 0x3f) << 8) + _registers[MC6845_STARTADDRLO];
         }
 
-        if (frameLine < Height / 2)
+        if (frameLine < Height)
         {
-            RenderVisibleLine(frameLine, frameLineLength);
+            RenderVisibleLine(frameLine);
         }
     }
 
@@ -627,8 +621,8 @@ public sealed class PortableTvcVideo : IPortableTvcState
         int destX = _cachedFirstVisiblePixel;
         int destWidth = _cachedDisplayedCharacters * 8;
         int firstVisibleScanline = _cachedTotalVerticalLines - _cachedVsyncLinePosition;
-        int destY = (firstVisibleScanline - ScanlineVSyncBackPorch) * 2;
-        int destHeight = _cachedVisibleLineCount * 2;
+        int destY = firstVisibleScanline - ScanlineVSyncBackPorch;
+        int destHeight = _cachedVisibleLineCount;
         if (destWidth <= 0 || destHeight <= 0)
         {
             return;
@@ -668,17 +662,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
         return new M6845RegisterSnapshot(registers, _registerAddress);
     }
 
-    private void RenderVisibleLine(int frameLine, int frameLineLength)
+    private void RenderVisibleLine(int frameLine)
     {
         bool render = _renderThisFrame && _renderingEnabled;
         int lineStartVideoMemoryAddress = _ma;
-        int frameBufferPosition = frameLine * Width * 2;
+        int frameBufferPosition = frameLine * Width;
 
         if (_scanlineIndex < _cachedTotalVerticalLines - _cachedVsyncLinePosition || _scanlineIndex >= _cachedTotalVerticalLines - _cachedVsyncLinePosition + _cachedVisibleLineCount)
         {
             if (render)
             {
-                FillScanlinePair(frameBufferPosition, frameLineLength, Width, _borderColor, _dimBorderColor);
+                FillLine(frameBufferPosition, Width, _borderColor);
             }
 
             return;
@@ -687,7 +681,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         int pixelIndex = 0;
         if (render)
         {
-            FillScanlinePair(frameBufferPosition, frameLineLength, _cachedFirstVisiblePixel, _borderColor, _dimBorderColor);
+            FillLine(frameBufferPosition, _cachedFirstVisiblePixel, _borderColor);
             frameBufferPosition += _cachedFirstVisiblePixel;
             pixelIndex = _cachedFirstVisiblePixel;
         }
@@ -698,7 +692,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
         if (render)
         {
-            RenderDisplayBytes(ref frameBufferPosition, frameLineLength);
+            RenderDisplayBytes(ref frameBufferPosition);
         }
         else
         {
@@ -709,7 +703,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         pixelIndex = _cachedRightBorderStartPixel;
         if (render)
         {
-            FillScanlinePair(frameBufferPosition, frameLineLength, Width - pixelIndex, _borderColor, _dimBorderColor);
+            FillLine(frameBufferPosition, Width - pixelIndex, _borderColor);
         }
 
         HandleCursorInterrupt(frameLine, lineStartVideoMemoryAddress);
@@ -725,26 +719,23 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
     }
 
-    private void RenderDisplayBytes(ref int frameBufferPosition, int frameLineLength)
+    private void RenderDisplayBytes(ref int frameBufferPosition)
     {
         byte[] videoMemory = _memory.VisibleVideoMemory;
-        (uint[] pixels, int[] colors, int[] dimColors) = _graphicsModePort switch
+        (uint[] pixels, int[] colors) = _graphicsModePort switch
         {
-            0 => (s_graphics2Pixels, _paletteColors, _dimPaletteColors),
-            1 => (s_graphics4Pixels, _paletteColors, _dimPaletteColors),
-            _ => (s_graphics16Pixels, _tvcColors, _dimTvcColors)
+            0 => (s_graphics2Pixels, _paletteColors),
+            1 => (s_graphics4Pixels, _paletteColors),
+            _ => (s_graphics16Pixels, _tvcColors)
         };
 
         for (int characterIndex = 0; characterIndex < _cachedDisplayedCharacters; characterIndex++)
         {
             uint colorNumbers = pixels[videoMemory[GenerateAndIncrementVideoMemoryAddress() & 0x3fff]];
             Span<int> line = _framePixels.AsSpan(frameBufferPosition, 8);
-            Span<int> dimLine = _framePixels.AsSpan(frameBufferPosition + frameLineLength, 8);
             for (int i = 0; i < 8; i++)
             {
-                int color = (int)(colorNumbers >> (4 * i)) & 0x0f;
-                line[i] = colors[color];
-                dimLine[i] = dimColors[color];
+                line[i] = colors[(int)(colorNumbers >> (4 * i)) & 0x0f];
             }
 
             frameBufferPosition += 8;
@@ -790,7 +781,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
             return;
         }
 
-        _interruptMarkerScanlines[_interruptMarkerCount++] = frameLine * 2;
+        _interruptMarkerScanlines[_interruptMarkerCount++] = frameLine;
     }
 
     private static bool IsAddressInRenderedSpan(int startAddress, int endAddress, int address)
@@ -827,7 +818,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
     private void RenderLeftInterruptArrow(int scanline)
     {
-        for (int dy = -4; dy <= 4; dy++)
+        for (int dy = -2; dy <= 2; dy++)
         {
             int y = scanline + dy;
             if ((uint)y >= Height)
@@ -835,7 +826,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
                 continue;
             }
 
-            int width = 5 - Math.Abs(dy);
+            int width = 5 - 2 * Math.Abs(dy);
             int rowOffset = y * Width;
             for (int x = 0; x < width; x++)
             {
@@ -846,7 +837,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
     private void RenderRightInterruptArrow(int scanline)
     {
-        for (int dy = -4; dy <= 4; dy++)
+        for (int dy = -2; dy <= 2; dy++)
         {
             int y = scanline + dy;
             if ((uint)y >= Height)
@@ -854,7 +845,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
                 continue;
             }
 
-            int width = 5 - Math.Abs(dy);
+            int width = 5 - 2 * Math.Abs(dy);
             int rowOffset = y * Width;
             for (int x = 0; x < width; x++)
             {
@@ -908,7 +899,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private void UpdateBorderColor()
     {
         _borderColor = BorderColorRegisterToColor(_borderColorPort);
-        _dimBorderColor = ConvertDimScanlineColor(_borderColor);
     }
 
     private void UpdatePalette()
@@ -916,7 +906,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         for (int i = 0; i < PaletteColorCount; i++)
         {
             _paletteColors[i] = ColorRegisterToColor(_palettePorts[i]);
-            _dimPaletteColors[i] = ConvertDimScanlineColor(_paletteColors[i]);
         }
     }
 
@@ -934,21 +923,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         return table;
     }
 
-    private void FillScanlinePair(int position, int lineLength, int pixelCount, int color, int dimColor)
-    {
-        int normalScanlinePosition = position;
-        int dimScanlinePosition = position + lineLength;
-
-        for (int i = 0; i < pixelCount; i++)
-        {
-            _framePixels[normalScanlinePosition + i] = color;
-        }
-
-        for (int i = 0; i < pixelCount; i++)
-        {
-            _framePixels[dimScanlinePosition + i] = dimColor;
-        }
-    }
+    private void FillLine(int position, int pixelCount, int color) => _framePixels.AsSpan(position, pixelCount).Fill(color);
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private int GenerateAndIncrementVideoMemoryAddress()
@@ -996,16 +971,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         if ((register & 0x02) != 0) colorIndex |= 0x01;
 
         return _tvcColors[colorIndex];
-    }
-
-    [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static int ConvertDimScanlineColor(int color)
-    {
-        int retColor = color & unchecked((int)0xff000000);
-        retColor |= DimScanlineColorMultiplier * (color & 0x000000ff) / 256;
-        retColor |= (DimScanlineColorMultiplier * ((color >> 8) & 0x000000ff) / 256) << 8;
-        retColor |= (DimScanlineColorMultiplier * ((color >> 16) & 0x000000ff) / 256) << 16;
-        return retColor;
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

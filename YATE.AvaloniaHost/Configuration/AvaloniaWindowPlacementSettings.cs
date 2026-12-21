@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Xml.Linq;
+using YATE.AvaloniaHost.Platform;
 using Avalonia;
 using Avalonia.Controls;
 using Dock.Model.Core;
@@ -32,6 +33,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string LoadingElementName = "Loading";
     private const string ToolbarsElementName = "Toolbars";
     private const string VolumeElementName = "Volume";
+    private const string PictureElementName = "Picture";
     private const string LegacyUpmDiskImageEditorWindowElementName = "UpmDiskImageEditorWindow";
     private const string LegacyUpmDiskImageEditorElementName = "UpmDiskImageEditor";
     private const string AudioElementName = "Audio";
@@ -501,6 +503,47 @@ internal sealed class AvaloniaWindowPlacementSettings
         XElement root = GetOrCreateElement(document, RootElementName);
         XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
         GetOrCreateElement(general, VolumeElementName).Value = volume.ToString(CultureInfo.InvariantCulture);
+
+        Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
+        document.Save(_configFileName);
+    }
+
+    internal PictureSettings LoadPictureSettings()
+    {
+        PictureSettings standard = PictureSettings.Default;
+        try
+        {
+            XElement? picture = LoadOrCreateDocument()
+                .Element(RootElementName)?
+                .Element(EmulatorElementName)?
+                .Element(GeneralElementName)?
+                .Element(PictureElementName);
+
+            return new PictureSettings(
+                Enum.TryParse(picture?.Element("Style")?.Value, out PictureStyle style) && Enum.IsDefined(style) ? style : standard.Style,
+                Read("ScanLines", standard.ScanLines), Read("CrtScanLines", standard.CrtScanLines),
+                Read("Glow", standard.Glow), Read("Stripes", standard.Stripes), Read("Curve", standard.Curve));
+
+            int Read(string name, int value) => (int)Math.Clamp(ReadDouble(picture?.Element(name)?.Value, value), 0, 100);
+        }
+        catch
+        {
+            return standard;
+        }
+    }
+
+    internal void SavePictureSettings(PictureSettings settings)
+    {
+        XDocument document = LoadOrCreateDocument();
+        XElement root = GetOrCreateElement(document, RootElementName);
+        XElement general = GetOrCreateElement(GetOrCreateElement(root, EmulatorElementName), GeneralElementName);
+        GetOrCreateElement(general, PictureElementName).ReplaceNodes(
+            new XElement("Style", settings.Style),
+            new XElement("ScanLines", settings.ScanLines),
+            new XElement("CrtScanLines", settings.CrtScanLines),
+            new XElement("Glow", settings.Glow),
+            new XElement("Stripes", settings.Stripes),
+            new XElement("Curve", settings.Curve));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);

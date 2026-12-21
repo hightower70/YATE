@@ -1,6 +1,5 @@
 using Avalonia.Input;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Platform;
 using System.ComponentModel;
@@ -27,8 +26,8 @@ public partial class EmulatorDisplayPane : Avalonia.Controls.UserControl
         {
             Frame.Margin = Frame.BorderThickness = Surface.BorderThickness = default;
             Resources["YateDisplayOuterBackgroundBrush"] = Resources["YateDisplaySurfaceBackgroundBrush"] = Brushes.Black;
+            (Surface.Width, Surface.Height) = (640, 576);
             Zoom.Stretch = Stretch.Uniform;
-            RenderOptions.SetBitmapInterpolationMode(DisplayImage, BitmapInterpolationMode.HighQuality);
             Cursor = new Cursor(StandardCursorType.None);
         }
 

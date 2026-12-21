@@ -3,11 +3,11 @@ using YATE.Core.Platform;
 
 namespace YATE.Automation.Capture;
 
-/// <summary>The picture without the doubled, dimmed lines of the display: 640 x 288 pixels, border included.</summary>
+/// <summary>The picture of the TVC: 640 x 288 pixels, border included.</summary>
 public sealed class Screenshot
 {
     public const int Width = PortableTvcVideo.Width;
-    public const int Height = PortableTvcVideo.Height / 2;
+    public const int Height = PortableTvcVideo.Height;
 
     private static readonly string[] ColorNames =
     [
@@ -35,13 +35,8 @@ public sealed class Screenshot
     public static Screenshot Take(PortableTvcCore core)
     {
         HostVideoFrame frame = core.IsFrameBoundary ? core.Video.GetCompletedFrame() : core.RenderFrame();
-        var pixels = new int[Width * Height];
-        for (int y = 0; y < Height; y++)
-        {
-            Array.Copy(frame.Int32Pixels, 2 * y * Width, pixels, y * Width, Width);
-        }
 
-        return new Screenshot(pixels, Describe(core.Video));
+        return new Screenshot([.. frame.Int32Pixels], Describe(core.Video));
     }
 
     public byte[] ToPng() => PngWriter.Write(_pixels, Width, Height);

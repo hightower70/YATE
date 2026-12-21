@@ -13,6 +13,7 @@ using Avalonia.Threading;
 using YATE.Automation.Capture;
 using YATE.AvaloniaHost.Configuration;
 using YATE.AvaloniaHost.Dialogs;
+using YATE.AvaloniaHost.Platform;
 using YATE.AvaloniaHost.Views;
 using YATE.Core.Emulation.States;
 
@@ -30,6 +31,7 @@ public partial class MainWindow
     private readonly DispatcherTimer _noticeTimer = new() { Interval = TimeSpan.FromSeconds(2.5) };
     private string _programName = NoProgramName;
     private WindowState? _stateBeforeFullScreen;
+    private PictureDialog? _pictureDialog;
     private bool _isMuted;
     private bool _isNamingGame;
 
@@ -43,6 +45,7 @@ public partial class MainWindow
         VolumeSlider.Value = _windowPlacementSettings.LoadVolume();
         VolumeSlider.ValueChanged += (_, _) => ApplyVolume();
         ApplyVolume();
+        ApplyPicture(_windowPlacementSettings.LoadPictureSettings());
     }
 
     /// <summary>A message over the picture, because in the full screen there is no other place.</summary>
@@ -98,6 +101,74 @@ public partial class MainWindow
             change.GetNewValue<WindowState>() is WindowState.Normal or WindowState.Maximized)
         {
             LeaveFullScreen();
+        }
+    }
+
+    // --- Picture ------------------------------------------------------------------------------------
+
+    private void OnSharpPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.Sharp);
+
+    private void OnScanLinesPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.ScanLines);
+
+    private void OnCrtPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.Crt);
+
+    private void OnNextPictureClick(object? sender, RoutedEventArgs e) =>
+        ChoosePicture((PictureStyle)(((int)_displayPane.PictureSettings.Style + 1) % Enum.GetValues<PictureStyle>().Length));
+
+    private void ChoosePicture(PictureStyle style)
+    {
+        ChangePicture(_displayPane.PictureSettings with { Style = style });
+        ShowNotice(style switch
+        {
+            PictureStyle.Sharp => "Sharp picture",
+            PictureStyle.ScanLines => "Scan lines",
+            _ when TvcScreen.HasShaders => "CRT TV",
+            _ => "CRT TV needs a graphics card: only scan lines are shown"
+        });
+    }
+
+    private void OnAdjustPictureClick(object? sender, RoutedEventArgs e)
+    {
+        if (_pictureDialog is not null)
+        {
+            _pictureDialog.Activate();
+            return;
+        }
+
+        _pictureDialog = new PictureDialog(_displayPane.PictureSettings);
+        _pictureDialog.SettingsChanged += ApplyPicture;
+        _pictureDialog.Closed += (_, _) =>
+        {
+            _pictureDialog = null;
+            SavePicture();
+        };
+        _pictureDialog.Show(this);
+    }
+
+    private void ChangePicture(PictureSettings settings)
+    {
+        ApplyPicture(settings);
+        SavePicture();
+        _pictureDialog?.Show(settings);
+    }
+
+    private void ApplyPicture(PictureSettings settings)
+    {
+        _displayPane.PictureSettings = settings;
+        SharpPictureMenuItem.Icon = settings.Style == PictureStyle.Sharp ? "●" : null;
+        ScanLinesPictureMenuItem.Icon = settings.Style == PictureStyle.ScanLines ? "●" : null;
+        CrtPictureMenuItem.Icon = settings.Style == PictureStyle.Crt ? "●" : null;
+    }
+
+    private void SavePicture()
+    {
+        try
+        {
+            _windowPlacementSettings.SavePictureSettings(_displayPane.PictureSettings);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            UpdateDiagnosticsPanel($"Settings not saved: {ex.Message}");
         }
     }
 

@@ -43,7 +43,7 @@ public sealed class SavedGameTests : IDisposable
         Assert.Equal(save, Assert.Single(_store.GetSaves("Game")));
         byte[] picture = File.ReadAllBytes(save.PictureFile!);
         Assert.Equal(PortableTvcVideo.Width, BinaryPrimitives.ReadInt32BigEndian(picture.AsSpan(16)));
-        Assert.Equal(PortableTvcVideo.Height, BinaryPrimitives.ReadInt32BigEndian(picture.AsSpan(20)));
+        Assert.Equal(2 * PortableTvcVideo.Height, BinaryPrimitives.ReadInt32BigEndian(picture.AsSpan(20)));
     }
 
     [Fact]

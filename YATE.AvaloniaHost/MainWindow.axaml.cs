@@ -93,7 +93,6 @@ public partial class MainWindow : Window
     // ApplyExpansionSettingsToCore because SetInstalledExpansions creates fresh runtime instances.
     private readonly Dictionary<string, MenuItem> _expansionConfigMenuGroups = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, EventHandler> _expansionConfigChangedHandlers = new(StringComparer.OrdinalIgnoreCase);
-    private AvaloniaVideoPresenter? _videoPresenter;
     private int _videoDispatchPending;
     private int _statusDispatchPending;
     private bool _isRunning;
@@ -175,7 +174,6 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
         AddHandler(KeyUpEvent, OnPreviewKeyUp, RoutingStrategies.Tunnel);
         KeyDownEvent.AddClassHandler<HostWindow>(HandleShortcut, RoutingStrategies.Tunnel);
-        _videoPresenter = new AvaloniaVideoPresenter(_displayPane);
         ApplyTvcConfigurationToCore(_windowPlacementSettings.LoadTvcConfiguration());
         ApplyExpansionSettingsToCore(_windowPlacementSettings.LoadExpansionSettings());
         _session.ColdReset();
@@ -3019,7 +3017,7 @@ public partial class MainWindow : Window
             frame = _tvcCore.RenderFrame();
         }
 
-        _videoPresenter?.Present(frame);
+        _displayPane.ShowFrame(frame);
     }
 
     private void StartEmulation()
@@ -3045,7 +3043,7 @@ public partial class MainWindow : Window
         {
             try
             {
-                _videoPresenter?.Present(frame);
+                _displayPane.ShowFrame(frame);
                 Interlocked.Increment(ref _presentedVideoFrames);
             }
             finally
