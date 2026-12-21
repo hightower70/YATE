@@ -50,7 +50,7 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Equal(
             [
                 "audio", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
-                "memory_picture", "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
+                "memory_picture", "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text", "video"
             ],
             tools.Select(tool => tool.Name).Order());
         Assert.All(tools, tool => Assert.NotEmpty(tool.Description));
@@ -373,6 +373,18 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Contains("prog.c:4", await Text("step", ("line", true)));
         Assert.Contains("prog.c:5", await Text("step", ("line", true)));
         Assert.Contains("_main", await Text("symbols"));
+    }
+
+    [Fact]
+    public async Task A_video_records_while_the_machine_runs()
+    {
+        Assert.Contains("Not recording", await Text("video"));
+        Assert.Contains("Recording", await Text("video", ("action", "start"), ("path", "clip.mp4")));
+        await Text("run", ("frames", 50));
+        Assert.Contains("Recording", await Text("video"));
+        Assert.Contains("1.0 s", await Text("video", ("action", "stop")));
+        Assert.True(new FileInfo(Path.Combine(_folder.Path, "clip.mp4")).Length > 1000);
+        Assert.Contains("Nothing is being recorded", ErrorText(await Call("video", ("action", "stop"))));
     }
 
     private async Task<CallToolResult> Call(string tool, params (string Name, object Value)[] arguments) =>

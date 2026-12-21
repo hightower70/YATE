@@ -50,6 +50,9 @@ const string Usage =
       --save-state <file>   Save the machine at the end, to go on from there with yate run.
       --screenshot <png>    Save the picture at the end.
       --wav <wav>           Save the sound.
+      --video <mp4>         Record the run as an MP4 video (H.264 and AAC), in the machine's time.
+      --encoder <name>      auto (default: ffmpeg if found, else Windows' own encoders), ffmpeg or windows.
+      --ffmpeg <file>       The ffmpeg to use; otherwise YATE_FFMPEG, beside yate, or the PATH.
       --text                Print the text screen at the end.
       --notes               Print the notes that were heard.
 
@@ -129,9 +132,16 @@ async Task<int> RunAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette", "--debug-info"],
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette", "--debug-info", "--video", "--encoder", "--ffmpeg"],
         ["--text", "--notes", "--clock-stretching", "--profile"]);
     int frames = options.GetNumber("--frames", 250);
+    VideoEncoderKind encoder = options.Get("--encoder") switch
+    {
+        null or "auto" => VideoEncoderKind.Automatic,
+        "ffmpeg" => VideoEncoderKind.Ffmpeg,
+        "windows" => VideoEncoderKind.Windows,
+        { } other => throw new UsageException($"--encoder is auto, ffmpeg or windows, not {other}.")
+    };
     using TvcMachine? machine = await CreateMachineAsync(options, options.RequiredFile);
     if (machine is null)
     {
@@ -140,12 +150,21 @@ async Task<int> RunAsync(string[] arguments)
 
     machine.Debugger.IsProfiling = options.Has("--profile");
 
+    using VideoRecorder? video = options.Get("--video") is { } mp4
+        ? VideoRecorder.Start(machine.Session, mp4, encoder, options.Get("--ffmpeg"))
+        : null;
+
     // Typed keys go in while the machine runs, so --until also works during them.
     machine.Session.TypeKeys(KeyboardText.Parse((options.Get("--type") ?? string.Empty).Replace("\\n", "\n")));
     DebugStop stop = options.Get("--until") is { } until
         ? machine.Session.RunTo(machine.ParseAddress(until), (ulong)frames * TvcMachine.TStatesPerFrame, cancellation.Token)
         : machine.Session.RunFrames(frames, cancellation.Token);
     cancellation.Token.ThrowIfCancellationRequested();
+    if (video is not null)
+    {
+        video.Stop();
+        Console.WriteLine($"{video.Path}: {video.Duration.TotalSeconds:0.0} s, {video.EncoderName}");
+    }
 
     if (options.Get("--screenshot") is { } picture)
     {

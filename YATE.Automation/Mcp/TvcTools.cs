@@ -38,6 +38,7 @@ public sealed partial class TvcTools : IDisposable
     private readonly TvcMachine _machine;
     private BuildResult? _build;
     private Screenshot? _lastScreenshot;
+    private VideoRecorder? _video;
 
     /// <summary>Tools with a machine of their own.</summary>
     public TvcTools(Workspace workspace, IReadOnlyList<IProjectType> projectTypes, BuildOptions buildOptions)
@@ -457,6 +458,47 @@ public sealed partial class TvcTools : IDisposable
         return [new TextContentBlock { Text = text }, ImageContentBlock.FromBytes(png, "image/png")];
     }, cancellationToken);
 
+    [McpServerTool(Name = "video")]
+    [Description("Records the picture and sound into an MP4 file (H.264, AAC) while the machine runs, in the machine's time, for people to watch. start begins, stop writes the file, status tells how long it is. Uses ffmpeg if found, otherwise Windows' encoders.")]
+    public Task<string> Video(
+        [Description("start, stop or status")] string action = "status",
+        [Description("The .mp4 file, for start")] string? path = null,
+        CancellationToken cancellationToken = default) => GuardAsync(async () =>
+    {
+        switch (action)
+        {
+            case "start":
+                if (_video is not null)
+                {
+                    throw new InvalidOperationException($"Already recording {_video.Path}; stop first.");
+                }
+
+                string file = _workspace.Resolve(path ?? throw new ArgumentException("Give the .mp4 file as path."));
+                if (!Path.GetExtension(file).Equals(".mp4", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw new ArgumentException("The file must be a .mp4 file.");
+                }
+
+                _video = VideoRecorder.Start(_machine.Session, file);
+                return $"Recording {file} with {_video.EncoderName}. Run the machine, then stop.";
+            case "stop":
+                VideoRecorder video = _video ?? throw new InvalidOperationException("Nothing is being recorded.");
+                _video = null;
+                using (video)
+                {
+                    await Task.Run(video.Stop, cancellationToken).ConfigureAwait(false);
+                }
+
+                return $"Wrote {video.Path}: {video.Duration.TotalSeconds:0.0} s of the machine's time, {new FileInfo(video.Path).Length / 1024} KiB.";
+            case "status":
+                return _video is null
+                    ? $"Not recording. It would use {VideoRecorder.DescribeEncoder()}."
+                    : $"Recording {_video.Path}: {_video.Duration.TotalSeconds:0.0} s" + (_video.Error is { } error ? $"; the encoder failed: {error.Message}" : ".");
+            default:
+                throw new ArgumentException("action is start, stop or status.");
+        }
+    }, cancellationToken);
+
     [McpServerTool(Name = "screen_text", ReadOnly = true)]
     [Description("The 64 x 24 characters of BASIC's screen editor. Text that a program draws itself is only in the screenshot.")]
     public Task<string> ScreenText(CancellationToken cancellationToken = default) =>
@@ -657,6 +699,7 @@ public sealed partial class TvcTools : IDisposable
     public void Dispose()
     {
         ReleaseJoysticks();
+        _video?.Dispose();
         _machine.Dispose();
     }
 

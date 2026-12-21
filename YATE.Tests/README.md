@@ -45,6 +45,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `McpTests` | The MCP server through a real client, with a complete write, debug and check session |
 | `CompilerDebugInfoTests` | Source lines and symbols from real SDCC (.noi, .cdb, .map) and z88dk (.map) output; stepping a program by its C lines in the monitor |
 | `TvPictureTests` | The PAL TV and black and white TV signal path on the processor: a plain colour comes through, colour smears wider than brightness, a black and white set's dots, no colour with the switch on black and white, the delay line against a hue error, port 59h |
+| `VideoRecordingTests` | MP4 recording with Windows' encoders and with ffmpeg (when YATE_FFMPEG or the PATH has one): the tracks, size, frame rate and length read from the file; the picture's lines and video colours |
 | `FrameBlendingTests` | Blending the two frames around each refresh: even steps at 60, 75 and 144 Hz with late frames, no blending at 50 and 100 Hz, sharpness, a stopped machine, mixing in light |
 | `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client |
 | `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, pausing, files, states, connections |

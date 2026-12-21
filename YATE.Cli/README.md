@@ -26,6 +26,12 @@ A program finds its other parts beside its file, also inside the same ZIP file o
 
 The emulator runs as fast as it can, and the same input always gives the same result.
 
+## Videos
+
+`yate run game.cas --frames 1500 --video game.mp4` records the run as an MP4 file (H.264 and AAC) that plays in browsers, players and on video sites. It is in the machine's time, so its speed is right however fast `yate` runs. The picture is the machine's pixels at the TV's 4:3 aspect, 1536 × 1152 (every line four times), without the window's picture styles. In the window it is View > Record Video (Ctrl+F12), into the Videos folder; for a language model the `video` tool.
+
+YATE encodes with ffmpeg when it finds one: `--ffmpeg <file>`, the `YATE_FFMPEG` variable, `ffmpeg` beside YATE or in its `ffmpeg` folder, then the PATH. Otherwise, on Windows, it uses Windows' own encoders, which need nothing installed but make larger files (16 Mbit/s). On Linux and macOS install ffmpeg (`apt install ffmpeg`, `brew install ffmpeg`). `--encoder ffmpeg|windows` chooses one. If ffmpeg fails, its messages stay in `game.mp4.ffmpeg.log`.
+
 ## With a language model
 
 `yate mcp` is started by the MCP client and talks to it over standard input and output. For Claude Code:
@@ -48,6 +54,7 @@ To watch a model work, or to use the machine together, let it use the emulator w
 | `profile` | Where the time goes, by routine, source line or instruction |
 | `memory_picture` | Memory as graphics: hidden video pages, sprites, character sets |
 | `port_log` | Every IN and OUT with its time, raster position and meaning |
+| `video` | Record the picture and sound into an MP4 file for people to watch |
 | `tape` | The tape recorder with the real signal, from CAS, TTP and WAV files |
 | `type_text`, `press_keys`, `joystick` | Input, timed in emulated frames |
 | `machine`, `guide` | Power, ROM, model; the programming guide `TVCskill.md` |

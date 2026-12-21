@@ -55,6 +55,7 @@ public sealed class ShortcutMap
         ["View.FullScreen"] = "Alt+Enter",
         ["View.Screenshot"] = "F12",
         ["View.NextPicture"] = "Shift+F12",
+        ["View.RecordVideo"] = "Ctrl+F12",
         [ToggleBreakpoint] = "F9",
         [RunToCaret] = "Ctrl+F10",
         [FollowAddress] = "Enter",

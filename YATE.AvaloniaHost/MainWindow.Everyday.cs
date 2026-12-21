@@ -32,6 +32,7 @@ public partial class MainWindow
     private string _programName = NoProgramName;
     private WindowState? _stateBeforeFullScreen;
     private PictureDialog? _pictureDialog;
+    private VideoRecorder? _video;
     private bool _isMuted;
     private bool _isNamingGame;
 
@@ -221,6 +222,73 @@ public partial class MainWindow
     private static string ScreenshotFolder => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), "YATE");
 
     private void OnScreenshotClick(object? sender, RoutedEventArgs e) => TakeScreenshot();
+
+    private static string VideoFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) is { Length: > 0 } videos ? videos : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+        "YATE");
+
+    private async void OnVideoFolderClick(object? sender, RoutedEventArgs e) => await OpenFolderAsync(VideoFolder);
+
+    private async void OnRecordVideoClick(object? sender, RoutedEventArgs e)
+    {
+        if (_video is null)
+        {
+            StartVideo();
+        }
+        else
+        {
+            await StopVideoAsync();
+        }
+    }
+
+    private void StartVideo()
+    {
+        try
+        {
+            string time = DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss", CultureInfo.InvariantCulture);
+            string path = Path.Combine(VideoFolder, $"{SavedGameStore.ToFileName(_programName)} {time}");
+            string file = path + ".mp4";
+            for (int i = 2; File.Exists(file); i++)
+            {
+                file = $"{path} ({i}).mp4";
+            }
+
+            _video = VideoRecorder.Start(_session, file);
+            RecordVideoMenuItem.Header = "Stop _Recording the Video";
+            RecordVideoMenuItem.Icon = "●";
+            ShowNotice($"Recording the video with {_video.EncoderName.Split(" (")[0]}");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            ShowNotice($"No video: {ex.Message}");
+        }
+    }
+
+    private async Task StopVideoAsync()
+    {
+        if (_video is not { } video)
+        {
+            return;
+        }
+
+        _video = null;
+        RecordVideoMenuItem.Header = "_Record Video";
+        RecordVideoMenuItem.Icon = null;
+        ShowNotice("Writing the video...");
+        try
+        {
+            await Task.Run(video.Stop);
+            ShowNotice($"Video: {Path.GetFileName(video.Path)}, {video.Duration.TotalSeconds:0.0} s");
+        }
+        catch (IOException ex)
+        {
+            ShowNotice(ex.Message);
+        }
+        finally
+        {
+            video.Dispose();
+        }
+    }
 
     private async void OnScreenshotFolderClick(object? sender, RoutedEventArgs e) => await OpenFolderAsync(ScreenshotFolder);
 

@@ -1645,6 +1645,7 @@ public partial class MainWindow : Window
         _displayPane.MouseInput -= OnDisplayMouseInput;
         _languageModel.Shutdown();
         _remoteDebug.Shutdown();
+        _video?.Dispose(); // writes the file
         _session.Dispose();
         _tvcCore.Printer.StopLogging();
         lock (_coreLock)

@@ -216,6 +216,9 @@
                             </MenuItem>
                             <MenuItem Header="Save _Screenshot" c:Shortcuts.Command="View.Screenshot" Click="OnScreenshotClick" />
                             <MenuItem Header="_Open the Screenshots Folder" c:Shortcuts.Command="View.ScreenshotFolder" Click="OnScreenshotFolderClick" />
+                            <MenuItem x:Name="RecordVideoMenuItem" Header="_Record Video" c:Shortcuts.Command="View.RecordVideo" Click="OnRecordVideoClick"
+                                      ToolTip.Tip="Records the machine's picture and sound into an MP4 file in the Videos folder, until chosen again" />
+                            <MenuItem Header="Open the _Videos Folder" c:Shortcuts.Command="View.VideoFolder" Click="OnVideoFolderClick" />
                             <Separator />
                             <MenuItem Header="Tool_bars">
                                 <MenuItem x:Name="EmulationToolbarMenuItem" Header="_Emulation" c:Shortcuts.Command="Toolbar.Emulation" />
