@@ -19,11 +19,12 @@ public static class AvaloniaSetupCatalogFactory
 
     public static AvaloniaSetupCatalog Create(
         IReadOnlyList<AvaloniaExpansionPluginDescriptor> plugins,
-        AvaloniaExpansionSettings expansionSettings)
+        AvaloniaExpansionSettings expansionSettings,
+        AvaloniaSetupModuleInfo? emulatorModule = null)
     {
         AvaloniaSetupCatalog catalog = new();
 
-        catalog.AddModule(new AvaloniaSetupModuleInfo(
+        catalog.AddModule(emulatorModule ?? new AvaloniaSetupModuleInfo(
             "Emulator",
             module: null,
             new AvaloniaSetupPageInfo[]

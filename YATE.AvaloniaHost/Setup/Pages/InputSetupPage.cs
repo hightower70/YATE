@@ -34,14 +34,16 @@ public sealed partial class InputSetupPage : AvaloniaSetupPageBase
         if (DataContext is not InputSetupViewModel)
         {
             var inputConfig = _settings.LoadInputConfiguration();
-            var viewModel = CreateViewModel(inputConfig);
-            _viewModel = viewModel;
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            DataContext = viewModel;
-
-            // Start joystick update loop for live feedback
-            StartJoystickUpdate();
+            DataContext = CreateViewModel(inputConfig);
         }
+
+        _viewModel = (InputSetupViewModel)DataContext;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        ResetJoystickDevice(1, _viewModel.Joystick1Controller);
+        ResetJoystickDevice(2, _viewModel.Joystick2Controller);
+
+        // Start joystick update loop for live feedback
+        StartJoystickUpdate();
     }
 
     public override void OnSetupPageDeactivating(AvaloniaSetupPageContext context)
@@ -122,8 +124,6 @@ public sealed partial class InputSetupPage : AvaloniaSetupPageBase
             viewModel.Joystick1FireThreshold = js1.FireThreshold;
             viewModel.Joystick1AccelerationChannel = (HostJoystickChannel)js1.AccelerationChannel;
             viewModel.Joystick1AccelerationThreshold = js1.AccelerationThreshold;
-
-            ResetJoystickDevice(1, viewModel.Joystick1Controller);
         }
 
         // Load Joystick 2 settings
@@ -143,8 +143,6 @@ public sealed partial class InputSetupPage : AvaloniaSetupPageBase
             viewModel.Joystick2FireThreshold = js2.FireThreshold;
             viewModel.Joystick2AccelerationChannel = (HostJoystickChannel)js2.AccelerationChannel;
             viewModel.Joystick2AccelerationThreshold = js2.AccelerationThreshold;
-
-            ResetJoystickDevice(2, viewModel.Joystick2Controller);
         }
 
         return viewModel;

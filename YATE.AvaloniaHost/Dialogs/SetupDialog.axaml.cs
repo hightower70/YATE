@@ -18,6 +18,7 @@ public partial class SetupDialog : Window
     private IReadOnlyList<AvaloniaExpansionPluginDescriptor> _plugins = Array.Empty<AvaloniaExpansionPluginDescriptor>();
     private AvaloniaExpansionSettings _expansionSettings = AvaloniaExpansionSettings.Default;
     private AvaloniaSetupCatalog _catalog;
+    private readonly List<AvaloniaSetupTreeItem> _openedItems = new();
     private AvaloniaSetupTreeItem? _activeItem;
     private WindowPlacement _normalWindowPlacement = WindowPlacement.SetupDialogDefault;
 
@@ -49,13 +50,13 @@ public partial class SetupDialog : Window
     {
         if (DataContext is SetupDialogViewModel viewModel && viewModel.RootItems.Count > 0)
         {
-            ChangeSetupPage(viewModel.RootItems[0], commitChanges: false);
+            ChangeSetupPage(viewModel.RootItems[0]);
         }
     }
 
     private void OnClosing(object? sender, WindowClosingEventArgs e)
     {
-        ChangeSetupPage(null, commitChanges: false);
+        ChangeSetupPage(null);
         SaveWindowPlacement();
         SaveSplitterPlacement();
     }
@@ -127,52 +128,77 @@ public partial class SetupDialog : Window
     {
         if (SetupTree.SelectedItem is AvaloniaSetupTreeItem item)
         {
-            ChangeSetupPage(item, commitChanges: false);
+            ChangeSetupPage(item);
         }
     }
 
-    private void ChangeSetupPage(AvaloniaSetupTreeItem? newItem, bool commitChanges)
+    private void ChangeSetupPage(AvaloniaSetupTreeItem? newItem)
     {
-        Control? oldPage = SetupPageHost.Content as Control;
-        Control? newPage = newItem?.Page.Page;
-
-        if (oldPage is not null && newPage is not null && oldPage.GetType() == newPage.GetType())
+        if (newItem is not null && newItem.Page == _activeItem?.Page)
         {
             return;
         }
 
+        AvaloniaSetupTreeItem? oldItem = _activeItem;
         SetupPageHost.Content = null;
-
-        object? oldModule = _activeItem?.Module.Module;
-        object? newModule = newItem?.Module.Module ?? oldModule;
-        IDictionary<string, string>? moduleSettings = newItem?.Module.Settings ?? _activeItem?.Module.Settings;
-        AvaloniaSetupPageContext context = new(this, oldPage, newPage, newModule, commitChanges, RestartRequired, moduleSettings, _hostServices);
-
-        if (oldPage is IAvaloniaSetupPage oldSetupPage)
+        _activeItem = null;
+        if (oldItem is not null)
         {
-            oldSetupPage.OnSetupPageDeactivating(context);
-            RestartRequired = RestartRequired || context.RestartRequired;
+            NotifyPage(oldItem, oldItem, newItem, isActivating: false);
+        }
+
+        if (newItem is null)
+        {
+            return;
         }
 
         _activeItem = newItem;
+        if (_openedItems.All(item => item.Page != newItem.Page))
+        {
+            _openedItems.Add(newItem);
+        }
 
-        if (newPage is null)
+        NotifyPage(newItem, oldItem, newItem, isActivating: true);
+        SetupPageHost.Content = newItem.Page.Page;
+    }
+
+    /// <summary>Every page gets the settings of its own module.</summary>
+    private void NotifyPage(AvaloniaSetupTreeItem item, AvaloniaSetupTreeItem? oldItem, AvaloniaSetupTreeItem? newItem, bool isActivating, bool commitChanges = false)
+    {
+        if (item.Page.Page is not IAvaloniaSetupPage page)
         {
             return;
         }
 
-        if (newPage is IAvaloniaSetupPage newSetupPage)
+        AvaloniaSetupPageContext context = new(this, oldItem?.Page.Page, newItem?.Page.Page, item.Module.Module, commitChanges, RestartRequired, item.Module.Settings, _hostServices);
+        if (isActivating)
         {
-            newSetupPage.OnSetupPageActivating(context);
-            RestartRequired = RestartRequired || context.RestartRequired;
+            page.OnSetupPageActivating(context);
+        }
+        else
+        {
+            page.OnSetupPageDeactivating(context);
         }
 
-        SetupPageHost.Content = newPage;
+        RestartRequired = RestartRequired || context.RestartRequired;
+    }
+
+    /// <summary>The open page gives its changes to its module.</summary>
+    private void StoreOpenPage()
+    {
+        AvaloniaSetupTreeItem? item = _activeItem;
+        ChangeSetupPage(null);
+        ChangeSetupPage(item);
     }
 
     private void OnOkClick(object? sender, RoutedEventArgs e)
     {
-        ChangeSetupPage(null, commitChanges: true);
+        ChangeSetupPage(null);
+        foreach (AvaloniaSetupTreeItem item in _openedItems)
+        {
+            NotifyPage(item, item, null, isActivating: false, commitChanges: true);
+        }
+
         _expansionSettings = CaptureExpansionSettings();
         _settings.SaveExpansionSettings(_expansionSettings);
         Close(true);
@@ -180,12 +206,13 @@ public partial class SetupDialog : Window
 
     private void OnCancelClick(object? sender, RoutedEventArgs e)
     {
-        ChangeSetupPage(null, commitChanges: false);
+        ChangeSetupPage(null);
         Close(false);
     }
 
     private async void OnAddExpansionClick(object? sender, RoutedEventArgs e)
     {
+        StoreOpenPage();
         _expansionSettings = CaptureExpansionSettings();
         var dialog = new AddExpansionDialog(_plugins, _expansionSettings);
         if (await dialog.ShowDialog<bool?>(this) != true || dialog.SelectedExpansion is null)
@@ -216,6 +243,7 @@ public partial class SetupDialog : Window
 
     private void OnRemoveExpansionClick(object? sender, RoutedEventArgs e)
     {
+        StoreOpenPage();
         _expansionSettings = CaptureExpansionSettings();
         if (SetupTree.SelectedItem is not AvaloniaSetupTreeItem selectedItem ||
             selectedItem.Module.Module is not AvaloniaExpansionPluginDescriptor selectedExpansion)
@@ -243,7 +271,7 @@ public partial class SetupDialog : Window
             rememberedExpansions.Add(removedExpansion);
         }
 
-        ChangeSetupPage(null, commitChanges: false);
+        ChangeSetupPage(null);
         _expansionSettings = new AvaloniaExpansionSettings(activeExpansions, rememberedExpansions);
         RestartRequired = true;
         RebuildSetupTree();
@@ -256,11 +284,14 @@ public partial class SetupDialog : Window
             return;
         }
 
-        _catalog = AvaloniaSetupCatalogFactory.Create(_plugins, _expansionSettings);
+        // The pages of the emulator stay, with their changes. The cards get theirs from the captured settings.
+        AvaloniaSetupModuleInfo emulator = _catalog.Modules[0];
+        _openedItems.RemoveAll(item => item.Module != emulator);
+        _catalog = AvaloniaSetupCatalogFactory.Create(_plugins, _expansionSettings, emulator);
         viewModel.ReplaceCatalog(_catalog);
         if (viewModel.RootItems.Count > 0)
         {
-            ChangeSetupPage(viewModel.RootItems[0], commitChanges: false);
+            ChangeSetupPage(viewModel.RootItems[0]);
         }
     }
 

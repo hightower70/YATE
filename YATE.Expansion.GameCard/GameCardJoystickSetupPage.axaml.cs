@@ -28,25 +28,20 @@ public partial class GameCardJoystickSetupPage : AvaloniaSetupPageBase
         _originalSettings = new Dictionary<string, string>(context.ModuleSettings, StringComparer.OrdinalIgnoreCase);
         _joystickInput = context.HostServices?.JoystickInput;
 
-        if (DataContext is not GameCardJoystickSetupViewModel && _joystickInput is not null)
+        if (DataContext is not GameCardJoystickSetupViewModel)
         {
-            var viewModel = GameCardJoystickSetupViewModel.FromSettings(
+            DataContext = GameCardJoystickSetupViewModel.FromSettings(
                 context.ModuleSettings,
-                _joystickInput.GetAvailableJoysticks());
-
-            _viewModel = viewModel;
-            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
-            DataContext = viewModel;
-
-            ResetJoystickDevice(3, viewModel.Joystick3Controller);
-            ResetJoystickDevice(4, viewModel.Joystick4Controller);
-            StartJoystickUpdate();
+                _joystickInput?.GetAvailableJoysticks() ?? Array.Empty<HostJoystickInfo>());
         }
-        else if (DataContext is not GameCardJoystickSetupViewModel)
+
+        _viewModel = (GameCardJoystickSetupViewModel)DataContext;
+        _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        if (_joystickInput is not null)
         {
-            var viewModel = GameCardJoystickSetupViewModel.FromSettings(context.ModuleSettings, Array.Empty<HostJoystickInfo>());
-            DataContext = viewModel;
-            _viewModel = viewModel;
+            ResetJoystickDevice(3, _viewModel.Joystick3Controller);
+            ResetJoystickDevice(4, _viewModel.Joystick4Controller);
+            StartJoystickUpdate();
         }
     }
 
