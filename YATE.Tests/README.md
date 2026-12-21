@@ -12,6 +12,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 |---|---|
 | `BootTests` | Every ROM boots to BASIC; a typed command runs |
 | `RegressionTests` | Exact fingerprints of memory, picture, sound and time; two identical runs match |
+| `HardwareTests` | Interrupt mode 2, readable 6845 registers, ports with several addresses, the sound interrupt |
 | `SoundTests` | Tone frequency, silence at the prompt |
 | `ProgramFileTests` | A BASIC program through a CAS file and back |
 | `Z80ExerciserTests` | ZEXDOC and ZEXALL, 67 instruction groups each |

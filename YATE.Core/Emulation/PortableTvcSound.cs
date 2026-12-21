@@ -8,7 +8,11 @@ public sealed class PortableTvcSound : IPortableTvcState
     public const int DefaultSampleRate = 44_100;
     private const int PitchDivisor = 0x1000;
 
-    private const int CounterOverflowValue = 0x0fff;
+    private const int CounterOverflowValue = PitchDivisor;
+
+    /// <summary>With this pitch the generator stands still, without tone and interrupts.</summary>
+    private const int StopPitch = 0x0fff;
+
     private const int PostscalerOverflowValue = 0x0010;
     private const int DefaultVolume = 127;
 
@@ -229,18 +233,17 @@ public sealed class PortableTvcSound : IPortableTvcState
         UpdateInterruptDue();
     }
 
-    private ulong InterruptPeriod => (ulong)Math.Max(1, (CounterOverflowValue - _register) * PostscalerOverflowValue);
+    private ulong InterruptPeriod => (ulong)((CounterOverflowValue - _register) * PostscalerOverflowValue);
 
     private void UpdateInterruptDue() =>
-        InterruptDue = (_port05 & 0x20) != 0 ? _interruptTimestamp + InterruptPeriod : ulong.MaxValue;
+        InterruptDue = (_port05 & 0x20) != 0 && _register != StopPitch ? _interruptTimestamp + InterruptPeriod : ulong.MaxValue;
 
     private void PortWrite04H(ushort address, byte data)
     {
         AdvanceTo(_getCpuTicks());
 
         _port04 = data;
-        _register = (_register & 0x0f00) | data;
-        UpdateInterruptDue();
+        SetPitch((_register & 0x0f00) | data);
     }
 
     private void PortWrite05H(ushort address, byte data)
@@ -248,7 +251,17 @@ public sealed class PortableTvcSound : IPortableTvcState
         AdvanceTo(_getCpuTicks());
 
         _port05 = data;
-        _register = (_register & 0x00ff) | ((data << 8) & 0x0f00);
+        SetPitch((_register & 0x00ff) | ((data << 8) & 0x0f00));
+    }
+
+    private void SetPitch(int pitch)
+    {
+        if (_register == StopPitch && pitch != StopPitch)
+        {
+            _interruptTimestamp = _getCpuTicks(); // the counter starts again
+        }
+
+        _register = pitch;
         UpdateInterruptDue();
     }
 
@@ -283,7 +296,7 @@ public sealed class PortableTvcSound : IPortableTvcState
 
         while (_counter >= CounterOverflowValue)
         {
-            if (_register == CounterOverflowValue)
+            if (_register == StopPitch)
             {
                 _counter = 0;
             }

@@ -38,6 +38,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
     private static readonly int[] s_videoMemoryAddressLookup = BuildVideoMemoryAddressLookup();
 
+    // The colour numbers of the eight pixels of every byte, four bits each, the leftmost pixel lowest. They index the
+    // palette, or in 16 colours the machine's own colours, so a changed palette leaves them as they are.
+    private static readonly uint[] s_graphics2Pixels = BuildPixelTable((data, pixel) => data >> (7 - pixel) & 1);
+    private static readonly uint[] s_graphics4Pixels = BuildPixelTable((data, pixel) =>
+        (data >> (3 - pixel / 2) & 1) << 1 | (data >> (7 - pixel / 2) & 1));
+    private static readonly uint[] s_graphics16Pixels = BuildPixelTable((data, pixel) =>
+    {
+        int bits = pixel < 4 ? data >> 1 : data; // intensity, green, red and blue in bits 6, 4, 2 and 0
+        return (bits >> 6 & 1) << 3 | (bits >> 4 & 1) << 2 | (bits >> 2 & 1) << 1 | (bits & 1);
+    });
+
     private readonly int[] _tvcColors =
     {
         unchecked((int)0xff000000), unchecked((int)0xff000080), unchecked((int)0xff800000), unchecked((int)0xff800080),
@@ -66,20 +77,9 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private readonly byte[] _palettePorts = new byte[PaletteColorCount];
     private int _borderColor;
     private int _dimBorderColor;
-    private int _graphics2Color0;
-    private int _graphics2Color1;
-    private int _graphics2DimColor0;
-    private int _graphics2DimColor1;
-    private readonly int[] _graphics4Colors = new int[32];
-    private readonly int[] _graphics4DimColors = new int[32];
-    private readonly int[] _graphics16Colors = new int[128];
-    private readonly int[] _graphics16DimColors = new int[128];
-    private readonly int[,] _graphics2BytePixels = new int[256, 8];
-    private readonly int[,] _graphics2DimBytePixels = new int[256, 8];
-    private readonly int[,] _graphics4BytePixels = new int[256, 8];
-    private readonly int[,] _graphics4DimBytePixels = new int[256, 8];
-    private readonly int[,] _graphics16BytePixels = new int[256, 8];
-    private readonly int[,] _graphics16DimBytePixels = new int[256, 8];
+    private readonly int[] _paletteColors = new int[PaletteColorCount];
+    private readonly int[] _dimPaletteColors = new int[PaletteColorCount];
+    private readonly int[] _dimTvcColors;
     private readonly int[] _interruptMarkerScanlines = new int[MaxInterruptMarkerCount];
     private readonly PortableTvcInterrupt _interrupt;
 
@@ -119,7 +119,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _memory.VideoMemoryChanged += MarkVideoMemoryDirty;
         _memory.VideoMemoryConfigurationChanged += MarkVideoRegistersDirty;
 
-        FillColorCache();
+        _dimTvcColors = Array.ConvertAll(_tvcColors, ConvertDimScanlineColor);
         RegisterPorts(ports);
         InitializeDefaultRegisters();
         InitializeDefaultPalette();
@@ -324,13 +324,9 @@ public sealed class PortableTvcVideo : IPortableTvcState
         ports.AddPortWriter(0x63, (_, data) => SetPalettePort(3, data));
         ports.AddPortWriter(0x70, (_, data) =>
         {
-            byte registerAddress = (byte)(data & 0x1f);
-            if (_registerAddress != registerAddress)
-            {
-                _registerAddress = registerAddress;
-                MarkVideoRegistersDirty();
-            }
+            _registerAddress = (byte)(data & 0x1f); // changes nothing in the picture
         });
+        ports.AddPortReader(0x71, PortRead71H);
         ports.AddPortWriter(0x71, (_, data) =>
         {
             if (_registerAddress < _registers.Length && _registers[_registerAddress] != data)
@@ -339,6 +335,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
                 MarkVideoRegistersDirty();
             }
         });
+    }
+
+    /// <summary>Only the cursor and light pen registers of an MC6845 can be read. The TVC has no light pen.</summary>
+    private void PortRead71H(ushort address, ref byte data)
+    {
+        data = _registerAddress switch
+        {
+            MC6845_CURSORHI => (byte)(_registers[MC6845_CURSORHI] & 0x3f),
+            MC6845_CURSORLO => _registers[MC6845_CURSORLO],
+            _ => 0
+        };
     }
 
     private void PortWrite00H(ushort address, byte data)
@@ -721,24 +728,26 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private void RenderDisplayBytes(ref int frameBufferPosition, int frameLineLength)
     {
         byte[] videoMemory = _memory.VisibleVideoMemory;
+        (uint[] pixels, int[] colors, int[] dimColors) = _graphicsModePort switch
+        {
+            0 => (s_graphics2Pixels, _paletteColors, _dimPaletteColors),
+            1 => (s_graphics4Pixels, _paletteColors, _dimPaletteColors),
+            _ => (s_graphics16Pixels, _tvcColors, _dimTvcColors)
+        };
 
         for (int characterIndex = 0; characterIndex < _cachedDisplayedCharacters; characterIndex++)
         {
-            int videoMemoryAddress = GenerateAndIncrementVideoMemoryAddress();
-            byte data = videoMemory[videoMemoryAddress & 0x3fff];
-
-            switch (_graphicsModePort)
+            uint colorNumbers = pixels[videoMemory[GenerateAndIncrementVideoMemoryAddress() & 0x3fff]];
+            Span<int> line = _framePixels.AsSpan(frameBufferPosition, 8);
+            Span<int> dimLine = _framePixels.AsSpan(frameBufferPosition + frameLineLength, 8);
+            for (int i = 0; i < 8; i++)
             {
-                case 0:
-                    RenderBytePixels(_graphics2BytePixels, _graphics2DimBytePixels, data, ref frameBufferPosition, frameLineLength);
-                    break;
-                case 1:
-                    RenderBytePixels(_graphics4BytePixels, _graphics4DimBytePixels, data, ref frameBufferPosition, frameLineLength);
-                    break;
-                default:
-                    RenderBytePixels(_graphics16BytePixels, _graphics16DimBytePixels, data, ref frameBufferPosition, frameLineLength);
-                    break;
+                int color = (int)(colorNumbers >> (4 * i)) & 0x0f;
+                line[i] = colors[color];
+                dimLine[i] = dimColors[color];
             }
+
+            frameBufferPosition += 8;
         }
     }
 
@@ -868,25 +877,11 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
     }
 
-    private void UpdateGraphics4Palette()
-    {
-        _graphics4Colors[0] = ColorRegisterToColor(_palettePorts[0]);
-        _graphics4Colors[1] = ColorRegisterToColor(_palettePorts[2]);
-        _graphics4Colors[16] = ColorRegisterToColor(_palettePorts[1]);
-        _graphics4Colors[17] = ColorRegisterToColor(_palettePorts[3]);
-        _graphics4DimColors[0] = ConvertDimScanlineColor(_graphics4Colors[0]);
-        _graphics4DimColors[1] = ConvertDimScanlineColor(_graphics4Colors[1]);
-        _graphics4DimColors[16] = ConvertDimScanlineColor(_graphics4Colors[16]);
-        _graphics4DimColors[17] = ConvertDimScanlineColor(_graphics4Colors[17]);
-    }
-
     private void RebuildRendererCache()
     {
         UpdateCrtcGeometryCache();
         UpdateBorderColor();
-        UpdateGraphics2Palette();
-        UpdateGraphics4Palette();
-        UpdateBytePixelTables();
+        UpdatePalette();
     }
 
     private void UpdateCrtcGeometryCache()
@@ -916,75 +911,27 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _dimBorderColor = ConvertDimScanlineColor(_borderColor);
     }
 
-    private void UpdateGraphics2Palette()
+    private void UpdatePalette()
     {
-        _graphics2Color0 = ColorRegisterToColor(_palettePorts[0]);
-        _graphics2Color1 = ColorRegisterToColor(_palettePorts[1]);
-        _graphics2DimColor0 = ConvertDimScanlineColor(_graphics2Color0);
-        _graphics2DimColor1 = ConvertDimScanlineColor(_graphics2Color1);
-    }
-
-    private void UpdateBytePixelTables()
-    {
-        for (int data = 0; data < 256; data++)
+        for (int i = 0; i < PaletteColorCount; i++)
         {
-            UpdateGraphics2BytePixelTable(data);
-            UpdateGraphics4BytePixelTable(data);
-            UpdateGraphics16BytePixelTable(data);
+            _paletteColors[i] = ColorRegisterToColor(_palettePorts[i]);
+            _dimPaletteColors[i] = ConvertDimScanlineColor(_paletteColors[i]);
         }
     }
 
-    private void UpdateGraphics2BytePixelTable(int data)
+    private static uint[] BuildPixelTable(Func<int, int, int> getColorNumber)
     {
-        int pixelIndex = 0;
-        for (int bit = 7; bit >= 0; bit--)
+        uint[] table = new uint[256];
+        for (int data = 0; data < table.Length; data++)
         {
-            bool set = (data & (1 << bit)) != 0;
-            _graphics2BytePixels[data, pixelIndex] = set ? _graphics2Color1 : _graphics2Color0;
-            _graphics2DimBytePixels[data, pixelIndex] = set ? _graphics2DimColor1 : _graphics2DimColor0;
-            pixelIndex++;
-        }
-    }
-
-    private void UpdateGraphics4BytePixelTable(int data)
-    {
-        SetRepeatedBytePixels(_graphics4BytePixels, _graphics4DimBytePixels, data, 0, 2, (data >> 3) & 0x11, _graphics4Colors, _graphics4DimColors);
-        SetRepeatedBytePixels(_graphics4BytePixels, _graphics4DimBytePixels, data, 2, 2, (data >> 2) & 0x11, _graphics4Colors, _graphics4DimColors);
-        SetRepeatedBytePixels(_graphics4BytePixels, _graphics4DimBytePixels, data, 4, 2, (data >> 1) & 0x11, _graphics4Colors, _graphics4DimColors);
-        SetRepeatedBytePixels(_graphics4BytePixels, _graphics4DimBytePixels, data, 6, 2, data & 0x11, _graphics4Colors, _graphics4DimColors);
-    }
-
-    private void UpdateGraphics16BytePixelTable(int data)
-    {
-        SetRepeatedBytePixels(_graphics16BytePixels, _graphics16DimBytePixels, data, 0, 4, (data >> 1) & 0x55, _graphics16Colors, _graphics16DimColors);
-        SetRepeatedBytePixels(_graphics16BytePixels, _graphics16DimBytePixels, data, 4, 4, data & 0x55, _graphics16Colors, _graphics16DimColors);
-    }
-
-    private static void SetRepeatedBytePixels(int[,] pixels, int[,] dimPixels, int data, int startPixel, int repeatCount, int colorIndex, int[] colors, int[] dimColors)
-    {
-        int color = colors[colorIndex];
-        int dimColor = dimColors[colorIndex];
-        for (int i = 0; i < repeatCount; i++)
-        {
-            pixels[data, startPixel + i] = color;
-            dimPixels[data, startPixel + i] = dimColor;
-        }
-    }
-
-    private void RenderBytePixels(int[,] pixels, int[,] dimPixels, byte data, ref int position, int lineLength)
-    {
-        int dimPosition = position + lineLength;
-        for (int i = 0; i < 8; i++)
-        {
-            _framePixels[position + i] = pixels[data, i];
+            for (int pixel = 0; pixel < 8; pixel++)
+            {
+                table[data] |= (uint)getColorNumber(data, pixel) << (4 * pixel);
+            }
         }
 
-        for (int i = 0; i < 8; i++)
-        {
-            _framePixels[dimPosition + i] = dimPixels[data, i];
-        }
-
-        position += 8;
+        return table;
     }
 
     private void FillScanlinePair(int position, int lineLength, int pixelCount, int color, int dimColor)
@@ -1025,29 +972,6 @@ public sealed class PortableTvcVideo : IPortableTvcState
         }
 
         return lookup;
-    }
-
-    private void FillColorCache()
-    {
-        for (int i = 0; i < _tvcColors.Length; i++)
-        {
-            int graphics16ColorIndex = 0;
-            int index = i;
-
-            for (int j = 0; j < 4; j++)
-            {
-                graphics16ColorIndex <<= 2;
-                if ((index & 0x08) != 0)
-                {
-                    graphics16ColorIndex |= 0x01;
-                }
-
-                index <<= 1;
-            }
-
-            _graphics16Colors[graphics16ColorIndex] = _tvcColors[i];
-            _graphics16DimColors[graphics16ColorIndex] = ConvertDimScanlineColor(_tvcColors[i]);
-        }
     }
 
     private int ColorRegisterToColor(byte register)

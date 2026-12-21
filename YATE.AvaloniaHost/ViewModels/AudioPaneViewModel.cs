@@ -44,8 +44,9 @@ public sealed class AudioPaneViewModel : ViewModelBase
 
     private static string FormatToneFrequency(int frequencyRegister)
     {
-        int ticksPerPeriod = (0x0fff - frequencyRegister) * 16;
-        if (ticksPerPeriod <= 0)
+        const int stopPitch = 0x0fff;
+        int ticksPerPeriod = (0x1000 - frequencyRegister) * 16;
+        if (frequencyRegister >= stopPitch)
         {
             return "n/a";
         }

@@ -44,7 +44,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Keyboard = new PortableTvcKeyboard(Ports);
         Joystick1 = new PortableTvcJoystick();
         Joystick2 = new PortableTvcJoystick();
-        Cpu = new Z80(Memory, Ports, null, true);
+        Cpu = new Z80(Memory, Ports, new UndrivenBus(), true);
         Video = new PortableTvcVideo(Memory, Ports, Interrupt);
         Sound = new PortableTvcSound(Ports, Interrupt, () => Cpu.TotalTState);
         Printer = new PortableTvcPrinter(Ports, () => Cpu.TotalTState, MicrosecToCpuTicks);
@@ -295,6 +295,12 @@ public sealed class PortableTvcCore : IPortableTvcState
     public ulong MicrosecToCpuTicks(int microseconds)
     {
         return (ulong)microseconds * CpuClock / 1_000_000ul;
+    }
+
+    /// <summary>No chip puts anything on the bus when the CPU accepts an interrupt, so it reads FFh in modes 0 and 2.</summary>
+    private sealed class UndrivenBus : IIRQRead
+    {
+        public byte Read(Z80 cpu) => 0xff;
     }
 
     private void ServiceInterrupt()
