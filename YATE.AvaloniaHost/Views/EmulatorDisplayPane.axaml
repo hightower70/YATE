@@ -27,9 +27,13 @@
                         Background="{DynamicResource YateDisplaySurfaceBackgroundBrush}"
                         BorderBrush="{DynamicResource YateDisplaySurfaceBorderBrush}"
                         BorderThickness="1">
-                    <views:TvcScreen x:Name="DisplayImage"
-                                     Picture="{Binding Picture}"
-                                     Settings="{Binding PictureSettings}" />
+                    <Grid>
+                        <views:TvcScreen x:Name="DisplayImage"
+                                         Picture="{Binding Picture}"
+                                         Settings="{Binding PictureSettings}" />
+                        <views:PictureMarksLayer x:Name="MarksLayer" Marks="{Binding PictureMarks}"
+                                                 IsVisible="{Binding PictureMarks, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    </Grid>
                 </Border>
             </Viewbox>
             <Border HorizontalAlignment="Left"

@@ -13,6 +13,8 @@
                          c:Shortcuts.Command="Pane.GoTo" c:Shortcuts.Tip="Address, name, register or expression, then Enter" />
                 <TextBox x:Name="FindBox" Width="150" PlaceholderText="Find…" KeyDown="OnFindKeyDown"
                          c:Shortcuts.Command="Pane.Find" c:Shortcuts.Tip="Hex bytes, or text in quotes, then Enter. Shift+Enter looks backwards" />
+                <CheckBox Content="Heat" IsChecked="{Binding IsHeatOn}" MinHeight="20"
+                          ToolTip.Tip="Tints the bytes the program executed (red), read (green) or wrote (magenta) in the last second. The machine runs slower while it is on" />
             </WrapPanel>
         </Border>
         <Grid Grid.Row="1" ColumnDefinitions="*,Auto">

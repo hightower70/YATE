@@ -12,6 +12,9 @@
             <Setter Property="Foreground" Value="{DynamicResource YateRegisterHexBrush}" />
             <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
         </Style>
+        <Style Selector="TextBlock.register-hex.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
         <Style Selector="TextBlock.register-decimal">
             <Setter Property="Foreground" Value="{DynamicResource YateRegisterDecimalBrush}" />
             <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
@@ -54,49 +57,49 @@
                           RowSpacing="6"
                           ColumnSpacing="8">
                         <TextBlock Grid.Row="0" Grid.Column="0" Classes="register-name" Text="AF" />
-                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="register-hex" Text="{Binding AF}" />
+                        <TextBlock Grid.Row="0" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding AFChanged}" Text="{Binding AF}" />
                         <TextBlock Grid.Row="0" Grid.Column="2" Classes="register-decimal" Text="{Binding AFDecimal}" />
                         <TextBlock Grid.Row="0" Grid.Column="3" Classes="register-name" Text="AF'" />
-                        <TextBlock Grid.Row="0" Grid.Column="4" Classes="register-hex" Text="{Binding AFAlt}" />
+                        <TextBlock Grid.Row="0" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding AFAltChanged}" Text="{Binding AFAlt}" />
                         <TextBlock Grid.Row="0" Grid.Column="5" Classes="register-decimal" Text="{Binding AFAltDecimal}" />
 
                         <TextBlock Grid.Row="1" Grid.Column="0" Classes="register-name" Text="BC" />
-                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="register-hex" Text="{Binding BC}" />
+                        <TextBlock Grid.Row="1" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding BCChanged}" Text="{Binding BC}" />
                         <TextBlock Grid.Row="1" Grid.Column="2" Classes="register-decimal" Text="{Binding BCDecimal}" />
                         <TextBlock Grid.Row="1" Grid.Column="3" Classes="register-name" Text="BC'" />
-                        <TextBlock Grid.Row="1" Grid.Column="4" Classes="register-hex" Text="{Binding BCAlt}" />
+                        <TextBlock Grid.Row="1" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding BCAltChanged}" Text="{Binding BCAlt}" />
                         <TextBlock Grid.Row="1" Grid.Column="5" Classes="register-decimal" Text="{Binding BCAltDecimal}" />
 
                         <TextBlock Grid.Row="2" Grid.Column="0" Classes="register-name" Text="DE" />
-                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="register-hex" Text="{Binding DE}" />
+                        <TextBlock Grid.Row="2" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding DEChanged}" Text="{Binding DE}" />
                         <TextBlock Grid.Row="2" Grid.Column="2" Classes="register-decimal" Text="{Binding DEDecimal}" />
                         <TextBlock Grid.Row="2" Grid.Column="3" Classes="register-name" Text="DE'" />
-                        <TextBlock Grid.Row="2" Grid.Column="4" Classes="register-hex" Text="{Binding DEAlt}" />
+                        <TextBlock Grid.Row="2" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding DEAltChanged}" Text="{Binding DEAlt}" />
                         <TextBlock Grid.Row="2" Grid.Column="5" Classes="register-decimal" Text="{Binding DEAltDecimal}" />
 
                         <TextBlock Grid.Row="3" Grid.Column="0" Classes="register-name" Text="HL" />
-                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="register-hex" Text="{Binding HL}" />
+                        <TextBlock Grid.Row="3" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding HLChanged}" Text="{Binding HL}" />
                         <TextBlock Grid.Row="3" Grid.Column="2" Classes="register-decimal" Text="{Binding HLDecimal}" />
                         <TextBlock Grid.Row="3" Grid.Column="3" Classes="register-name" Text="HL'" />
-                        <TextBlock Grid.Row="3" Grid.Column="4" Classes="register-hex" Text="{Binding HLAlt}" />
+                        <TextBlock Grid.Row="3" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding HLAltChanged}" Text="{Binding HLAlt}" />
                         <TextBlock Grid.Row="3" Grid.Column="5" Classes="register-decimal" Text="{Binding HLAltDecimal}" />
 
                         <TextBlock Grid.Row="4" Grid.Column="0" Classes="register-name" Text="PC" />
                         <TextBlock Grid.Row="4" Grid.Column="1" Classes="register-hex" Text="{Binding PC}" />
                         <TextBlock Grid.Row="4" Grid.Column="2" Classes="register-decimal" Text="{Binding PCDecimal}" />
                         <TextBlock Grid.Row="4" Grid.Column="3" Classes="register-name" Text="IX" />
-                        <TextBlock Grid.Row="4" Grid.Column="4" Classes="register-hex" Text="{Binding IX}" />
+                        <TextBlock Grid.Row="4" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding IXChanged}" Text="{Binding IX}" />
                         <TextBlock Grid.Row="4" Grid.Column="5" Classes="register-decimal" Text="{Binding IXDecimal}" />
 
                         <TextBlock Grid.Row="5" Grid.Column="0" Classes="register-name" Text="SP" />
-                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="register-hex" Text="{Binding SP}" />
+                        <TextBlock Grid.Row="5" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding SPChanged}" Text="{Binding SP}" />
                         <TextBlock Grid.Row="5" Grid.Column="2" Classes="register-decimal" Text="{Binding SPDecimal}" />
                         <TextBlock Grid.Row="5" Grid.Column="3" Classes="register-name" Text="IY" />
-                        <TextBlock Grid.Row="5" Grid.Column="4" Classes="register-hex" Text="{Binding IY}" />
+                        <TextBlock Grid.Row="5" Grid.Column="4" Classes="register-hex" Classes.changed="{Binding IYChanged}" Text="{Binding IY}" />
                         <TextBlock Grid.Row="5" Grid.Column="5" Classes="register-decimal" Text="{Binding IYDecimal}" />
 
                         <TextBlock Grid.Row="6" Grid.Column="0" Classes="register-name" Text="IR" />
-                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="register-hex" Text="{Binding IR}" />
+                        <TextBlock Grid.Row="6" Grid.Column="1" Classes="register-hex" Classes.changed="{Binding IRChanged}" Text="{Binding IR}" />
                         <TextBlock Grid.Row="6" Grid.Column="2" Classes="register-decimal" Text="{Binding IRDecimal}" />
                         <TextBlock Grid.Row="6" Grid.Column="3" Classes="register-name" Text="WZ" />
                         <TextBlock Grid.Row="6" Grid.Column="4" Classes="register-hex" Text="{Binding WZ}" />

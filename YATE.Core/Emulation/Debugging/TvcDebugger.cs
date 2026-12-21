@@ -68,7 +68,7 @@ public sealed class TvcDebugger
     public IReadOnlyCollection<string> Log => _log;
 
     /// <summary>When false there is nothing to watch, and the machine can run without the debugger at full speed.</summary>
-    public bool IsActive => IsProfiling || IsLoggingPorts || _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
+    public bool IsActive => Heat is not null || IsProfiling || IsLoggingPorts || _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
 
     /// <summary>Where the time goes. It keeps its numbers when <see cref="IsProfiling"/> is switched off.</summary>
     public Profiler Profiler { get; } = new();
@@ -79,11 +79,25 @@ public sealed class TvcDebugger
     /// <summary>The accesses to the ports. It keeps them when <see cref="IsLoggingPorts"/> is switched off.</summary>
     public PortLog PortLog { get; } = new();
 
+    /// <summary>The interrupts taken, noted while <see cref="IsLoggingPorts"/>.</summary>
+    public InterruptLog InterruptLog { get; } = new();
+
     /// <summary>Note every IN and OUT in <see cref="PortLog"/>.</summary>
     public bool IsLoggingPorts
     {
         get => _monitor.PortLogger is not null;
         set => _monitor.PortLogger = value ? LogPort : null;
+    }
+
+    /// <summary>When each byte was last executed, read and written, while it is set; null, the default, switches it off.</summary>
+    public MemoryHeat? Heat
+    {
+        get => _monitor.Heat;
+        set
+        {
+            _monitor.Heat = value;
+            _monitor.HeatCore = value is null ? null : _core;
+        }
     }
 
     /// <summary>How many executed instructions to remember. 0, the default, switches the trace off.</summary>
@@ -557,6 +571,11 @@ public sealed class TvcDebugger
         }
 
         bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
+        if (interrupted && IsLoggingPorts && !_isReplaying)
+        {
+            (int beamLine, int character) = _core.Video.GetBeam(_core.TotalTStates);
+            InterruptLog.Add(new InterruptEntry(_core.TotalTStates, _core.Memory.PeekWord(_core.Cpu.Registers.SP), beamLine, character));
+        }
 
         // Every breakpoint counts its hits; the first one that wants to stop is reported.
         Breakpoint? hit = null;
@@ -768,13 +787,21 @@ public sealed class TvcDebugger
             _core.Video.M6845RegisterAddress, line, character));
     }
 
-    private void AddTrace(ushort pc, Z80Registers registers)
+    private void AddTrace(ushort pc, Z80Registers registers) => _trace[_traceCount++ % _trace.Length] = CreateTraceEntry(pc, registers);
+
+    /// <summary>The instruction at PC, which has not run yet, as the trace would note it.</summary>
+    public TraceEntry GetNextTraceEntry() => CreateTraceEntry(_core.Cpu.Registers.PC, _core.Cpu.Registers);
+
+    private TraceEntry CreateTraceEntry(ushort pc, Z80Registers registers)
     {
         PortableTvcMemory memory = _core.Memory;
         uint bytes = memory.PeekWord(pc) | (uint)memory.PeekWord((ushort)(pc + 2)) << 16;
-        _trace[_traceCount++ % _trace.Length] = new TraceEntry(
+        Z80 cpu = _core.Cpu;
+
+        return new TraceEntry(
             _core.TotalTStates, memory.Locate(pc), pc, bytes, registers.AF, registers.BC, registers.DE, registers.HL,
-            registers.IX, registers.IY, registers.SP);
+            registers.IX, registers.IY, registers.SP, registers._AF_, registers._BC_, registers._DE_, registers._HL_,
+            registers.I, (byte)((cpu.IFF1 & 1) | (cpu.IFF2 & 1) << 1), (byte)cpu.IM, _core.Diagnostics.TotalAcceptedInterrupts);
     }
 
     /// <summary>CALL nn, CALL cc,nn or RST n.</summary>

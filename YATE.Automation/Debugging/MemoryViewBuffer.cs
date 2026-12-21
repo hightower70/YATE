@@ -8,7 +8,7 @@ namespace YATE.Automation.Debugging;
 /// A <see cref="MemoryView"/> for the hex editor. It shows a copy that <see cref="Refresh"/> takes, and marks the bytes the
 /// program has changed since the refresh before. An edit changes the RAM of the machine at once.
 /// </summary>
-public sealed class MemoryViewBuffer : IHexEditorBuffer
+public sealed class MemoryViewBuffer : IHexEditorBuffer, IHexEditorHeat
 {
     private sealed record Edit(int Offset, byte[] OldBytes, byte[] NewBytes);
 
@@ -18,6 +18,8 @@ public sealed class MemoryViewBuffer : IHexEditorBuffer
     private byte[] _bytes;
     private byte[] _before;
     private ulong _time;
+    private MemoryAccessKind[]? _heatKinds;
+    private float[]? _heatStrengths;
 
     public MemoryViewBuffer(EmulatorSession session, MemoryView view)
     {
@@ -27,6 +29,7 @@ public sealed class MemoryViewBuffer : IHexEditorBuffer
         {
             _bytes = Read();
             _time = session.Core.TotalTStates;
+            ReadHeat();
         }
 
         _before = _bytes;
@@ -53,8 +56,16 @@ public sealed class MemoryViewBuffer : IHexEditorBuffer
             }
 
             _bytes = bytes;
+            ReadHeat();
         }
     }
+
+    public bool HasHeat => _heatKinds is not null;
+
+    public (MemoryAccessKind Kind, float Strength) GetHeat(int offset) =>
+        _heatKinds is { } kinds && _heatStrengths is { } strengths && offset >= 0 && offset < kinds.Length
+            ? (kinds[offset], strengths[offset])
+            : (MemoryAccessKind.None, 0);
 
     public byte ReadByte(int offset) => offset >= 0 && offset < _bytes.Length ? _bytes[offset] : (byte)0;
 
@@ -134,6 +145,30 @@ public sealed class MemoryViewBuffer : IHexEditorBuffer
         }
 
         TvcAddress GetPlace(int position) => View.GetPlace((ushort)(View.BaseAddress + position));
+    }
+
+    /// <summary>Takes the heat of the bytes, while the debugger keeps it.</summary>
+    private void ReadHeat()
+    {
+        if (_session.Debugger.Heat is not { } heat)
+        {
+            (_heatKinds, _heatStrengths) = (null, null);
+            return;
+        }
+
+        int length = _bytes.Length;
+        MemoryAccessKind[] kinds = _heatKinds?.Length == length ? _heatKinds : new MemoryAccessKind[length];
+        float[] strengths = _heatStrengths?.Length == length ? _heatStrengths : new float[length];
+        uint frame = _session.Core.Video.FrameCounter;
+        for (int offset = 0; offset < length; offset++)
+        {
+            (MemoryAccessKind kind, uint age) = heat.Get(View.Locate((ushort)(View.BaseAddress + offset)), frame);
+            bool warm = kind != MemoryAccessKind.None && age < MemoryHeat.FadeFrames;
+            kinds[offset] = warm ? kind : MemoryAccessKind.None;
+            strengths[offset] = warm ? 1f - (float)age / MemoryHeat.FadeFrames : 0;
+        }
+
+        (_heatKinds, _heatStrengths) = (kinds, strengths);
     }
 
     private byte[] Read()

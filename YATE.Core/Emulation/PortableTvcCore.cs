@@ -122,6 +122,9 @@ public sealed class PortableTvcCore : IPortableTvcState
     public bool IsLoading => Tape.IsMoving || CardSlots.IsLoading;
 
     public ulong TotalTStates => Cpu.TotalTState;
+
+    /// <summary>The raster line and character the beam draws now, as in <see cref="PortableTvcVideo.RasterLine"/>.</summary>
+    public (int Line, int Character) Beam => Video.GetBeam(TotalTStates);
     public ulong FrameTStates => CpuClock / FramesPerSecond;
 
     public void Reset() => Reset(isPowerOn: false);

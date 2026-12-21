@@ -8,6 +8,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Media;
+using YATE.Core.Emulation.Debugging;
 using Avalonia.Media.TextFormatting;
 using Avalonia.Interactivity;
 using YATE.Core.Editing;
@@ -202,6 +203,7 @@ public sealed class HexEditorControl : Control
         IBrush accent = AccentBrush ?? Brushes.DeepSkyBlue;
         IBrush selection = SelectionBrush ?? new SolidColorBrush(Color.FromArgb(90, 80, 140, 200));
         IBrush changed = ChangedBrush ?? Brushes.Orange;
+        IHexEditorHeat? heat = buffer is IHexEditorHeat { HasHeat: true } warm ? warm : null;
 
         for (int line = startLine; line < endLine; line++)
         {
@@ -219,6 +221,11 @@ public sealed class HexEditorControl : Control
 
                 double hexX = HexColumnX + column * HexCellWidth;
                 double asciiX = AsciiColumnX + column * CharWidth;
+                if (heat?.GetHeat(offset) is { Kind: not MemoryAccessKind.None } tint)
+                {
+                    context.DrawRectangle(HeatBrush(tint.Kind, tint.Strength), null, new Rect(hexX - 2, y + 1, 20, RowHeight - 2));
+                }
+
                 if (IsOffsetSelected(offset))
                 {
                     context.DrawRectangle(selection, null, new Rect(hexX - 2, y + 1, 20, RowHeight - 2));
@@ -864,6 +871,18 @@ public sealed class HexEditorControl : Control
 
         return digit >= 0;
     }
+
+
+    // Execution red, reads green, writes magenta, as in FreeTVC; 16 steps of fading are enough.
+    private static readonly IBrush[][] s_heatBrushes =
+    [
+        [], Shades(Color.FromRgb(230, 60, 60)), Shades(Color.FromRgb(60, 190, 90)), Shades(Color.FromRgb(210, 70, 210))
+    ];
+
+    private static IBrush[] Shades(Color color) =>
+        [.. Enumerable.Range(0, 16).Select(i => (IBrush)new SolidColorBrush(Color.FromArgb((byte)(40 + i * 10), color.R, color.G, color.B)))];
+
+    private static IBrush HeatBrush(MemoryAccessKind kind, float strength) => s_heatBrushes[(int)kind][Math.Clamp((int)(strength * 16), 0, 15)];
 
     private static string ToAscii(byte value)
     {

@@ -115,6 +115,55 @@ public sealed class PortLogTests
     [InlineData("!")]
     public void Filter_refuses_mistakes(string text) => Assert.Throws<FormatException>(() => new PortFilter(text));
 
+    [Fact]
+    public void The_beam_at_the_first_character_of_line_0_is_where_the_picture_starts()
+    {
+        // The whole picture lit, on the black border.
+        using EmulatorSession session = Booted();
+        int shown = session.Core.Memory.VisibleVideoPage;
+        for (int offset = 0; offset < 0x4000; offset++)
+        {
+            session.Core.Memory.Poke(new TvcAddress((ushort)offset, TvcBank.Vid0 + shown), 0xff);
+        }
+
+        session.RunFrames(2);
+        int[] pixels = session.Core.RenderFrame().Int32Pixels;
+        int At(int x, int row) => pixels[row * PortableTvcVideo.Width + x];
+        int top = Enumerable.Range(0, PortableTvcVideo.Height).First(row => At(320, row) != At(320, 0));
+        int left = Enumerable.Range(0, PortableTvcVideo.Width).First(x => At(x, top) != At(0, top));
+
+        Assert.Equal((left, top), session.Core.Video.GetPicturePosition(0, 0));
+        Assert.Equal((left + 8, top + 1), session.Core.Video.GetPicturePosition(1, 1));
+        Assert.Null(session.Core.Video.GetPicturePosition(290, 0)); // the retrace
+    }
+
+    [Fact]
+    public void The_marks_on_the_picture_show_the_ports_and_interrupts_of_a_frame()
+    {
+        using EmulatorSession session = Booted();
+        session.Debugger.IsLoggingPorts = true;
+        session.RunFrames(3);
+        IReadOnlyList<PictureMark> marks = PictureMarks.Collect(session.Core, session.Debugger, out int outside);
+
+        // BASIC reads the keyboard and takes the cursor's interrupt every frame, at line 239 right of the picture.
+        Assert.All(session.Debugger.InterruptLog.GetSince(0), entry => Assert.Equal(239, entry.Line));
+        Assert.Equal(3, session.Debugger.InterruptLog.GetSince(0).Count);
+        Assert.True(outside >= 1, "the interrupts are outside");
+        Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.In && mark.Text.Contains("IN 58h"));
+        Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.Out);
+        Assert.All(marks, mark => Assert.True(mark.X is >= 0 and < PortableTvcVideo.Width && mark.Row is >= 0 and < PortableTvcVideo.Height));
+
+    }
+
+    private static EmulatorSession Booted()
+    {
+        var session = new EmulatorSession { FastBootEnabled = true };
+        session.ColdReset();
+        session.CompleteFastBoot();
+
+        return session;
+    }
+
     private static EmulatorSession Start(params byte[] program)
     {
         var session = new EmulatorSession();

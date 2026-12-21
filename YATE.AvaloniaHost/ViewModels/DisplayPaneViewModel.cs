@@ -27,6 +27,15 @@ public sealed class DisplayPaneViewModel : ViewModelBase
         set => SetProperty(ref _isMouseCaptureEnabled, value);
     }
 
+    /// <summary>Port accesses and interrupts over the picture, or null for none.</summary>
+    public System.Collections.Generic.IReadOnlyList<YATE.Core.Emulation.Debugging.PictureMark>? PictureMarks
+    {
+        get => _pictureMarks;
+        set => SetProperty(ref _pictureMarks, value);
+    }
+
+    private System.Collections.Generic.IReadOnlyList<YATE.Core.Emulation.Debugging.PictureMark>? _pictureMarks;
+
     /// <summary>A message over the picture.</summary>
     public string? Notice
     {

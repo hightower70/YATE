@@ -145,3 +145,46 @@ public sealed class PortFilter
             ? port
             : throw new FormatException($"'{part}' is not a port, such as 60 or 60-63.");
 }
+
+/// <summary>An interrupt the CPU took.</summary>
+/// <param name="TStates">When its handler started.</param>
+/// <param name="ReturnAddress">Where the program goes on after it.</param>
+/// <param name="Line">As <see cref="PortableTvcVideo.RasterLine"/>.</param>
+/// <param name="Character">Of the raster line, 0 to 99.</param>
+public readonly record struct InterruptEntry(ulong TStates, ushort ReturnAddress, int Line, int Character);
+
+/// <summary>The newest interrupts, noted while the ports are logged.</summary>
+public sealed class InterruptLog
+{
+    public const int Capacity = 4096;
+
+    private readonly InterruptEntry[] _entries = new InterruptEntry[Capacity];
+    private long _count;
+
+    public void Clear() => _count = 0;
+
+    /// <summary>Those from a time on, oldest first.</summary>
+    public IReadOnlyList<InterruptEntry> GetSince(ulong tStates)
+    {
+        var found = new List<InterruptEntry>();
+        for (long i = _count - 1; i >= Math.Max(0, _count - Capacity) && _entries[i % Capacity].TStates >= tStates; i--)
+        {
+            found.Add(_entries[i % Capacity]);
+        }
+
+        found.Reverse();
+
+        return found;
+    }
+
+    internal void Add(InterruptEntry entry)
+    {
+        // After going back in time the later ones are not true any more.
+        while (_count > Math.Max(0, _count - Capacity) && _count > 0 && _entries[(_count - 1) % Capacity].TStates >= entry.TStates)
+        {
+            _count--;
+        }
+
+        _entries[_count++ % Capacity] = entry;
+    }
+}

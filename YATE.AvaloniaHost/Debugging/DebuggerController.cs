@@ -66,7 +66,8 @@ public sealed class DebuggerController
         Panes =
         [
             .. disassemblies, new ListingPaneViewModel(this), .. memories, videoMemory,
-            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), profiler, portLog
+            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), profiler, portLog,
+            new HistoryPaneViewModel(this)
         ];
 
         _livePanes = [.. memories, videoMemory, watches, breakpoints, profiler, portLog];

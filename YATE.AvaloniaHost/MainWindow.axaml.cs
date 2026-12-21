@@ -3181,7 +3181,7 @@ public partial class MainWindow : Window
         _timingPane.Interrupts = $"{snapshot.AcceptedInterrupts} / {snapshot.TotalInterrupts}";
         if (snapshot.Registers is not null)
         {
-            _registerPane.Update(snapshot.Registers);
+            _registerPane.Update(snapshot.Registers, _isRunning);
         }
 
         if (snapshot.M6845Registers is not null)
@@ -3210,7 +3210,7 @@ public partial class MainWindow : Window
         Z80RegisterSnapshot? registers = _tvcCore.DebugSnapshots.Registers;
         if (registers is not null)
         {
-            _registerPane.Update(registers);
+            _registerPane.Update(registers, _isRunning);
         }
     }
 

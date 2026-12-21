@@ -89,6 +89,9 @@
         <DataTemplate DataType="{x:Type debugging:PortLogPaneViewModel}">
             <debugging:PortLogPane />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:HistoryPaneViewModel}">
+            <debugging:HistoryPane />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type debugging:VideoMemoryPaneViewModel}">
             <debugging:VideoMemoryPane />
         </DataTemplate>

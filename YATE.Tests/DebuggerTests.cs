@@ -467,6 +467,63 @@ public sealed class DebuggerTests
     }
 
     [Fact]
+    public void The_trace_tells_the_registers_each_instruction_changed()
+    {
+        // LD BC,1234h / EX AF,AF' / PUSH BC / IM 2 / EI / NOP / LD A,0
+        EmulatorSession session = Load(0x01, 0x34, 0x12, 0x08, 0xc5, 0xed, 0x5e, 0xfb, 0x00, 0x3e, 0x00);
+        session.Core.Cpu.Registers._AF_ = 0x3344;
+        session.Debugger.TraceCapacity = 10;
+        for (int i = 0; i < 7; i++)
+        {
+            session.StepInto();
+        }
+
+        IReadOnlyList<TraceEntry> trace = [.. session.Debugger.GetTrace(), session.Debugger.GetNextTraceEntry()];
+        string[] changes = [.. trace.Zip(trace.Skip(1), (before, after) => string.Join(' ', TraceEntry.GetChanges(before, after)))];
+
+        Assert.Equal(["BC", "A F AF'", "SP", "IM", "IFF", "", "A"], changes);
+    }
+
+    [Fact]
+    public void Heat_tells_what_the_program_did_with_each_byte()
+    {
+        EmulatorSession session = Load(0x3a, 0x00, 0x50, 0x32, 0x01, 0x50); // LD A,(5000h) / LD (5001h),A
+        var heat = new MemoryHeat();
+        session.Debugger.Heat = heat;
+        session.StepInto();
+        session.StepInto();
+        uint frame = session.Core.Video.FrameCounter;
+        MemoryAccessKind Kind(ushort address) => heat.Get(new TvcAddress((ushort)(address & 0x3fff), TvcBank.U1), frame).Kind;
+
+        Assert.All(Enumerable.Range(0x4000, 6), address => Assert.Equal(MemoryAccessKind.Execute, Kind((ushort)address)));
+        Assert.Equal(MemoryAccessKind.Read, Kind(0x5000));
+        Assert.Equal(MemoryAccessKind.Write, Kind(0x5001));
+        Assert.Equal(MemoryAccessKind.None, Kind(0x5002));
+        Assert.Equal(0u, heat.Get(new TvcAddress(0x1001, TvcBank.U1), frame).Age);
+
+        session.Debugger.Heat = null;
+        Assert.False(session.Debugger.IsActive);
+    }
+
+    [Fact]
+    public void An_interrupt_after_an_instruction_is_not_counted_as_its_change()
+    {
+        using EmulatorSession session = BootedSession();
+        session.Debugger.TraceCapacity = 100_000;
+        session.RunFrames(3);
+        IReadOnlyList<TraceEntry> trace = session.Debugger.GetTrace();
+        int[] interrupted = [.. Enumerable.Range(0, trace.Count - 1).Where(i => trace[i + 1].Interrupts != trace[i].Interrupts)];
+
+        Assert.NotEmpty(interrupted);
+        Assert.All(interrupted, i =>
+        {
+            Assert.Equal(0, trace[i + 1].Iff & 1); // the interrupt switched them off
+            Assert.DoesNotContain("IFF", TraceEntry.GetChanges(trace[i], trace[i + 1]));
+            Assert.DoesNotContain("SP", TraceEntry.GetChanges(trace[i], trace[i + 1]));
+        });
+    }
+
+    [Fact]
     public void A_running_session_stops_at_a_breakpoint_and_can_go_on()
     {
         using EmulatorSession session = BootedSession();

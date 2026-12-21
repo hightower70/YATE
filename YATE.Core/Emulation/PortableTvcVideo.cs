@@ -740,6 +740,31 @@ public sealed class PortableTvcVideo : IPortableTvcState
         return new M6845RegisterSnapshot(registers, _registerAddress);
     }
 
+    /// <summary>T-states of a raster line: 100 characters of 2.</summary>
+    public const int LineTStates = LineCharacters * 2;
+
+    /// <summary>Raster lines of a frame, usually 312.</summary>
+    public int TotalLines => _cachedTotalVerticalLines;
+
+    /// <summary>
+    /// Where the beam draws a character of a raster line (as in <see cref="GetBeam"/>) in the picture of <see cref="Width"/>
+    /// × <see cref="Height"/> pixels, as the 6845 is set now; null if that is outside the picture.
+    /// </summary>
+    public (int X, int Row)? GetPicturePosition(int line, int character)
+    {
+        int scanline = (line + _cachedTotalVerticalLines - _cachedVsyncLinePosition) % _cachedTotalVerticalLines;
+        int row = scanline - ScanlineVSyncBackPorch;
+        int x = _cachedFirstVisiblePixel + character * CharacterPixels;
+        if (x >= Width)
+        {
+            // The end of a line is drawn at the start of the next one, as the beam goes on there.
+            x -= LineCharacters * CharacterPixels;
+            row++;
+        }
+
+        return x is >= 0 and < Width && row is >= 0 and < Height ? (x, row) : null;
+    }
+
     /// <summary>Character n is fetched at T-state 2n + 1 of its line: the CPU and the picture use the video memory in turns.</summary>
     private int GetCharactersAt(ulong time) => (int)Math.Min((time - _lineStart + 1) / 2, LineCharacters);
 

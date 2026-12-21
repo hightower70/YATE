@@ -612,7 +612,7 @@ public sealed partial class TvcTools : IDisposable
     }
 
     [McpServerTool(Name = "trace")]
-    [Description("Remembers executed instructions. Call it with record first, then run, then call it without to see the newest ones, with the registers before each.")]
+    [Description("Remembers executed instructions. Call it with record first, then run, then call it without to see the newest ones, with the registers before each and the registers each changed (after 'changed'). 'interrupt' marks an instruction an interrupt followed.")]
     public Task<string> Trace(
         [Description("Start a new recording that keeps this many instructions, 0 switches it off")] int? record = null,
         [Description("Number of instructions to show")] int count = 50,
@@ -632,7 +632,10 @@ public sealed partial class TvcTools : IDisposable
             throw new InvalidOperationException("The trace is off. Call trace with record=1000, then run.");
         }
 
-        return string.Join('\n', Debugger.GetTrace(count).Select(DescribeTraceEntry));
+        IReadOnlyList<TraceEntry> trace = Debugger.GetTrace(count);
+        TraceEntry next = Debugger.GetNextTraceEntry();
+
+        return string.Join('\n', trace.Select((entry, i) => DescribeTraceEntry(entry, i + 1 < trace.Count ? trace[i + 1] : next)));
     }, cancellationToken);
 
     [McpServerTool(Name = "io_state", ReadOnly = true)]
@@ -904,7 +907,7 @@ public sealed partial class TvcTools : IDisposable
         return $"PC={r.PC:X4} SP={r.SP:X4} AF={r.AF:X4} BC={r.BC:X4} DE={r.DE:X4} HL={r.HL:X4} IX={r.IX:X4} IY={r.IY:X4} flags {flags}";
     }
 
-    private string DescribeTraceEntry(TraceEntry entry)
+    private string DescribeTraceEntry(TraceEntry entry, TraceEntry after)
     {
         // The entry has only the bytes of the instruction, and the memory may have changed since then.
         DisassemblyLine line = Debugger.Disassembler.Disassemble(entry.PC);
@@ -914,7 +917,11 @@ public sealed partial class TvcTools : IDisposable
                     line.Bytes.AsSpan(0, compared).SequenceEqual(bytes.AsSpan(0, compared));
         string text = same ? line.Text : $"{Convert.ToHexString(bytes)} (replaced since)";
 
-        return $"{entry.TStates} {entry.PC:X4} {entry.Location,-8} {text,-24} AF={entry.AF:X4} BC={entry.BC:X4} DE={entry.DE:X4} HL={entry.HL:X4} IX={entry.IX:X4} IY={entry.IY:X4} SP={entry.SP:X4}";
+        IReadOnlyList<string> changes = TraceEntry.GetChanges(entry, after);
+
+        return $"{entry.TStates} {entry.PC:X4} {entry.Location,-8} {text,-24} AF={entry.AF:X4} BC={entry.BC:X4} DE={entry.DE:X4} HL={entry.HL:X4} IX={entry.IX:X4} IY={entry.IY:X4} SP={entry.SP:X4}" +
+               (changes.Count > 0 ? $" changed {string.Join(' ', changes)}" : string.Empty) +
+               (after.Interrupts != entry.Interrupts ? " interrupt" : string.Empty);
     }
 
     private string DumpMemory(TvcAddress first, int length)

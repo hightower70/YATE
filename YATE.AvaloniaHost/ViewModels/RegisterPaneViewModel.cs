@@ -1,3 +1,4 @@
+using System;
 using YATE.Core.Emulation.Debug;
 
 namespace YATE.AvaloniaHost.ViewModels;
@@ -78,7 +79,56 @@ public sealed class RegisterPaneViewModel : ViewModelBase
     public string FlagSubtract { get => _flagSubtract; private set => SetProperty(ref _flagSubtract, value); }
     public string FlagCarry { get => _flagCarry; private set => SetProperty(ref _flagCarry, value); }
 
-    public void Update(Z80RegisterSnapshot snapshot)
+    private Z80RegisterSnapshot? _current;
+    private Z80RegisterSnapshot? _stopped;
+    private Z80RegisterSnapshot? _changedFrom;
+
+    // Changed since the machine stopped before; nothing is marked while it runs.
+    public bool AFChanged => IsChanged(s => s.AF);
+    public bool BCChanged => IsChanged(s => s.BC);
+    public bool DEChanged => IsChanged(s => s.DE);
+    public bool HLChanged => IsChanged(s => s.HL);
+    public bool AFAltChanged => IsChanged(s => s.AFAlt);
+    public bool BCAltChanged => IsChanged(s => s.BCAlt);
+    public bool DEAltChanged => IsChanged(s => s.DEAlt);
+    public bool HLAltChanged => IsChanged(s => s.HLAlt);
+    public bool IXChanged => IsChanged(s => s.IX);
+    public bool IYChanged => IsChanged(s => s.IY);
+    public bool SPChanged => IsChanged(s => s.SP);
+    public bool IRChanged => IsChanged(s => s.IR >> 8); // I; R counts every instruction
+
+    private bool IsChanged(Func<Z80RegisterSnapshot, int> register) =>
+        _changedFrom is { } from && _current is { } now && register(from) != register(now);
+
+    public void Update(Z80RegisterSnapshot snapshot, bool isRunning)
+    {
+        if (isRunning)
+        {
+            _changedFrom = null;
+        }
+        else if (snapshot != _stopped)
+        {
+            _changedFrom = _stopped;
+            _stopped = snapshot;
+        }
+
+        _current = snapshot;
+        Update(snapshot);
+        OnPropertyChanged(nameof(AFChanged));
+        OnPropertyChanged(nameof(BCChanged));
+        OnPropertyChanged(nameof(DEChanged));
+        OnPropertyChanged(nameof(HLChanged));
+        OnPropertyChanged(nameof(AFAltChanged));
+        OnPropertyChanged(nameof(BCAltChanged));
+        OnPropertyChanged(nameof(DEAltChanged));
+        OnPropertyChanged(nameof(HLAltChanged));
+        OnPropertyChanged(nameof(IXChanged));
+        OnPropertyChanged(nameof(IYChanged));
+        OnPropertyChanged(nameof(SPChanged));
+        OnPropertyChanged(nameof(IRChanged));
+    }
+
+    private void Update(Z80RegisterSnapshot snapshot)
     {
         AF = ToHex(snapshot.AF);
         AFDecimal = ToDecimal(snapshot.AF);

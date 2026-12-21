@@ -18,7 +18,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
 | `PeekTests` | Peeking at memory shows what the CPU reads and changes nothing |
 | `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control, unless they let BASIC start |
-| `DebuggerTests` | Every breakpoint type, stepping, limits, trace; debugging changes nothing in the machine |
+| `DebuggerTests` | Every breakpoint type, stepping, limits, trace and the registers each instruction changed (an interrupt's own changes left out); memory heat; debugging changes nothing in the machine |
+| `PortLogTests` | The log of INs and OUTs and its filter; the beam's place in the picture, checked against a lit picture; the marks of a frame's ports and interrupts |
 | `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
 | `MemoryViewTests` | Banks and card pages, disassembly listings, the call stack, editing memory |
 | `ProgramDebuggerTests` | Stepping by source line, breakpoints on source lines through edits and builds |

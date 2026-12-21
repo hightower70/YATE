@@ -33,6 +33,24 @@ public sealed class MemoryPaneViewModel : DebugPaneViewModel
     public IHexEditorBuffer Buffer => _buffer;
     public int BaseAddress => Memory.View.BaseAddress;
 
+    /// <summary>Tints the bytes the program executed, read or wrote lately. The machine runs slower while it is on.</summary>
+    public bool IsHeatOn
+    {
+        get => Debugger.Session.Debugger.Heat is not null;
+        set
+        {
+            lock (Debugger.Session.SyncRoot)
+            {
+                if (value != IsHeatOn)
+                {
+                    Debugger.Session.Debugger.Heat = value ? new MemoryHeat() : null;
+                }
+            }
+
+            Refresh();
+        }
+    }
+
     public string StatusText
     {
         get => _statusText;
@@ -146,6 +164,7 @@ public sealed class MemoryPaneViewModel : DebugPaneViewModel
 
     protected override void Refresh()
     {
+        OnPropertyChanged(nameof(IsHeatOn));
         lock (Debugger.Session.SyncRoot)
         {
             Memory.UpdatePages();

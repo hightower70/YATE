@@ -1,0 +1,49 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.HistoryPane"
+             x:DataType="d:HistoryPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,*" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <CheckBox Content="Record" IsChecked="{Binding IsRecording}" MinHeight="20"
+                          ToolTip.Tip="Keeps the last 65 536 instructions; the machine runs slower while it is on" />
+                <TextBox Text="{Binding Filter}" Width="150" Watermark="Filter"
+                         ToolTip.Tip="Rows whose address, name or instruction hold this text" />
+                <TextBlock Text="{Binding StatusText}" Classes="muted" />
+            </WrapPanel>
+        </Border>
+        <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Items}" DoubleTapped="OnDoubleTapped"
+                 Background="Transparent">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:HistoryItem">
+                    <StackPanel Orientation="Horizontal" Spacing="12" Background="Transparent" ToolTip.Tip="{Binding Registers}">
+                        <TextBlock Text="{Binding Time}" Width="90" TextAlignment="Right" Classes="muted" ToolTip.Tip="T-states before the stop" />
+                        <TextBlock Text="{Binding Code}" Width="200" Classes="address" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Instruction}" Width="260" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding Changed}" Classes="changed" MinWidth="120" ToolTip.Tip="The registers the instruction changed" />
+                        <TextBlock Text="interrupt" Classes="muted" IsVisible="{Binding Interrupt}" ToolTip.Tip="An interrupt was taken after it" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</d:DebugPaneView>

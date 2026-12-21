@@ -38,6 +38,12 @@ internal sealed class AccessMonitor
     public bool WatchesMemory { get; set; }
     public bool WatchesPorts { get; set; }
 
+    /// <summary>Stamped with every access to memory, by bank, while it is set.</summary>
+    public MemoryHeat? Heat { get; set; }
+
+    /// <summary>The machine the heat is of: its paging and frame.</summary>
+    public PortableTvcCore? HeatCore { get; set; }
+
     /// <summary>Told of every access to a port: whether it writes, the address and the value.</summary>
     public Action<bool, ushort, byte>? PortLogger { get; set; }
 
@@ -46,7 +52,7 @@ internal sealed class AccessMonitor
 
     public void Attach()
     {
-        if (WatchesMemory)
+        if (WatchesMemory || Heat is not null)
         {
             _memory = _cpu.m_memory;
             _cpu.m_memory = _memoryProxy;
@@ -73,6 +79,14 @@ internal sealed class AccessMonitor
         _memoryProxy.NextFetch = _cpu.Registers.PC;
     }
 
+    private void Stamp(ushort address, MemoryAccessKind kind)
+    {
+        if (Heat is { } heat && HeatCore is { } core)
+        {
+            heat.Note(core.Memory.Locate(address), kind, core.Video.FrameCounter);
+        }
+    }
+
     private sealed class MemoryProxy(AccessMonitor owner) : IZ80Memory
     {
         public ushort NextFetch;
@@ -83,6 +97,7 @@ internal sealed class AccessMonitor
             // instruction counts as fetched, so an instruction that reads its own bytes as data is still seen.
             bool fetch = address == NextFetch && address == (ushort)(owner._cpu.Registers.PC - 1);
             byte value = owner._memory!.Read(address, m1State);
+            owner.Stamp(address, fetch ? MemoryAccessKind.Execute : MemoryAccessKind.Read);
             if (fetch)
             {
                 NextFetch++;
@@ -97,6 +112,7 @@ internal sealed class AccessMonitor
 
         public void Write(ushort address, byte value)
         {
+            owner.Stamp(address, MemoryAccessKind.Write);
             if ((owner.MemoryWatches[address] & Watch.Write) != 0)
             {
                 owner.Accesses.Add(new DebugAccess(BreakpointKind.MemoryWrite, address, value));
