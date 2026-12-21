@@ -18,7 +18,9 @@ public partial class NanoSDSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not NanoSDSetupViewModel)
         {
-            DataContext = NanoSDSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = NanoSDSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class NanoSDSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is NanoSDSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 

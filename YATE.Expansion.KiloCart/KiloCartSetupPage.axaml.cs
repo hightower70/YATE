@@ -18,7 +18,9 @@ public partial class KiloCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not KiloCartSetupViewModel)
         {
-            DataContext = KiloCartSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = KiloCartSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class KiloCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is KiloCartSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 

@@ -18,7 +18,9 @@ public partial class MegaCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not MegaCartSetupViewModel)
         {
-            DataContext = MegaCartSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = MegaCartSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class MegaCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is MegaCartSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 

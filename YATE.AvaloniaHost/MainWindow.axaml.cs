@@ -1704,6 +1704,7 @@ public partial class MainWindow : Window
     private async void OnSetupMenuItemClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         AvaloniaAudioSettings originalAudioSettings = _windowPlacementSettings.LoadAudioSettings();
+        AvaloniaInputConfigurationSettings originalInputSettings = _windowPlacementSettings.LoadInputConfiguration();
         bool wasRunning = PauseForUser();
         _isSetupOpen = true;
 
@@ -1720,6 +1721,13 @@ public partial class MainWindow : Window
                 _session.FastBootEnabled = newTvcSettings.FastBoot;
                 _tvcCore.ClockStretchingEnabled = newTvcSettings.ClockStretching;
                 LoadKeyMap();
+                if (_windowPlacementSettings.LoadInputConfiguration() != originalInputSettings)
+                {
+                    lock (_coreLock)
+                    {
+                        ConfigureJoysticks();
+                    }
+                }
 
                 if (requiresColdRestart)
                 {

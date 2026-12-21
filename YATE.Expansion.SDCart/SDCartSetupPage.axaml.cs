@@ -18,7 +18,9 @@ public partial class SDCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not SDCartSetupViewModel)
         {
-            DataContext = SDCartSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = SDCartSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class SDCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is SDCartSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 

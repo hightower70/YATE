@@ -16,7 +16,6 @@ public partial class GameCardJoystickSetupPage : AvaloniaSetupPageBase
     private GameCardJoystickSetupViewModel? _viewModel;
     private CancellationTokenSource? _updateCancellation;
     private Task? _updateTask;
-    private IDictionary<string, string>? _originalSettings;
 
     public GameCardJoystickSetupPage()
     {
@@ -25,14 +24,15 @@ public partial class GameCardJoystickSetupPage : AvaloniaSetupPageBase
 
     public override void OnSetupPageActivating(AvaloniaSetupPageContext context)
     {
-        _originalSettings = new Dictionary<string, string>(context.ModuleSettings, StringComparer.OrdinalIgnoreCase);
         _joystickInput = context.HostServices?.JoystickInput;
 
         if (DataContext is not GameCardJoystickSetupViewModel)
         {
-            DataContext = GameCardJoystickSetupViewModel.FromSettings(
+            var viewModel = GameCardJoystickSetupViewModel.FromSettings(
                 context.ModuleSettings,
                 _joystickInput?.GetAvailableJoysticks() ?? Array.Empty<HostJoystickInfo>());
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
 
         _viewModel = (GameCardJoystickSetupViewModel)DataContext;
@@ -59,12 +59,7 @@ public partial class GameCardJoystickSetupPage : AvaloniaSetupPageBase
 
         if (DataContext is GameCardJoystickSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
-
-            if (_originalSettings is not null && HasRestartRelevantSettingsChanged(_originalSettings, context.ModuleSettings))
-            {
-                context.RestartRequired = true;
-            }
+            SaveSettings(context, viewModel.Save);
         }
     }
 
@@ -165,43 +160,5 @@ public partial class GameCardJoystickSetupPage : AvaloniaSetupPageBase
             _viewModel.Joystick4Fire = _joystick4Device.GetChannelState(_viewModel.Joystick4FireChannel, _viewModel.Joystick4FireThreshold);
             _viewModel.Joystick4Acceleration = _joystick4Device.GetChannelState(_viewModel.Joystick4AccelerationChannel, _viewModel.Joystick4AccelerationThreshold);
         }
-    }
-
-    private static bool HasRestartRelevantSettingsChanged(IDictionary<string, string> original, IDictionary<string, string> updated)
-    {
-        HashSet<string> ignoredKeys =
-        [
-            GameCardExpansion.Joystick3MouseSensitivityDivisorSettingName,
-            GameCardExpansion.Joystick4MouseSensitivityDivisorSettingName
-        ];
-
-        foreach (KeyValuePair<string, string> property in original)
-        {
-            if (ignoredKeys.Contains(property.Key))
-            {
-                continue;
-            }
-
-            if (!updated.TryGetValue(property.Key, out string? updatedValue) ||
-                !string.Equals(property.Value, updatedValue, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        foreach (KeyValuePair<string, string> property in updated)
-        {
-            if (ignoredKeys.Contains(property.Key))
-            {
-                continue;
-            }
-
-            if (!original.ContainsKey(property.Key))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

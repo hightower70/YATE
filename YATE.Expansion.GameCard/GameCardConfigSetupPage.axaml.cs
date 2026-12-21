@@ -9,8 +9,6 @@ namespace YATE.Expansion.GameCard;
 
 public partial class GameCardConfigSetupPage : AvaloniaSetupPageBase
 {
-    private IDictionary<string, string>? _originalSettings;
-
     public GameCardConfigSetupPage()
     {
         InitializeComponent();
@@ -18,10 +16,11 @@ public partial class GameCardConfigSetupPage : AvaloniaSetupPageBase
 
     public override void OnSetupPageActivating(AvaloniaSetupPageContext context)
     {
-        _originalSettings = new Dictionary<string, string>(context.ModuleSettings, StringComparer.OrdinalIgnoreCase);
         if (DataContext is not GameCardConfigSetupViewModel)
         {
-            DataContext = GameCardConfigSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = GameCardConfigSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -29,11 +28,7 @@ public partial class GameCardConfigSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is GameCardConfigSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
-            if (_originalSettings is not null && HasSettingsChanged(_originalSettings, context.ModuleSettings))
-            {
-                context.RestartRequired = true;
-            }
+            SaveSettings(context, viewModel.Save);
         }
     }
 
@@ -65,24 +60,5 @@ public partial class GameCardConfigSetupPage : AvaloniaSetupPageBase
         });
 
         return files.FirstOrDefault()?.TryGetLocalPath();
-    }
-
-    private static bool HasSettingsChanged(IDictionary<string, string> original, IDictionary<string, string> updated)
-    {
-        if (original.Count != updated.Count)
-        {
-            return true;
-        }
-
-        foreach (KeyValuePair<string, string> property in original)
-        {
-            if (!updated.TryGetValue(property.Key, out string? updatedValue) ||
-                !string.Equals(property.Value, updatedValue, StringComparison.Ordinal))
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

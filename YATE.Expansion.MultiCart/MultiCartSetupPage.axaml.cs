@@ -18,7 +18,9 @@ public partial class MultiCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not MultiCartSetupViewModel)
         {
-            DataContext = MultiCartSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = MultiCartSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class MultiCartSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is MultiCartSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 

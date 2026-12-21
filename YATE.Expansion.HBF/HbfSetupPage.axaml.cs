@@ -18,7 +18,9 @@ public partial class HbfSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is not HbfSetupViewModel)
         {
-            DataContext = HbfSetupViewModel.FromSettings(context.ModuleSettings);
+            var viewModel = HbfSetupViewModel.FromSettings(context.ModuleSettings);
+            viewModel.Save(context.ModuleSettings); // with the default values, to see later what the user changes
+            DataContext = viewModel;
         }
     }
 
@@ -26,7 +28,7 @@ public partial class HbfSetupPage : AvaloniaSetupPageBase
     {
         if (DataContext is HbfSetupViewModel viewModel)
         {
-            viewModel.Save(context.ModuleSettings);
+            SaveSettings(context, viewModel.Save);
         }
     }
 
