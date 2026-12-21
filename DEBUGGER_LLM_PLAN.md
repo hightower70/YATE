@@ -192,6 +192,11 @@ Each phase ends with a working emulator and a check that proves it.
 - **CAS files:** the assembler's CAS files had a wrong type byte, so a real TVC would have answered "Bad file". Fixed.
 - **Port log:** every IN and OUT with its time, raster position, instruction and meaning, in the window and in the `port_log` tool.
 - **Memory pictures:** any memory drawn in any graphics mode and width, for hidden video pages and sprites, in the Video Memory window and the `memory_picture` tool.
+- **Cards from FreeTVC:** three that YATE did not have, all with states.
+  - *SD Dual*: each socket takes a card image or a folder of the host, which the cartridge sees as a FAT16 card. New and changed files go back into the folder; nothing is ever deleted there. It needs the author's ROM file, which is not part of YATE.
+  - *SID*: a 6581 at E0h-F8h. The 8580 is not emulated.
+  - *2dfx*: a C# version of the author's own emulator (MIT), without the built-in demos (C0h-DFh); the firmware page (8Eh) shows only the logo. Not compared with a real card or, pixel by pixel, with the original emulator.
+- **Fast start with a cartridge:** if the cartridge only sets itself up and lets BASIC start, the fast start goes on to the prompt.
 - **Left out:** DeZog.
 
 ## 7. Risks and open points

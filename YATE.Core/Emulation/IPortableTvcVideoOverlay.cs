@@ -21,6 +21,20 @@ public interface IPortableTvcVideoOverlay
     int Height { get; }
 
     /// <summary>
+    /// Whether the overlay always fills the picture. Otherwise its pixels are those of a TVC picture with
+    /// 512 of them in a line, from the top left corner on, and what does not fit is cut off.
+    /// </summary>
+    bool IsScaled => true;
+
+    /// <summary>
+    /// Called when the beam starts a line, also outside the picture. The first line of the picture is 0, those
+    /// before it are negative. The first line of the frame is where the vertical sync starts.
+    /// </summary>
+    void StartRasterLine(int line, bool isFirstOfFrame)
+    {
+    }
+
+    /// <summary>
     /// Called as the TVC raster passes each overlay line, in top-to-bottom order, while the CPU runs.
     /// The overlay renders that one line using the card's <em>current</em> register state, so a program
     /// that changes the video mode / scroll mid-frame (a raster split, e.g. bitmap on top and a text

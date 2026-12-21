@@ -93,4 +93,9 @@ public sealed class PortableTvcPorts : IZ80Port, IPortableTvcState
     {
         _resetHandlers[Decode(address)] += reset;
     }
+
+    public void RemovePortReset(ushort address, PortResetHandler reset)
+    {
+        _resetHandlers[Decode(address)] -= reset;
+    }
 }

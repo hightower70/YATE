@@ -11,6 +11,9 @@ using YATE.Expansion.HBS;
 using YATE.Expansion.NanoSD;
 using YATE.Expansion.SAA1099;
 using YATE.Expansion.SDCart;
+using YATE.Expansion.SDDual;
+using YATE.Expansion.SID;
+using YATE.Expansion.TwoDfx;
 using YATE.Expansion.SoundMagic;
 using YATE.Expansion.SoundQuartet;
 using YATE.Expansion.TVC256k;
@@ -35,7 +38,7 @@ public sealed class CardStateTests
 
     public static TheoryData<string> Cards => new(
         "SAA1099", "SoundQuartet", "SoundMagic", "GameCard", "GameCard with mice", "HBE", "HBF", "HBS",
-        "SDCart", "SDCart directory", "NanoSD", "TVC256k", "TVC256k with mouse", "TVC256k files", "TVC256k disk image");
+        "SDCart", "SDCart directory", "SDDual", "SID", "2dfx", "NanoSD", "TVC256k", "TVC256k with mouse", "TVC256k files", "TVC256k disk image");
 
     [Theory]
     [MemberData(nameof(Cards))]
@@ -230,6 +233,14 @@ public sealed class CardStateTests
     private static byte[] Name(string name) => [(byte)name.Length, .. Encoding.ASCII.GetBytes(name)];
 
     /// <summary>A program that keeps a card busy with everything it can do.</summary>
+    private static void SdCommand(CardProgram program, byte command, byte high, byte middle, byte crc)
+    {
+        foreach (byte value in new byte[] { 0xff, command, 0x00, high, middle, 0x00, crc })
+        {
+            program.Write(0xfc00, value);
+        }
+    }
+
     private static byte[] WriteProgram(string card)
     {
         var program = new CardProgram(Slot, CardInPage3);
@@ -248,6 +259,53 @@ public sealed class CardStateTests
                 Saa(0x01, 0x5a);
                 Saa(0x02, 0xf8);
                 program.Out(15, 0x08).OutRound(14).Out(15, 0x0a).Out(14, 0x51).Wait(7);
+                break;
+
+            case "SID":
+                program = new CardProgram(13, CardInPage3); // the chip is at E0h
+                program.Out(0x05, 0x22).Out(0x06, 0xa8).Out(0x02, 0x00).Out(0x03, 0x08).Out(0x15, 0x03).Out(0x16, 0x40);
+                program.Out(0x17, 0xf1).Out(0x18, 0x1f).Out(0x0e, 0x45).Out(0x0f, 0x23).Out(0x12, 0x81).Loop();
+                program.OutRound(0x00).Out(0x01, 0x18).Out(0x04, 0x41).In(0x1b, 3).Wait(9).In(0x1c).In(0x19).Out(0x04, 0x40).Wait(5);
+                break;
+
+            case "2dfx":
+                program = new CardProgram(14, CardInPage3); // the ports are F8h and F9h
+                program.Out(8, 0x50).Out(9, 1).Out(8, 0x80).Out(9, 0x00, 0x10, 0x00, 0x00, 0x01);
+                for (int i = 0; i < 256; i++)
+                {
+                    program.Out(9, (byte)(i | 0x11));
+                }
+
+                program.Loop();
+                for (byte sprite = 0; sprite < 2; sprite++)
+                {
+                    program.Out(8, sprite).Out(9, 0xc0).OutRound(9).Out(9, 100, 0x00, 0x10, 0x00, 0x00, 16, 16);
+                }
+
+                program.Out(8, 0x67).OutRound(9).Out(9, 0x01, 20, 120, 40, 30).Out(8, 0x54).Out(9, 0, 90).In(8, 2).Out(8, 0x58);
+                break;
+
+            case "SDDual":
+                program = new CardProgram(0, CartridgeInPage3);
+                program.Write(0xfc01, 0x80);
+                SdCommand(program, 0x40, 0, 0, 0x95);
+                for (int i = 0; i < 2; i++)
+                {
+                    SdCommand(program, 0x77, 0, 0, 0xff);
+                    SdCommand(program, 0x69, 0, 0, 0xff);
+                }
+
+                program.Loop();
+                SdCommand(program, 0x51, 0, 40, 0xff); // read block 20
+                program.Write(0xfc03, 0x80).ReadPort(0xfc00, 80).Write(0xfc03, 0x00).Touch(0xfc01).Write(0xfc01, 0x00, 0x20).Write(0xfc01, 0x80);
+                SdCommand(program, 0x58, 0, 80, 0xff); // write block 40
+                program.Write(0xfc00, 0xff).Write(0xfc00, 0xfe).WriteRound(0xfc00);
+                for (int i = 0; i < 513; i++)
+                {
+                    program.Write(0xfc00, (byte)i);
+                }
+
+                program.Write(0xfc00, 0xff).Read(0xfc00, 2).WriteRound(0xe123).Read(0xe123, 1);
                 break;
 
             case "SoundQuartet":
@@ -481,7 +539,7 @@ public sealed class CardStateTests
             string text = Encoding.Latin1.GetString(results);
             switch (_card)
             {
-                case "SAA1099" or "SoundQuartet" or "SoundMagic":
+                case "SAA1099" or "SoundQuartet" or "SoundMagic" or "SID":
                     Assert.True(Audio.Distinct().Count() > 10);
                     break;
 
@@ -503,6 +561,16 @@ public sealed class CardStateTests
 
                 case "HBS":
                     Assert.Contains(results[..32], value => value is not 0 and not 0xff);
+                    break;
+
+                case "2dfx":
+                    Assert.Contains((byte)0x3f, results); // the two sprites are in the same place
+                    break;
+
+                case "SDDual":
+                    byte[] image = Files.Contents["disk.img"];
+                    Assert.True(results.AsSpan().IndexOf(image.AsSpan(20 * 512, 60)) >= 0);
+                    Assert.Equal([1, 2, 3, 4], image[(40 * 512 + 2)..(40 * 512 + 6)]);
                     break;
 
                 case "SDCart":
@@ -587,6 +655,16 @@ public sealed class CardStateTests
 
                 case "SDCart":
                     return new SDCartExpansion(Files.Folder, Files);
+
+                case "SID":
+                    return new SidCardExpansion();
+
+                case "2dfx":
+                    return new TwoDfxExpansion(2);
+
+                case "SDDual":
+                    return new SDDualExpansion(
+                        "", [new SdSocketSettings(SdCardMode.ImageFile, Files["disk.img"], false), SdSocketSettings.Empty], Files);
 
                 case "NanoSD":
                     return new NanoSDExpansion(Slot, new NanoSDCardConfig { FilesystemFolder = Files.Folder, MenuStatus = true }, Files);

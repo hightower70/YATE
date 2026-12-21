@@ -86,8 +86,36 @@ public sealed class FastBootTests
         }
 
         Assert.Equal(PortableTvcFastBootState.HandedOver, boot.State);
-        Assert.True(machine.Core.Memory.IsCartridgeMapped(machine.Core.Cpu.Registers.PC));
+        Assert.Equal(0xc004, machine.Core.Cpu.Registers.PC); // the first instruction, however long it looked ahead
         Assert.True(machine.Core.Video.RenderingEnabled);
+        ulong start = machine.Core.TotalTStates;
+        machine.RunFrames(1);
+        Assert.InRange(machine.Core.TotalTStates - start, 1u, 63_000u);
+    }
+
+    [Fact]
+    public void A_cartridge_that_returns_does_not_stop_at_the_logo()
+    {
+        var cartridge = new byte[0x4000];
+        "MOPS"u8.CopyTo(cartridge);
+        new byte[]
+        {
+            0x21, 0x12, 0xc0, 0x11, 0x00, 0x70, 0x01, 0x07, 0x00, 0xed, 0xb0, // LD HL,C012h / LD DE,7000h / LD BC,7 / LDIR
+            0xc3, 0x00, 0x70, // JP 7000h
+            0x3e, 0x60, 0xd3, 0x02, 0xc3, 0x29, 0xc3 // LD A,60h / OUT (2),A / JP C329h: the ROM goes on
+        }.CopyTo(cartridge, 4);
+        var machine = new TvcTestMachine();
+        machine.Core.Memory.LoadCartridge(cartridge);
+        machine.Core.ColdReset();
+        var boot = new PortableTvcFastBoot(machine.Core);
+
+        while (boot.RunFrame())
+        {
+        }
+
+        Assert.Equal(PortableTvcFastBootState.Ready, boot.State);
+        Assert.Equal(0x3e, machine.Core.Memory.Peek(0x7000));
+        Assert.Contains("ok", machine.ReadScreen());
     }
 
     [Fact]

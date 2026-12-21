@@ -1,0 +1,58 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.SDDual"
+                             x:Class="YATE.Expansion.SDDual.SDDualSetupPage"
+                             x:DataType="local:SDDualSetupViewModel">
+    <ScrollViewer>
+        <Border Background="{DynamicResource YatePanelBackgroundBrush}"
+                Padding="18">
+            <StackPanel Spacing="12">
+                <TextBlock Text="SD Dual"
+                           FontSize="18"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                <Grid ColumnDefinitions="110,*,42" ColumnSpacing="8">
+                    <TextBlock Text="ROM file:"
+                               VerticalAlignment="Center"
+                               Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <TextBox Grid.Column="1" Text="{Binding RomFileName, Mode=TwoWay}" />
+                    <Button Grid.Column="2" Classes="emulator-command" Content="..." Click="OnBrowseRomClick" />
+                </Grid>
+
+                <TextBlock Text="Memory cards"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                <ItemsControl ItemsSource="{Binding Sockets}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:SdSocketViewModel">
+                            <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="110,170,*,42" ColumnSpacing="8" RowSpacing="4" Margin="0,0,0,8">
+                                <TextBlock Text="{Binding Name}"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource YateStatusTextBrush}" />
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding Modes}"
+                                          SelectedIndex="{Binding Mode, Mode=TwoWay}"
+                                          HorizontalAlignment="Stretch" />
+                                <TextBox Grid.Column="2" Text="{Binding Path, Mode=TwoWay}" IsVisible="{Binding HasPath}" />
+                                <Button Grid.Column="3" Classes="emulator-command" Content="..." Click="OnBrowseCardClick" IsVisible="{Binding HasPath}" />
+                                <CheckBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="3"
+                                          Content="Write-protected"
+                                          IsChecked="{Binding IsProtected, Mode=TwoWay}"
+                                          IsVisible="{Binding HasPath}" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="3"
+                                           Text="New and changed files are saved into the folder. Files are never deleted from it."
+                                           TextWrapping="Wrap"
+                                           VerticalAlignment="Center"
+                                           Foreground="{DynamicResource YateStatusTextBrush}"
+                                           IsVisible="{Binding IsFolder}" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+    </ScrollViewer>
+</setup:AvaloniaSetupPageBase>

@@ -17,7 +17,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `Z80ExerciserTests` | ZEXDOC and ZEXALL, 67 instruction groups each |
 | `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
 | `PeekTests` | Peeking at memory shows what the CPU reads and changes nothing |
-| `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control |
+| `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control, unless they let BASIC start |
 | `DebuggerTests` | Every breakpoint type, stepping, limits, trace; debugging changes nothing in the machine |
 | `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
 | `MemoryViewTests` | Banks and card pages, disassembly listings, the call stack, editing memory |
@@ -33,6 +33,9 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
+| `SDDualTests` | The SD Dual cartridge with card images and with folders, and the folder as a FAT16 card |
+| `SidCardTests` | The registers and the sound of the SID card |
+| `TwoDfxTests` | The 2dfx card: place and colours of its picture, commands, sprites, 3D, packed data, raster interrupts |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
 | `CassetteTests` | LOAD and SAVE with the host's files, parts of programs, full speed while a tape moves, the printer's ready signal |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
@@ -43,6 +46,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 
 Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.
+
+The tests that start the ROM of the SD Dual are skipped unless `roms/SDDual/vtdos_cr.bin` is there or `YATE_SDDUAL_ROM` has its path. The ROM is not in the repository.
 
 If a fingerprint changes, find out why first. Update the value only when the change was intended.
 

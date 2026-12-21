@@ -1,5 +1,6 @@
 #nullable enable
 
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
@@ -27,11 +28,13 @@ public sealed class PortableTvcFastBoot
     private const int FrameLimit = 600; // the logo asks for its key at frame 311 to 317
     private const int KeyFrames = 4;
     private const int MaxKeyPresses = 3;
+    private const int CartridgeFrames = 500; // enough for the whole logo after a cartridge has set itself up
 
     /// <summary>DEL: the editor gets this key too, and with nothing to delete it leaves the cursor where it is.</summary>
     private const HostKey LogoKey = HostKey.Back;
 
-    private const ushort OsEntry = 0x0030;
+    private const ushort OsVector = 0x0030;
+    private const ushort OsEntry = 0x0b23;
     private const byte KeyboardClass = 0x90;    // 91h-9Fh: keyboard functions
     private const byte EditorReadChar = 0xa1;   // the editor reads a line: BASIC is at its prompt
     private const byte EditorReadBlock = 0xa2;
@@ -39,6 +42,10 @@ public sealed class PortableTvcFastBoot
     private readonly PortableTvcCore _core;
     private int _keyFramesLeft;
     private int _keyPresses;
+
+    // The machine at the moment when a cartridge got control. Some only set themselves up and let the start go on.
+    private byte[]? _beforeCartridge;
+    private int _cartridgeFramesLeft;
 
     public PortableTvcFastBoot(PortableTvcCore core)
     {
@@ -74,7 +81,11 @@ public sealed class PortableTvcFastBoot
                 _core.Keyboard.KeyUp(LogoKey, HostKeyModifiers.None);
             }
 
-            if (Frames >= FrameLimit)
+            if (_beforeCartridge is not null && --_cartridgeFramesLeft == 0)
+            {
+                HandOver();
+            }
+            else if (_beforeCartridge is null && Frames >= FrameLimit)
             {
                 End(PortableTvcFastBootState.TimedOut);
             }
@@ -92,17 +103,44 @@ public sealed class PortableTvcFastBoot
         }
     }
 
+    /// <summary>A cartridge or a card needs the user, who gets the machine as it was when a cartridge took over.</summary>
+    private void HandOver()
+    {
+        End(PortableTvcFastBootState.HandedOver);
+        if (_beforeCartridge is not null)
+        {
+            _core.SyncState(StateArchive.ForLoading(_beforeCartridge));
+        }
+    }
+
+    private bool TryKeepState()
+    {
+        try
+        {
+            StateArchive archive = StateArchive.ForSaving();
+            _core.SyncState(archive);
+            _beforeCartridge = archive.ToArray();
+            _cartridgeFramesLeft = CartridgeFrames;
+
+            return true;
+        }
+        catch (NotSupportedException)
+        {
+            return false; // a card without states
+        }
+    }
+
     private void Observe()
     {
         ushort pc = _core.Cpu.Registers.PC;
-        if (_core.Memory.IsCartridgeLoaded && _core.Memory.IsCartridgeMapped(pc))
+        if (_beforeCartridge is null && _core.Memory.IsCartridgeLoaded && _core.Memory.IsCartridgeMapped(pc) && !TryKeepState())
         {
-            End(PortableTvcFastBootState.HandedOver);
+            HandOver();
             return;
         }
 
-        // Only the operating system's own entry, JP 0B23h, is followed by a function byte.
-        if (pc != OsEntry || _core.Memory.Peek(OsEntry) != 0xc3 || _core.Memory.PeekWord(OsEntry + 1) != 0x0b23)
+        // The vector is JP 0B23h, or JP to a cartridge that serves some functions itself and passes on the others.
+        if (pc != OsEntry || _core.Memory.Peek(OsVector) != 0xc3)
         {
             return;
         }
@@ -112,13 +150,20 @@ public sealed class PortableTvcFastBoot
         bool calledFromRom = _core.Memory.IsInternalRomMapped(functionAddress);
         if (function is EditorReadChar or EditorReadBlock)
         {
-            End(PortableTvcFastBootState.Ready);
+            if (!_core.Memory.IsCartridgeMapped(0xc000))
+            {
+                End(PortableTvcFastBootState.Ready);
+            }
+            else
+            {
+                HandOver();
+            }
         }
         else if ((function & 0xf0) == KeyboardClass && (function & 0x0f) != 0)
         {
             if (!calledFromRom)
             {
-                End(PortableTvcFastBootState.HandedOver); // e.g. a card's own menu: the choice is the user's
+                HandOver(); // e.g. a card's own menu: the choice is the user's
             }
             else if (_keyFramesLeft == 0 && _keyPresses < MaxKeyPresses)
             {

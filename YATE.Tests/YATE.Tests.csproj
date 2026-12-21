@@ -25,6 +25,9 @@
     <ProjectReference Include="..\YATE.Expansion.SDCart\YATE.Expansion.SDCart.csproj" />
     <ProjectReference Include="..\YATE.Expansion.SoundMagic\YATE.Expansion.SoundMagic.csproj" />
     <ProjectReference Include="..\YATE.Expansion.SoundQuartet\YATE.Expansion.SoundQuartet.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.TwoDfx\YATE.Expansion.TwoDfx.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SID\YATE.Expansion.SID.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.SDDual\YATE.Expansion.SDDual.csproj" />
     <ProjectReference Include="..\YATE.Expansion.TVC256k\YATE.Expansion.TVC256k.csproj" />
   </ItemGroup>
 

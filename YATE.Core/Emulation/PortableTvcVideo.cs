@@ -76,6 +76,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private readonly int[] _finalPixels = new int[Width * Height];
     private readonly HostVideoFrame _finalFrame;
     private IPortableTvcVideoOverlay? _overlaySource;
+    private readonly List<IPortableTvcVideoOverlay> _overlaySources = new();
     private bool _finalValid;
     private readonly byte[] _registers = new byte[MC6845RegisterCount];
     private readonly byte[] _palettePorts = new byte[PaletteColorCount];
@@ -470,6 +471,11 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
         // Drive the expansion overlay line-by-line as the raster passes each line, so mid-frame
         // register changes (raster mode splits, per-line scroll) render at the right line.
+        foreach (IPortableTvcVideoOverlay overlay in _overlaySources) // a hidden one runs on too
+        {
+            overlay.StartRasterLine(_scanlineIndex - (_cachedTotalVerticalLines - _cachedVsyncLinePosition), _scanlineIndex == 0);
+        }
+
         AdvanceOverlayScanlines();
 
         _lineStart = lineStart;
@@ -586,6 +592,11 @@ public sealed class PortableTvcVideo : IPortableTvcState
         // instructions run), so an overlay line reflects register writes up to OverlayRegisterLatency
         // scanlines behind the raster. Demos rely on this (e.g. STARTLINE = 21 + row*8 - 1).
         int dueLine = (int)((long)(rasterLine + OverlayRegisterLatency) * overlayHeight / _cachedVisibleLineCount);
+        if (!_overlaySource.IsScaled)
+        {
+            dueLine = rasterLine + 1; // the line that starts now
+        }
+
         if (dueLine > overlayHeight)
         {
             dueLine = overlayHeight;
@@ -615,12 +626,25 @@ public sealed class PortableTvcVideo : IPortableTvcState
     }
 
     /// <summary>
-    /// Installs (or clears, with <c>null</c>) an expansion graphics overlay composited over the TVC
-    /// image. Only one overlay is supported at a time.
+    /// Installs an expansion graphics overlay composited over the TVC image. Only the one installed last
+    /// is seen.
     /// </summary>
-    public void SetOverlaySource(IPortableTvcVideoOverlay? overlaySource)
+    public void AddOverlaySource(IPortableTvcVideoOverlay overlaySource)
     {
-        _overlaySource = overlaySource;
+        _overlaySources.Add(overlaySource);
+        SelectOverlaySource();
+    }
+
+    public void RemoveOverlaySource(IPortableTvcVideoOverlay overlaySource)
+    {
+        _overlaySources.Remove(overlaySource);
+        SelectOverlaySource();
+    }
+
+    private void SelectOverlaySource()
+    {
+        _overlaySource = _overlaySources.Count == 0 ? null : _overlaySources[^1];
+        _overlayScanlineCursor = 0;
         _finalValid = false;
     }
 
@@ -670,6 +694,13 @@ public sealed class PortableTvcVideo : IPortableTvcState
         int firstVisibleScanline = _cachedTotalVerticalLines - _cachedVsyncLinePosition;
         int destY = firstVisibleScanline - ScanlineVSyncBackPorch;
         int destHeight = _cachedVisibleLineCount;
+        if (!overlay.IsScaled)
+        {
+            destWidth = Math.Min(destWidth, overlayWidth);
+            destHeight = Math.Min(destHeight, overlayHeight);
+            (overlayWidth, overlayHeight) = (destWidth, destHeight);
+        }
+
         if (destWidth <= 0 || destHeight <= 0)
         {
             return;
@@ -683,7 +714,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
                 continue;
             }
 
-            int overlayRow = (dy * overlayHeight / destHeight) * overlayWidth;
+            int overlayRow = (dy * overlayHeight / destHeight) * overlay.Width;
             int frameRow = frameY * Width;
             for (int dx = 0; dx < destWidth; dx++)
             {

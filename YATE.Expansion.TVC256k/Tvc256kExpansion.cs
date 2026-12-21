@@ -177,7 +177,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         _memory.Attach(core.Memory);
         _sound.Attach(core);
         core.CardSlots.InsertCard(_slotIndex, _card);
-        core.Video.SetOverlaySource(_video);
+        core.Video.AddOverlaySource(_video);
         _video.AttachInterrupt(active => core.Interrupt.SetSlotInterrupt(_slotIndex, active));
         _video.AttachRasterLine(() => core.Video.OverlayRasterLine);
 
@@ -194,7 +194,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         Tvc256kStatusStore.ClearProvider(CreateStatusSnapshot);
         _video.DetachInterrupt();
         core.Ports.RemovePortWriter(0x00, OnTvcBorderPortWrite);
-        core.Video.SetOverlaySource(null);
+        core.Video.RemoveOverlaySource(_video);
         core.CardSlots.RemoveCard(_slotIndex);
         _memory.Detach();
         _sound.Detach();
