@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.Debugging;
 using YATE.Emulator.Z80CPU;
 using YATE.Core.Emulation.Files;
 
@@ -136,6 +137,92 @@ public sealed class PortableTvcMemory : IZ80Memory
 
     /// <summary>Little-endian word through <see cref="Peek"/>.</summary>
     public ushort PeekWord(ushort address) => (ushort)(Peek(address) | Peek((ushort)(address + 1)) << 8);
+
+    /// <summary>Which bank, and which offset in it, a CPU address currently shows.</summary>
+    public TvcAddress Locate(ushort address)
+    {
+        ushort offset = (ushort)(address & 0x3fff);
+        TvcBank bank = (address >> 14) switch
+        {
+            0 => GetPage0Mapping() switch
+            {
+                0 => TvcBank.Sys,
+                1 => TvcBank.Cart,
+                3 when _hardwareVersion != PortableTvcHardwareVersion.Tvc64k => TvcBank.U3,
+                _ => TvcBank.U0
+            },
+            1 => GetPage1Mapping() == 1 && _hardwareVersion == PortableTvcHardwareVersion.Tvc64kPlus
+                ? TvcBank.Vid0 + Array.IndexOf(_videoMemory, _page1VideoMemory)
+                : TvcBank.U1,
+            2 => GetPage2Mapping() == 0
+                ? TvcBank.Vid0 + Array.IndexOf(_videoMemory, _page2VideoMemory)
+                : TvcBank.U2,
+            _ => GetPage3Mapping() switch
+            {
+                0 => TvcBank.Cart,
+                1 => TvcBank.Sys,
+                2 => TvcBank.U3,
+                _ => (offset & 0x2000) != 0 ? TvcBank.Ext : TvcBank.Card0 + GetExternalMemorySlot()
+            }
+        };
+
+        return new TvcAddress(offset, bank);
+    }
+
+    /// <summary>Reads a byte without side effects, from the CPU's view or from any bank, paged in or not.</summary>
+    public byte Peek(TvcAddress address)
+    {
+        if (address.Bank is not { } bank)
+        {
+            return Peek(address.Address);
+        }
+
+        ushort offset = (ushort)(address.Address & 0x3fff);
+
+        return bank switch
+        {
+            TvcBank.Sys => _systemRom[offset],
+            TvcBank.Ext => ReadExtensionRom(offset),
+            TvcBank.Cart => (_cartridgeMemoryPeeker ?? _cartridgeMemoryReader)?.Invoke(offset) ?? _cartridgeMemory[offset],
+            TvcBank.U0 => ReadUserPage0(offset),
+            TvcBank.U1 => ReadUserPage1(offset),
+            TvcBank.U2 => GetUser2Reader()(offset),
+            TvcBank.U3 => GetUser3Reader()(offset),
+            >= TvcBank.Vid0 and <= TvcBank.Vid3 => _videoMemory[bank - TvcBank.Vid0][offset],
+            _ => (offset & 0x2000) == 0 ? _cardSlots?.MemoryPeek(bank - TvcBank.Card0, offset) ?? 0xff : (byte)0xff
+        };
+    }
+
+    /// <summary>
+    /// Changes a byte of RAM for the debugger, paged in or not. Returns false for ROM, cartridges and cards, where a
+    /// write could change more than that byte.
+    /// </summary>
+    public bool Poke(TvcAddress address, byte data)
+    {
+        TvcAddress target = address.Bank is null ? Locate(address.Address) : address;
+        ushort offset = (ushort)(target.Address & 0x3fff);
+        switch (target.Bank)
+        {
+            case TvcBank.U0:
+                WriteUserPage0(offset, data);
+                return true;
+            case TvcBank.U1:
+                WriteUserPage1(offset, data);
+                return true;
+            case TvcBank.U2:
+                GetUser2Writer()(offset, data);
+                return true;
+            case TvcBank.U3:
+                GetUser3Writer()(offset, data);
+                return true;
+            case >= TvcBank.Vid0 and <= TvcBank.Vid3:
+                _videoMemory[target.Bank.Value - TvcBank.Vid0][offset] = data;
+                VideoMemoryChanged();
+                return true;
+            default:
+                return false;
+        }
+    }
 
     /// <summary>True when the address currently shows the cartridge port.</summary>
     public bool IsCartridgeMapped(ushort address) => (address >> 14) switch

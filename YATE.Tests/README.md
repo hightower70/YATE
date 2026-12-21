@@ -18,6 +18,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
 | `PeekTests` | Peeking at memory shows what the CPU reads and changes nothing |
 | `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control |
+| `DebuggerTests` | Every breakpoint type, stepping, limits, trace; debugging changes nothing in the machine |
+| `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
 
 If a fingerprint changes, find out why first. Update the value only when the change was intended.

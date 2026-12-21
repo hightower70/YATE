@@ -110,6 +110,9 @@ public sealed class PortableTvcCore
     /// <summary>True when the CPU is between two instructions, not after a prefix byte (CB, DD, ED, FD).</summary>
     public bool IsInstructionBoundary => Cpu.InstructionDone;
 
+    /// <summary>True when the next instruction starts a new frame.</summary>
+    public bool IsFrameBoundary => !_frameActive;
+
     /// <summary>
     /// Executes one whole instruction, including its prefixes. The raster, sound, interrupts and cards advance
     /// exactly as they do in <see cref="RunFrame"/>, so stepping and running give the same result.

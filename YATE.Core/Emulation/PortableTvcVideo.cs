@@ -156,6 +156,21 @@ public sealed class PortableTvcVideo
     }
 
     /// <summary>
+    /// The raster line being drawn: 0 is the first line of the picture, about 240 lines have picture, then come the
+    /// lower border, the retrace and the upper border. There are usually 312 lines.
+    /// </summary>
+    public int RasterLine
+    {
+        get
+        {
+            int firstVisibleScanline = _cachedTotalVerticalLines - _cachedVsyncLinePosition;
+            int line = _scanlineIndex - 1 - firstVisibleScanline;
+
+            return line < 0 ? line + _cachedTotalVerticalLines : line;
+        }
+    }
+
+    /// <summary>
     /// When false the raster and its interrupts still run, but no pixels are drawn. Used to run fast.
     /// </summary>
     public bool RenderingEnabled

@@ -1,0 +1,525 @@
+#nullable enable
+
+using YATE.Emulator.Z80CPU;
+using Watch = YATE.Core.Emulation.Debugging.AccessMonitor.Watch;
+
+namespace YATE.Core.Emulation.Debugging;
+
+/// <summary>
+/// Breakpoints, stepping, trace and names for one machine. It moves the machine only through
+/// <see cref="PortableTvcCore"/>'s own step, so a debugged program behaves exactly as a running one.
+/// </summary>
+public sealed class TvcDebugger
+{
+    private enum GoalKind
+    {
+        None,
+
+        /// <summary>PC is at <see cref="_goalAddress"/>.</summary>
+        Address,
+
+        /// <summary>A return leaves the stack at <see cref="_goalStack"/> or above.</summary>
+        Return,
+
+        /// <summary>A repeating instruction at <see cref="_goalAddress"/> has moved on.</summary>
+        Leave
+    }
+
+    private const int LogCapacity = 1000;
+    private const int MaxRasterLine = 319;
+
+    private readonly PortableTvcCore _core;
+    private readonly AccessMonitor _monitor;
+    private readonly DebugContext _context;
+    private readonly List<Breakpoint> _breakpoints = new();
+    private readonly Queue<string> _log = new();
+    private TraceEntry[] _trace = [];
+    private long _traceCount;
+    private int _nextId = 1;
+    private bool _breaksOnInterrupt;
+    private bool _breaksOnLine;
+    private int _lastLine;
+    private ushort _instructionAddress;
+    private GoalKind _goal;
+    private TvcAddress _goalAddress;
+    private int _goalStack;
+
+    public TvcDebugger(PortableTvcCore core)
+    {
+        _core = core;
+        _monitor = new AccessMonitor(core.Cpu);
+        _context = new DebugContext(core);
+        Disassembler = new TvcDisassembler(core.Memory, Symbols);
+    }
+
+    public SymbolTable Symbols { get; } = new();
+    public TvcDisassembler Disassembler { get; }
+    public IReadOnlyList<Breakpoint> Breakpoints => _breakpoints;
+
+    /// <summary>The newest messages of the log-only breakpoints.</summary>
+    public IReadOnlyCollection<string> Log => _log;
+
+    /// <summary>When false there is nothing to watch, and the machine can run without the debugger at full speed.</summary>
+    public bool IsActive => _trace.Length > 0 || _goal != GoalKind.None || _breakpoints.Exists(b => b.Enabled);
+
+    /// <summary>How many executed instructions to remember. 0, the default, switches the trace off.</summary>
+    public int TraceCapacity
+    {
+        get => _trace.Length;
+        set
+        {
+            _trace = new TraceEntry[Math.Max(0, value)];
+            _traceCount = 0;
+        }
+    }
+
+    /// <summary>The newest instructions, oldest first.</summary>
+    public IReadOnlyList<TraceEntry> GetTrace(int maxCount = int.MaxValue)
+    {
+        var result = new TraceEntry[Math.Min(Math.Min(_traceCount, _trace.Length), Math.Max(0, maxCount))];
+        for (int i = 0; i < result.Length; i++)
+        {
+            result[i] = _trace[(_traceCount - result.Length + i) % _trace.Length];
+        }
+
+        return result;
+    }
+
+    /// <summary>Gives a breakpoint an id and enables it.</summary>
+    /// <exception cref="FormatException">The condition or the log message has a mistake.</exception>
+    /// <exception cref="ArgumentException">The address range, port or line does not exist.</exception>
+    public Breakpoint Add(Breakpoint breakpoint)
+    {
+        int space = breakpoint.Address.Bank is null ? 0x10000 : PortableTvcMemory.PageLength;
+        if (breakpoint.Length < 1 || breakpoint.Length > space - breakpoint.Address.Address)
+        {
+            throw new ArgumentException($"The range of '{breakpoint}' is outside the address space.");
+        }
+
+        int maxNumber = breakpoint.Kind == BreakpointKind.RasterLine ? MaxRasterLine : 0xff;
+        if (breakpoint.Number < 0 || breakpoint.Number > maxNumber)
+        {
+            throw new ArgumentException($"The number of '{breakpoint}' must be 0 to {maxNumber}.");
+        }
+
+        breakpoint.Compile(Symbols);
+        breakpoint.Id = _nextId++;
+        breakpoint.Enabled = true;
+        breakpoint.HitCount = 0;
+        _breakpoints.Add(breakpoint);
+        UpdateWatches();
+
+        return breakpoint;
+    }
+
+    public Breakpoint AddExecute(TvcAddress address, string? condition = null) =>
+        Add(new Breakpoint { Kind = BreakpointKind.Execute, Address = address, Condition = condition });
+
+    public bool Remove(int id)
+    {
+        bool removed = _breakpoints.RemoveAll(b => b.Id == id) > 0;
+        UpdateWatches();
+
+        return removed;
+    }
+
+    public void RemoveAll()
+    {
+        _breakpoints.Clear();
+        UpdateWatches();
+    }
+
+    public bool SetEnabled(int id, bool enabled)
+    {
+        if (_breakpoints.Find(b => b.Id == id) is not { } breakpoint)
+        {
+            return false;
+        }
+
+        breakpoint.Enabled = enabled;
+        UpdateWatches();
+
+        return true;
+    }
+
+    public void ClearLog() => _log.Clear();
+
+    /// <summary>A symbol, a CPU address or a banked address: <c>INFUNC</c>, <c>0B23</c>, <c>U0:0B23</c>.</summary>
+    public bool TryParseAddress(string text, out TvcAddress address)
+    {
+        if (Symbols.Find(text.Trim()) is { } symbol)
+        {
+            address = symbol.Location;
+            return true;
+        }
+
+        return TvcAddress.TryParse(text, out address);
+    }
+
+    /// <summary>
+    /// Executes one instruction. If an interrupt follows it at once, the next instruction is the first of the handler.
+    /// </summary>
+    public DebugStop StepInto(out bool frameCompleted)
+    {
+        CancelGoal();
+
+        return ExecuteAlone(out frameCompleted) ?? CreateStop(DebugStopReason.StepCompleted);
+    }
+
+    /// <summary>
+    /// Executes one instruction; a call, a repeating instruction, HALT or an interrupt is run to its end. A call ends
+    /// when it returns, wherever that is, because the ROM's calls skip the data that follows them. Returns null when it
+    /// needs more time: then keep calling <see cref="RunFrame"/>.
+    /// </summary>
+    public DebugStop? StepOver(out bool frameCompleted)
+    {
+        CancelGoal();
+        Z80Registers registers = _core.Cpu.Registers;
+        ushort pc = registers.PC;
+        ushort stack = registers.SP;
+        ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
+        bool call = IsCall(pc);
+        bool repeats = IsRepeating(pc);
+        if (ExecuteAlone(out frameCompleted) is { } stop)
+        {
+            return stop;
+        }
+
+        bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
+        if (repeats && (interrupted || registers.PC == pc))
+        {
+            _goal = GoalKind.Leave;
+            _goalAddress = new TvcAddress(pc);
+            _goalStack = stack;
+        }
+        else if (call && registers.SP != stack)
+        {
+            _goal = GoalKind.Return;
+            _goalStack = stack;
+        }
+        else if (interrupted)
+        {
+            _goal = GoalKind.Return;
+            _goalStack = registers.SP + 2;
+        }
+
+        return _goal == GoalKind.None ? CreateStop(DebugStopReason.StepCompleted) : null;
+    }
+
+    /// <summary>Lets <see cref="RunFrame"/> stop when the current routine has returned.</summary>
+    public void StartStepOut()
+    {
+        _goal = GoalKind.Return;
+        _goalStack = _core.Cpu.Registers.SP + 1;
+    }
+
+    /// <summary>Lets <see cref="RunFrame"/> stop before the instruction at an address.</summary>
+    public void StartRunTo(TvcAddress address)
+    {
+        _goal = GoalKind.Address;
+        _goalAddress = address;
+    }
+
+    /// <summary>Forgets a step or run-to that is still in progress.</summary>
+    public void CancelGoal() => _goal = GoalKind.None;
+
+    /// <summary>
+    /// Runs at least one instruction, until the frame is complete, a stop, or the time limit. Returns null if only the
+    /// frame is complete. A step or run-to in progress continues with the next call.
+    /// </summary>
+    public DebugStop? RunFrame(out bool frameCompleted, ulong maxTStates = ulong.MaxValue)
+    {
+        ulong start = _core.TotalTStates;
+        Attach();
+        try
+        {
+            while (true)
+            {
+                if (Execute(out frameCompleted) is { } stop)
+                {
+                    return stop;
+                }
+
+                if (_core.TotalTStates - start >= maxTStates)
+                {
+                    return CreateStop(DebugStopReason.LimitReached);
+                }
+
+                if (frameCompleted)
+                {
+                    return null;
+                }
+            }
+        }
+        finally
+        {
+            _monitor.Detach();
+        }
+    }
+
+    internal DebugStop CreateStop(DebugStopReason reason, Breakpoint? breakpoint = null, DebugAccess? access = null)
+    {
+        CancelGoal();
+        ushort pc = _core.Cpu.Registers.PC;
+
+        return new DebugStop(reason, pc, _core.Memory.Locate(pc), _instructionAddress, _core.TotalTStates, breakpoint, access);
+    }
+
+    private DebugStop? ExecuteAlone(out bool frameCompleted)
+    {
+        Attach();
+        try
+        {
+            return Execute(out frameCompleted);
+        }
+        finally
+        {
+            _monitor.Detach();
+        }
+    }
+
+    private void Attach()
+    {
+        _lastLine = _core.Video.RasterLine;
+        _monitor.Attach();
+    }
+
+    private DebugStop? Execute(out bool frameCompleted)
+    {
+        Z80Registers registers = _core.Cpu.Registers;
+        ushort pc = registers.PC;
+        bool returns = _goal == GoalKind.Return && IsReturn(pc);
+        ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
+        _instructionAddress = pc;
+        if (_trace.Length > 0)
+        {
+            AddTrace(pc, registers);
+        }
+
+        _monitor.BeginInstruction();
+        _core.StepWithoutSnapshots(out frameCompleted);
+        bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
+
+        // Every breakpoint counts its hits; the first one that wants to stop is reported.
+        Breakpoint? hit = null;
+        DebugAccess? hitAccess = null;
+        foreach (DebugAccess access in _monitor.Accesses)
+        {
+            if (Check(access.Kind, access.Address, access.Value) is { } watchpoint && hit is null)
+            {
+                hit = watchpoint;
+                hitAccess = access;
+            }
+        }
+
+        if (interrupted && _breaksOnInterrupt)
+        {
+            Breakpoint? found = Check(BreakpointKind.Interrupt, registers.PC, 0);
+            hit ??= found;
+        }
+
+        if (_breaksOnLine && _core.Video.RasterLine is var line && line != _lastLine)
+        {
+            _lastLine = line;
+            Breakpoint? found = Check(BreakpointKind.RasterLine, registers.PC, 0);
+            hit ??= found;
+        }
+
+        if ((_monitor.MemoryWatches[registers.PC] & Watch.Execute) != 0 && !(registers.PC == pc && IsRepeating(pc)))
+        {
+            Breakpoint? found = Check(BreakpointKind.Execute, registers.PC, _core.Memory.Peek(registers.PC));
+            hit ??= found;
+        }
+
+        return hit is null ? CheckGoal(registers, returns, interrupted) : CreateStop(DebugStopReason.Breakpoint, hit, hitAccess);
+    }
+
+    private DebugStop? CheckGoal(Z80Registers registers, bool returned, bool interrupted)
+    {
+        switch (_goal)
+        {
+            case GoalKind.Address when Covers(_goalAddress, 1, registers.PC):
+                return CreateStop(DebugStopReason.AddressReached);
+
+            case GoalKind.Leave when !interrupted && registers.PC != _goalAddress.Address && registers.SP >= _goalStack:
+                return CreateStop(DebugStopReason.StepCompleted);
+
+            case GoalKind.Return when returned:
+                int stack = registers.SP + (interrupted ? 2 : 0);
+                if (stack < _goalStack)
+                {
+                    return null;
+                }
+
+                if (interrupted)
+                {
+                    _goalStack = stack; // the routine has returned, but an interrupt came first and must finish too
+                    return null;
+                }
+
+                return CreateStop(DebugStopReason.StepCompleted);
+
+            default:
+                return null;
+        }
+    }
+
+    private Breakpoint? Check(BreakpointKind kind, ushort address, byte value)
+    {
+        _context.Address = address;
+        _context.Value = value;
+        Breakpoint? hit = null;
+        foreach (Breakpoint breakpoint in _breakpoints)
+        {
+            if (!breakpoint.Enabled || !Applies(breakpoint, kind, address))
+            {
+                continue;
+            }
+
+            _context.Hits = breakpoint.HitCount;
+            if (!breakpoint.IsConditionTrue(_context))
+            {
+                continue;
+            }
+
+            _context.Hits = ++breakpoint.HitCount;
+            if (breakpoint.HitCount <= breakpoint.IgnoreCount)
+            {
+                continue;
+            }
+
+            if (breakpoint.LogMessage is null)
+            {
+                hit ??= breakpoint;
+                continue;
+            }
+
+            if (_log.Count == LogCapacity)
+            {
+                _log.Dequeue();
+            }
+
+            _log.Enqueue(breakpoint.FormatLog(_context));
+        }
+
+        return hit;
+    }
+
+    private bool Applies(Breakpoint breakpoint, BreakpointKind kind, ushort address) => kind switch
+    {
+        BreakpointKind.Interrupt => breakpoint.Kind == kind,
+        BreakpointKind.RasterLine => breakpoint.Kind == kind && breakpoint.Number == _lastLine,
+        BreakpointKind.PortRead or BreakpointKind.PortWrite => breakpoint.Kind == kind && breakpoint.Number == (address & 0xff),
+        BreakpointKind.Execute => breakpoint.Kind == kind && Covers(breakpoint.Address, breakpoint.Length, address),
+        _ => (breakpoint.Kind == kind || breakpoint.Kind == BreakpointKind.MemoryAccess) &&
+            Covers(breakpoint.Address, breakpoint.Length, address)
+    };
+
+    private bool Covers(TvcAddress first, int length, ushort address)
+    {
+        TvcAddress location = first.Bank is null ? new TvcAddress(address) : _core.Memory.Locate(address);
+
+        return location.Bank == first.Bank && location.Address >= first.Address && location.Address < first.Address + length;
+    }
+
+    private void UpdateWatches()
+    {
+        Array.Clear(_monitor.MemoryWatches);
+        Array.Clear(_monitor.PortWatches);
+        _monitor.WatchesMemory = false;
+        _monitor.WatchesPorts = false;
+        _breaksOnInterrupt = false;
+        _breaksOnLine = false;
+        foreach (Breakpoint breakpoint in _breakpoints.Where(b => b.Enabled))
+        {
+            switch (breakpoint.Kind)
+            {
+                case BreakpointKind.Execute:
+                    WatchMemory(breakpoint, Watch.Execute);
+                    break;
+                case BreakpointKind.MemoryRead:
+                    WatchMemory(breakpoint, Watch.Read);
+                    break;
+                case BreakpointKind.MemoryWrite:
+                    WatchMemory(breakpoint, Watch.Write);
+                    break;
+                case BreakpointKind.MemoryAccess:
+                    WatchMemory(breakpoint, Watch.Read | Watch.Write);
+                    break;
+                case BreakpointKind.PortRead:
+                    WatchPort(breakpoint, Watch.Read);
+                    break;
+                case BreakpointKind.PortWrite:
+                    WatchPort(breakpoint, Watch.Write);
+                    break;
+                case BreakpointKind.Interrupt:
+                    _breaksOnInterrupt = true;
+                    break;
+                case BreakpointKind.RasterLine:
+                    _breaksOnLine = true;
+                    break;
+            }
+        }
+    }
+
+    private void WatchPort(Breakpoint breakpoint, Watch watch)
+    {
+        _monitor.PortWatches[breakpoint.Number] |= watch;
+        _monitor.WatchesPorts = true;
+    }
+
+    private void WatchMemory(Breakpoint breakpoint, Watch watch)
+    {
+        // A bank can be paged in anywhere, so its offsets are watched in all four pages; the bank is checked on a hit.
+        int pages = breakpoint.Address.Bank is null ? 1 : PortableTvcMemory.PageCount;
+        for (int page = 0; page < pages; page++)
+        {
+            int start = page * PortableTvcMemory.PageLength + breakpoint.Address.Address;
+            for (int i = 0; i < breakpoint.Length; i++)
+            {
+                _monitor.MemoryWatches[start + i] |= watch;
+            }
+        }
+
+        _monitor.WatchesMemory |= watch != Watch.Execute;
+    }
+
+    private void AddTrace(ushort pc, Z80Registers registers)
+    {
+        PortableTvcMemory memory = _core.Memory;
+        uint bytes = memory.PeekWord(pc) | (uint)memory.PeekWord((ushort)(pc + 2)) << 16;
+        _trace[_traceCount++ % _trace.Length] = new TraceEntry(
+            _core.TotalTStates, memory.Locate(pc), pc, bytes, registers.AF, registers.BC, registers.DE, registers.HL,
+            registers.IX, registers.IY, registers.SP);
+    }
+
+    /// <summary>CALL nn, CALL cc,nn or RST n.</summary>
+    private bool IsCall(ushort address)
+    {
+        byte opcode = _core.Memory.Peek(address);
+
+        return opcode == 0xcd || (opcode & 0xc7) is 0xc4 or 0xc7;
+    }
+
+    /// <summary>RET, RET cc, RETI, RETN, and the jumps through a register that can end a call with data after it.</summary>
+    private bool IsReturn(ushort address)
+    {
+        byte opcode = _core.Memory.Peek(address);
+        if (opcode is 0xc9 or 0xe9 || (opcode & 0xc7) == 0xc0)
+        {
+            return true;
+        }
+
+        byte second = _core.Memory.Peek((ushort)(address + 1));
+
+        return opcode == 0xed ? (second & 0xc7) == 0x45 : opcode is 0xdd or 0xfd && second == 0xe9;
+    }
+
+    /// <summary>HALT, or LDIR and its relatives: PC stays at the instruction until it is finished.</summary>
+    private bool IsRepeating(ushort address)
+    {
+        byte opcode = _core.Memory.Peek(address);
+
+        return opcode == 0x76 || opcode == 0xed && (_core.Memory.Peek((ushort)(address + 1)) & 0xf4) == 0xb0;
+    }
+}

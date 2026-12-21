@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Diagnostics;
+using YATE.Core.Emulation.Debugging;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
@@ -30,6 +31,8 @@ public sealed class EmulatorSession : IDisposable
     public EmulatorSession(PortableTvcCore? core = null)
     {
         Core = core ?? new PortableTvcCore();
+        Debugger = new TvcDebugger(Core);
+        Debugger.Symbols.LoadRomSymbols(Core.Memory);
     }
 
     /// <summary>A frame is complete. Raised on the emulation thread.</summary>
@@ -41,7 +44,20 @@ public sealed class EmulatorSession : IDisposable
     /// <summary>The sound device did not start; the machine runs without sound. Raised on the emulation thread.</summary>
     public event Action<Exception>? AudioFailed;
 
+    /// <summary>
+    /// The debugger stopped the machine, and the thread has ended. Raised on the emulation thread. Not raised by
+    /// <see cref="Stop"/> or by the methods that return a <see cref="DebugStop"/>.
+    /// </summary>
+    public event Action<DebugStop>? DebugStopped;
+
     public PortableTvcCore Core { get; }
+
+    /// <summary>
+    /// Its breakpoints and goals apply to <see cref="Start"/> and <see cref="Run"/>, but not while a fast boot skips the
+    /// logo. Hold <see cref="SyncRoot"/> while using it.
+    /// </summary>
+    public TvcDebugger Debugger { get; }
+
     public object SyncRoot { get; } = new();
     public AudioSampleQueue AudioQueue { get; } = new(AudioQueueSampleFrames, AudioChannelCount);
     public bool IsRunning => _thread is not null;
@@ -55,11 +71,7 @@ public sealed class EmulatorSession : IDisposable
     /// <summary>Replaces the sound device, which the session then owns. Stop the session first.</summary>
     public void SetAudioOutput(IHostAudioOutput? audioOutput)
     {
-        if (IsRunning)
-        {
-            throw new InvalidOperationException("Stop the session before changing its sound device.");
-        }
-
+        ThrowIfRunning();
         _audioOutput?.Dispose();
         _audioOutput = audioOutput;
         AudioQueue.Clear();
@@ -83,15 +95,13 @@ public sealed class EmulatorSession : IDisposable
     /// <summary>Stops the thread; the CPU is then between two instructions.</summary>
     public void Stop()
     {
-        Thread? thread = _thread;
         CancellationTokenSource? cancellation = _cancellation;
+        Thread? thread = Interlocked.Exchange(ref _thread, null);
         if (thread is null)
         {
             return;
         }
 
-        _thread = null;
-        _cancellation = null;
         cancellation!.Cancel();
         if (thread != Thread.CurrentThread)
         {
@@ -113,6 +123,7 @@ public sealed class EmulatorSession : IDisposable
         lock (SyncRoot)
         {
             Core.Reset();
+            Debugger.CancelGoal();
             ReleaseTypedKeys();
         }
     }
@@ -123,6 +134,8 @@ public sealed class EmulatorSession : IDisposable
         {
             CancelFastBoot();
             Core.ColdReset();
+            Debugger.CancelGoal();
+            Debugger.Symbols.LoadRomSymbols(Core.Memory); // the ROM may have been changed
             ReleaseTypedKeys();
             if (FastBootEnabled)
             {
@@ -137,9 +150,79 @@ public sealed class EmulatorSession : IDisposable
         lock (SyncRoot)
         {
             CancelFastBoot();
+            Debugger.CancelGoal();
 
             return Core.StepInstruction();
         }
+    }
+
+    /// <summary>
+    /// Runs as fast as possible until the debugger stops the machine or <paramref name="maxTStates"/> have passed.
+    /// Call this and the steps below only while the session is stopped. A pending fast boot is completed first.
+    /// </summary>
+    public DebugStop Run(ulong maxTStates, CancellationToken cancellationToken = default)
+    {
+        ThrowIfRunning();
+        CompleteFastBoot(cancellationToken);
+
+        return RunToStop(maxTStates, cancellationToken);
+    }
+
+    public DebugStop RunTo(TvcAddress address, ulong maxTStates, CancellationToken cancellationToken = default)
+    {
+        ThrowIfRunning();
+        CompleteFastBoot(cancellationToken);
+        lock (SyncRoot)
+        {
+            Debugger.StartRunTo(address);
+        }
+
+        return RunToStop(maxTStates, cancellationToken);
+    }
+
+    /// <summary>Executes one instruction; see <see cref="TvcDebugger.StepInto"/>.</summary>
+    public DebugStop StepInto()
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            CancelFastBoot();
+            DebugStop stop = Debugger.StepInto(out bool frameCompleted);
+            QueueAudio(frameCompleted);
+
+            return stop;
+        }
+    }
+
+    /// <summary>Executes one instruction and any call it makes; see <see cref="TvcDebugger.StepOver"/>.</summary>
+    public DebugStop StepOver(ulong maxTStates, CancellationToken cancellationToken = default)
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            CancelFastBoot();
+            DebugStop? stop = Debugger.StepOver(out bool frameCompleted);
+            QueueAudio(frameCompleted);
+            if (stop is not null)
+            {
+                return stop;
+            }
+        }
+
+        return RunToStop(maxTStates, cancellationToken);
+    }
+
+    /// <summary>Runs until the current routine has returned.</summary>
+    public DebugStop StepOut(ulong maxTStates, CancellationToken cancellationToken = default)
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            CancelFastBoot();
+            Debugger.StartStepOut();
+        }
+
+        return RunToStop(maxTStates, cancellationToken);
     }
 
     /// <summary>Takes a cold machine to the BASIC prompt now. Does nothing if no fast boot is pending.</summary>
@@ -176,12 +259,18 @@ public sealed class EmulatorSession : IDisposable
         }
     }
 
-    /// <summary>Runs one frame: typed keys, machine and sound. Call it only while the session is stopped.</summary>
+    /// <summary>
+    /// Runs one frame without the debugger: typed keys, machine and sound. Call it only while the session is stopped.
+    /// </summary>
     public PortableTvcFrameResult RunFrame()
     {
         lock (SyncRoot)
         {
-            AdvanceTypedKeys();
+            if (Core.IsFrameBoundary)
+            {
+                AdvanceTypedKeys();
+            }
+
             PortableTvcFrameResult result = Core.RunFrame();
             AudioQueue.Enqueue(Core.Sound.FrameSamples);
 
@@ -199,28 +288,94 @@ public sealed class EmulatorSession : IDisposable
     private void Run(CancellationToken cancellationToken)
     {
         IHostAudioOutput? audio = _audioOutput;
+        DebugStop? stop = null;
         try
         {
             CompleteFastBoot(cancellationToken);
-            if (audio is not null && !StartAudio(audio, cancellationToken))
+            if (audio is not null && !StartAudio(audio, ref stop, cancellationToken))
             {
                 audio = null;
             }
 
-            RunInRealTime(audio is not null, cancellationToken);
+            stop ??= RunInRealTime(audio is not null, cancellationToken);
         }
         finally
         {
             audio?.Stop();
         }
+
+        // If Stop was called at the same moment, the caller already knows that the machine is stopped.
+        if (stop is not null && Interlocked.CompareExchange(ref _thread, null, Thread.CurrentThread) == Thread.CurrentThread)
+        {
+            DebugStopped?.Invoke(stop);
+        }
     }
 
-    private bool StartAudio(IHostAudioOutput audio, CancellationToken cancellationToken)
+    private DebugStop RunToStop(ulong maxTStates, CancellationToken cancellationToken)
+    {
+        ulong start = Core.TotalTStates;
+        while (true)
+        {
+            lock (SyncRoot)
+            {
+                ulong elapsed = Core.TotalTStates - start;
+                if (elapsed >= maxTStates)
+                {
+                    return Debugger.CreateStop(DebugStopReason.LimitReached);
+                }
+
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    return Debugger.CreateStop(DebugStopReason.Cancelled);
+                }
+
+                if (RunDebuggedFrame(maxTStates - elapsed) is { } stop)
+                {
+                    return stop;
+                }
+            }
+        }
+    }
+
+    private DebugStop? RunDebuggedFrame(ulong maxTStates)
+    {
+        if (Core.IsFrameBoundary)
+        {
+            AdvanceTypedKeys();
+        }
+
+        DebugStop? stop = Debugger.RunFrame(out bool frameCompleted, maxTStates);
+        QueueAudio(frameCompleted);
+
+        return stop;
+    }
+
+    private void QueueAudio(bool frameCompleted)
+    {
+        if (frameCompleted)
+        {
+            AudioQueue.Enqueue(Core.Sound.FrameSamples);
+        }
+    }
+
+    private void ThrowIfRunning()
+    {
+        if (IsRunning)
+        {
+            throw new InvalidOperationException("Stop the session first.");
+        }
+    }
+
+    private bool StartAudio(IHostAudioOutput audio, ref DebugStop? stop, CancellationToken cancellationToken)
     {
         while (!cancellationToken.IsCancellationRequested &&
                AudioQueue.BufferedSampleFrames < AudioStartPrefillSampleFrames)
         {
-            RunAndPublishFrame();
+            stop = RunAndPublishFrame();
+            if (stop is not null)
+            {
+                return false;
+            }
         }
 
         try
@@ -236,7 +391,7 @@ public sealed class EmulatorSession : IDisposable
     }
 
     /// <summary>The sound device sets the pace; without one, the clock does.</summary>
-    private void RunInRealTime(bool audioClocked, CancellationToken cancellationToken)
+    private DebugStop? RunInRealTime(bool audioClocked, CancellationToken cancellationToken)
     {
         long frameInterval = Stopwatch.Frequency / PortableTvcCore.FramesPerSecond;
         long statusInterval = Stopwatch.Frequency / 4;
@@ -260,7 +415,10 @@ public sealed class EmulatorSession : IDisposable
             {
                 // After a long pause of the host, continue from now instead of catching up.
                 nextFrame = Math.Max(nextFrame + frameInterval, now - frameInterval);
-                RunAndPublishFrame();
+                if (RunAndPublishFrame() is { } stop)
+                {
+                    return stop;
+                }
             }
 
             if (statusDue)
@@ -272,15 +430,36 @@ public sealed class EmulatorSession : IDisposable
                 }
             }
         }
+
+        return null;
     }
 
-    private void RunAndPublishFrame()
+    private DebugStop? RunAndPublishFrame()
     {
-        HostVideoFrame? frame = RunFrame().VideoFrame;
+        HostVideoFrame? frame;
+        lock (SyncRoot)
+        {
+            if (Debugger.IsActive)
+            {
+                if (RunDebuggedFrame(ulong.MaxValue) is { } stop)
+                {
+                    return stop;
+                }
+
+                frame = Core.Video.GetCompletedFrame();
+            }
+            else
+            {
+                frame = RunFrame().VideoFrame;
+            }
+        }
+
         if (frame is not null)
         {
             FrameReady?.Invoke(frame);
         }
+
+        return null;
     }
 
     private void AdvanceTypedKeys()

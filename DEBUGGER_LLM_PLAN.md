@@ -147,9 +147,11 @@ Each phase ends with a working emulator and a check that proves it.
 - **Done when:** a program that is stepped and one that is run reach identical memory, frame and audio, and the GUI behaves as before.
 - Result: problems 1 to 4 are fixed. `EmulatorSession` is in `YATE.Core`, not in `YATE.Automation`, because the main window uses it too. Added on request: fast boot (`PortableTvcFastBoot`), which takes a cold machine to the BASIC prompt in about 0.1 s without a key.
 
-### Phase 2: Debugger engine
+### Phase 2: Debugger engine (done 2026-12-21)
 - All breakpoint types, conditions, bank-aware addresses, step over/out, run to address, trace, symbols, TVC-aware disassembly.
 - **Done when:** each breakpoint type is tested, and speed without breakpoints drops by less than 5 %.
+- Result: `YATE.Core/Emulation/Debugging`, reached through `EmulatorSession.Debugger`. Speed without breakpoints is unchanged (median +1 %, within the noise). ROM symbols and system call names come from FreeTVC; SYS 2.1 gets names only for the parts it shares with 2.2, and the Russian 1.2 only for an extension ROM that is recognised.
+- Rules worth knowing: breakpoints do not apply while a fast boot skips the logo; a run always leaves the breakpoint it stands on; memory and port breakpoints stop after the instruction that made the access; a banked breakpoint works wherever its bank is paged in. The debugger windows are phase 4, so breakpoints cannot be set in the GUI yet.
 
 ### Phase 3: Command line and MCP (first LLM milestone)
 - `yate run/build/mcp`, all section 5 tools except snapshots; the build service without UI (fixes 5).

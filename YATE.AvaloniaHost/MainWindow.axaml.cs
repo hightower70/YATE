@@ -28,6 +28,7 @@ using YATE.AvaloniaHost.ViewModels;
 using YATE.AvaloniaHost.Views;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
+using YATE.Core.Emulation.Debugging;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Emulation.Debug;
 using YATE.Core.Emulation.Files;
@@ -108,6 +109,7 @@ public partial class MainWindow : Window
         _audioQueue = _session.AudioQueue;
         _session.FrameReady += QueueVideoFrame;
         _session.StatusDue += () => QueueDiagnosticsUpdate(BuildDiagnosticsSnapshot("Running"));
+        _session.DebugStopped += stop => Dispatcher.UIThread.Post(() => OnDebugStopped(stop));
         _session.AudioFailed += ex => Dispatcher.UIThread.Post(() => UpdateDiagnosticsPanel($"Audio failed: {ex.Message}"));
         _windowPlacementSettings = new AvaloniaWindowPlacementSettings(AvaloniaSettingsPathProvider.GetConfigFileName());
         _joystickInput = new Sdl2JoystickInput();
@@ -1186,6 +1188,19 @@ public partial class MainWindow : Window
             StopEmulation();
             UpdateDiagnosticsPanel("Stopped");
         }
+    }
+
+    private void OnDebugStopped(DebugStop stop)
+    {
+        if (_session.IsRunning)
+        {
+            return; // started again in the meantime
+        }
+
+        _isRunning = false;
+        RunButton.Content = "Start";
+        RenderVideoFrame();
+        UpdateDiagnosticsPanel($"{stop.Reason} at {stop.ProgramCounter:X4} {stop.Breakpoint}");
     }
 
     private void OnStepClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
