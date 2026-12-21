@@ -57,7 +57,7 @@ public partial class HbfSetupPage : AvaloniaSetupPageBase
 
         string? fileName = viewModel.IsFolderBrowseMode(driveIndex)
             ? await BrowseFolder("Select virtual disk source folder")
-            : await BrowseFile("Select floppy disk image", ["*.img", "*.dsk", "*.bin", "*.IMG", "*.DSK", "*.BIN"]);
+            : await BrowseFile("Select floppy disk image", HbfExpansion.DiskImagePatterns);
         if (!string.IsNullOrEmpty(fileName))
         {
             viewModel.SetImageFile(driveIndex, fileName);

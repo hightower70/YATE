@@ -16,6 +16,9 @@ public sealed class PortableTvcHostInput
     /// <summary>The machine is going through its past. Cards must not show or do anything outside the machine.</summary>
     public bool IsReplaying => History?.IsReplaying == true;
 
+    /// <summary>Call it when the user has exchanged something in a card: the past before that cannot be repeated.</summary>
+    public void ForgetPast() => History?.Clear();
+
     /// <summary>
     /// Asks the host. A card must ask in the same order whenever it is in the same state, and must not change the answer.
     /// </summary>

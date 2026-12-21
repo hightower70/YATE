@@ -2748,7 +2748,7 @@ public partial class MainWindow : Window
     {
         var menuItem = new MenuItem
         {
-            Header = descriptor.Text,
+            Header = new TextBlock { Text = descriptor.Text }, // a text of its own keeps underscores
             IsEnabled = descriptor.IsEnabled,
             Icon = descriptor.IsChecked ? "●" : null
         };
@@ -2771,7 +2771,42 @@ public partial class MainWindow : Window
             };
         }
 
+        else if (descriptor.InvokeWithPath is { } invokeWithPath)
+        {
+            menuItem.Click += async (_, _) =>
+            {
+                if (await PickPathAsync(descriptor.Text.TrimEnd('.'), descriptor.FilePatterns) is not { } path)
+                {
+                    return;
+                }
+
+                lock (_coreLock)
+                {
+                    invokeWithPath(path);
+                }
+            };
+        }
+
         return menuItem;
+    }
+
+    /// <param name="filePatterns">Null for a folder.</param>
+    private async Task<string?> PickPathAsync(string title, IReadOnlyList<string>? filePatterns)
+    {
+        if (filePatterns is null)
+        {
+            var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
+
+            return folders.FirstOrDefault()?.TryGetLocalPath();
+        }
+
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = title,
+            FileTypeFilter = [new FilePickerFileType("Supported files") { Patterns = filePatterns }, FilePickerFileTypes.All]
+        });
+
+        return files.FirstOrDefault()?.TryGetLocalPath();
     }
 
     /// <summary>

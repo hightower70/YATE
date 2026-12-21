@@ -31,10 +31,11 @@ namespace YATE.Expansion.HBF
     private string m_disk_image_file = string.Empty;
     private string m_upm_folder = string.Empty;
     private string m_fat_folder = string.Empty;
+    private bool m_write_protected;
 
     public static string[] DiskEmulationModes { get; } = new string[]
     {
-      "No drive",
+      "No disk",
       "Disk image file",
       "UPM virtual folder",
       "VT-DOS virtual folder",
@@ -63,6 +64,11 @@ namespace YATE.Expansion.HBF
     public int EmulationMode { get { return m_emulation_mode; } set { m_emulation_mode = value; OnPropertyChanged(); } }
 
     /// <summary>
+    /// The TVC must not write to the disk image
+    /// </summary>
+    public bool WriteProtected { get { return m_write_protected; } set { m_write_protected = value; OnPropertyChanged(); } }
+
+    /// <summary>
     /// Sets default values
     /// </summary>
     public void SetDefaultValues()
@@ -72,6 +78,7 @@ namespace YATE.Expansion.HBF
       DiskImageFile = "";
       UPMFolder = "";
       FATFolder = "";
+      WriteProtected = false;
     }
 
     #region · INotifyPropertyChanged Members ·

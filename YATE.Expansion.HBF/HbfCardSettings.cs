@@ -43,6 +43,8 @@ namespace YATE.Expansion.HBF
     public HbfDriveSettings Drive3Settings { get { return m_drive3_settings; } set { m_drive3_settings = value; } }
     public HbfDriveSettings Drive4Settings { get { return m_drive4_settings; } set { m_drive4_settings = value; } }
 
+    public HbfDriveSettings[] Drives => [Drive1Settings, Drive2Settings, Drive3Settings, Drive4Settings];
+
     public HbfCardSettings()
     {
       m_drive1_settings = new HbfDriveSettings();

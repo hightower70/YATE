@@ -101,6 +101,16 @@ namespace YATE.Expansion.HBF
 		}
 
 		/// <summary>
+		/// Gets the number of the tracks the head can reach
+		/// </summary>
+		public int NumberOfTracks => Geometry?.NumberOfTracks ?? m_drive_geometry.NumberOfTracks;
+
+		/// <summary>
+		/// Gets the disk in the drive, or null
+		/// </summary>
+		public RecordedFloppyDisk Disk => m_disk_image;
+
+		/// <summary>
 		/// Gets disk geometry information
 		/// </summary>
 		public FloppyDiskGeometry Geometry
@@ -156,7 +166,11 @@ namespace YATE.Expansion.HBF
 			}
 
 			if (image != null)
-				m_disk_image = new RecordedFloppyDisk(image);
+				m_disk_image = new RecordedFloppyDisk(image) { IsProtected = in_card_settings.WriteProtected };
+
+			// a transfer does not go on with another disk
+			m_current_lba = NoSector;
+			m_sector_byte_pos = 0;
 
 			// allocate sector buffer
 			if(m_disk_image != null)

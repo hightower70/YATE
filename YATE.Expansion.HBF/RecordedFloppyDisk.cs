@@ -25,11 +25,18 @@ internal sealed class RecordedFloppyDisk : IFloppyDiskImageProvider, IPortableTv
     /// <summary>Set it while the card is installed.</summary>
     public PortableTvcHostInput? HostInput { get; set; }
 
+    /// <summary>The user does not let the TVC write to the disk.</summary>
+    public bool IsProtected { get; set; }
+
+    /// <summary>For the menu: whether the host has the disk, and whether it can be written at all.</summary>
+    public bool IsAvailable => _disk.IsDiskPresent;
+    public bool IsWritable => !_disk.IsReadOnly;
+
     public int SectorSize => Geometry.SectorLength;
     public int TotalSectorCount => _disk.TotalSectorCount;
     public bool IsDirty => _disk.IsDirty;
     public bool IsDiskPresent => Ask(() => _disk.IsDiskPresent, expected: true);
-    public bool IsReadOnly => Ask(() => _disk.IsReadOnly, expected: false);
+    public bool IsReadOnly => Ask(() => IsProtected || _disk.IsReadOnly, expected: false);
 
     /// <summary>The user can replace the image in the disk editor by one of another kind.</summary>
     public FloppyDiskGeometry Geometry

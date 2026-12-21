@@ -55,6 +55,12 @@ public sealed class PortableTvcExpansionMenuItem
     /// <summary>Action invoked when the user selects this leaf item. Null for submenu parents.</summary>
     public Action? Invoke { get; init; }
 
+    /// <summary>For an item that needs a file or a folder: the host asks the user for it first.</summary>
+    public Action<string>? InvokeWithPath { get; init; }
+
+    /// <summary>The files to choose from, for example "*.dsk", or null for a folder.</summary>
+    public IReadOnlyList<string>? FilePatterns { get; init; }
+
     /// <summary>Child items for a submenu. Null or empty for a leaf command.</summary>
     public IReadOnlyList<PortableTvcExpansionMenuItem>? Items { get; init; }
 }

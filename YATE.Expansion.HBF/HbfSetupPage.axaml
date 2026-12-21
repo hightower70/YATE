@@ -7,8 +7,8 @@
     <ScrollViewer>
         <Border Background="{DynamicResource YatePanelBackgroundBrush}"
                 Padding="18">
-            <Grid RowDefinitions="Auto,16,Auto,16,Auto,8,Auto,8,Auto,8,Auto,8,Auto"
-                  ColumnDefinitions="130,190,*,42"
+            <Grid RowDefinitions="Auto,16,Auto,16,Auto,8,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+                  ColumnDefinitions="60,190,*,42"
                   RowSpacing="8"
                   ColumnSpacing="8">
                 <TextBlock Grid.Row="0"
@@ -47,21 +47,25 @@
                 <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive1Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <TextBox Grid.Row="6" Grid.Column="2" Text="{Binding Drive1ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive1PathVisible}" />
                 <Button Grid.Row="6" Grid.Column="3" Classes="emulator-command" Content="..." Tag="1" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive1PathVisible}" />
+                <CheckBox Grid.Row="7" Grid.Column="1" Grid.ColumnSpan="3" Content="Write-protected" IsChecked="{Binding Drive1Protected, Mode=TwoWay}" IsVisible="{Binding IsDrive1ImageFile}" />
 
                 <TextBlock Grid.Row="8" Grid.Column="0" Text="Drive 2:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                 <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive2Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <TextBox Grid.Row="8" Grid.Column="2" Text="{Binding Drive2ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive2PathVisible}" />
                 <Button Grid.Row="8" Grid.Column="3" Classes="emulator-command" Content="..." Tag="2" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive2PathVisible}" />
+                <CheckBox Grid.Row="9" Grid.Column="1" Grid.ColumnSpan="3" Content="Write-protected" IsChecked="{Binding Drive2Protected, Mode=TwoWay}" IsVisible="{Binding IsDrive2ImageFile}" />
 
                 <TextBlock Grid.Row="10" Grid.Column="0" Text="Drive 3:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                 <ComboBox Grid.Row="10" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive3Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <TextBox Grid.Row="10" Grid.Column="2" Text="{Binding Drive3ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive3PathVisible}" />
                 <Button Grid.Row="10" Grid.Column="3" Classes="emulator-command" Content="..." Tag="3" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive3PathVisible}" />
+                <CheckBox Grid.Row="11" Grid.Column="1" Grid.ColumnSpan="3" Content="Write-protected" IsChecked="{Binding Drive3Protected, Mode=TwoWay}" IsVisible="{Binding IsDrive3ImageFile}" />
 
                 <TextBlock Grid.Row="12" Grid.Column="0" Text="Drive 4:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                 <ComboBox Grid.Row="12" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive4Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />
                 <TextBox Grid.Row="12" Grid.Column="2" Text="{Binding Drive4ImageFile, Mode=TwoWay}" IsVisible="{Binding IsDrive4PathVisible}" />
                 <Button Grid.Row="12" Grid.Column="3" Classes="emulator-command" Content="..." Tag="4" Click="OnBrowseDiskImageClick" IsVisible="{Binding IsDrive4PathVisible}" />
+                <CheckBox Grid.Row="13" Grid.Column="1" Grid.ColumnSpan="3" Content="Write-protected" IsChecked="{Binding Drive4Protected, Mode=TwoWay}" IsVisible="{Binding IsDrive4ImageFile}" />
             </Grid>
         </Border>
     </ScrollViewer>

@@ -355,12 +355,66 @@ namespace YATE.Expansion.HBF
       }
 
       // update drives
-      m_disk_drives[0].BuildDiskDrive(m_settings.Drive1Settings);
-      m_disk_drives[1].BuildDiskDrive(m_settings.Drive2Settings);
-      m_disk_drives[2].BuildDiskDrive(m_settings.Drive3Settings);
-      m_disk_drives[3].BuildDiskDrive(m_settings.Drive4Settings);
+      for (int i = 0; i < m_disk_drives.Length; i++)
+      {
+        m_disk_drives[i].BuildDiskDrive(m_settings.Drives[i]);
+      }
 
       return changed;
+    }
+
+    /// <summary>
+    /// Settings of the drives, as they are now
+    /// </summary>
+    public HbfDriveSettings[] Drives => m_settings.Drives;
+
+    /// <summary>
+    /// Gets the disk in a drive, or null
+    /// </summary>
+    public RecordedFloppyDisk GetDisk(int in_drive_index) => m_disk_drives[in_drive_index].Disk;
+
+    /// <summary>
+    /// Puts another disk into a drive while the TVC is running, or takes it out
+    /// </summary>
+    public void ChangeDisk(int in_drive_index, HbfDriveMode in_mode, string in_path)
+    {
+      HbfDriveSettings settings = Drives[in_drive_index];
+      settings.EmulationMode = (int)in_mode;
+      settings.DiskImageFile = in_path;
+      settings.WriteProtected = false;
+      m_disk_drives[in_drive_index].BuildDiskDrive(settings);
+
+      if (m_core != null)
+      {
+        m_disk_drives[in_drive_index].SetHostInput(m_core.HostInput);
+        m_core.HostInput.ForgetPast();
+      }
+
+      // the command that was using the old disk fails
+      if (in_drive_index == m_current_drive_index && m_operation_state != OperationState.None && m_operation_state != OperationState.Seek)
+        EndCommand(StatusFlags.NOTFOUND);
+    }
+
+    /// <summary>
+    /// Sets the write protection of the disk in a drive
+    /// </summary>
+    public void SetWriteProtected(int in_drive_index, bool in_protected)
+    {
+      Drives[in_drive_index].WriteProtected = in_protected;
+      if (GetDisk(in_drive_index) is { } disk)
+        disk.IsProtected = in_protected;
+    }
+
+    /// <summary>
+    /// Ends a type II or III command
+    /// </summary>
+    private void EndCommand(StatusFlags in_status)
+    {
+      m_fdc_status = in_status;
+      m_fdc_status_mode = 2;
+      m_reg_hw_status = HardwareFlags.INT;
+      m_operation_state = OperationState.None;
+      m_data_length = 0;
     }
 
     /// <summary>
@@ -496,6 +550,12 @@ namespace YATE.Expansion.HBF
                   else
                     m_fdc_status &= ~StatusFlags.TRACK0;
                 }
+
+                // write protect bit
+                if (IsDriveReady() && m_disk_drives[m_current_drive_index].IsReadOnly())
+                  m_fdc_status |= StatusFlags.WRITEPROTECT;
+                else
+                  m_fdc_status &= ~StatusFlags.WRITEPROTECT;
 
                 // head loaded bit
                 if (m_head_loaded)
@@ -644,6 +704,30 @@ namespace YATE.Expansion.HBF
           m_fdc_status = 0x00;
           m_reg_hw_status = 0x00;
 
+          if ((in_value & 0x80) != 0)
+          {
+            // reading and writing needs a disk
+            if (!IsDriveReady())
+            {
+              EndCommand(StatusFlags.NOTREADY);
+              break;
+            }
+
+            // sector write or track write
+            if (((in_value & 0xE0) == 0xA0 || (in_value & 0xF0) == 0xF0) && m_disk_drives[m_current_drive_index].IsReadOnly())
+            {
+              EndCommand(StatusFlags.WRITEPROTECT);
+              break;
+            }
+          }
+          else if (m_current_drive_index == InvalidDriveIndex)
+          {
+            // no head to move
+            m_fdc_status_mode = 1;
+            m_reg_hw_status = HardwareFlags.INT;
+            break;
+          }
+
           // Depending on the command...
           switch (in_value & 0xF0)
           {
@@ -670,7 +754,7 @@ namespace YATE.Expansion.HBF
               else
               {
                 // not on the first track -> start operation
-                StartOperation((m_disk_drives[m_current_drive_index].Geometry.NumberOfTracks / 2) * SteppingDelays[in_value & (byte)CommandFlags.STEPRATE], StatusFlags.TRACK0 | (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, 0);
+                StartOperation((m_disk_drives[m_current_drive_index].NumberOfTracks / 2) * SteppingDelays[in_value & (byte)CommandFlags.STEPRATE], StatusFlags.TRACK0 | (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, 0);
               }
               break;
 
@@ -726,7 +810,7 @@ namespace YATE.Expansion.HBF
                 }
                 else
                 {
-                  if (target_track < m_disk_drives[m_current_drive_index].Geometry.NumberOfTracks - 1)
+                  if (target_track < m_disk_drives[m_current_drive_index].NumberOfTracks - 1)
                     target_track++;
                 }
                 Debug.WriteLine(" Track: {0}", target_track);
@@ -737,7 +821,7 @@ namespace YATE.Expansion.HBF
                 StatusFlags new_status = 0;
                 if ((in_value & (byte)CommandFlags.SETTRACK) != 0)
                 {
-                  if (target_track >= m_disk_drives[m_current_drive_index].Geometry.NumberOfTracks)
+                  if (target_track >= m_disk_drives[m_current_drive_index].NumberOfTracks)
                     new_status = StatusFlags.SEEKERR;
 
                   m_fdc_track = m_disk_drives[m_current_drive_index].PhysicalTrack;
@@ -767,47 +851,10 @@ namespace YATE.Expansion.HBF
             case 0x90:  // multiple sector read
               Debug.WriteLine("Sector read, T:{0:d}, S:{1:d}, H:{2:d}", m_fdc_track, m_fdc_sector, GetCurrentDriveSide());
 
-              // check drive
-              if (m_current_drive_index == InvalidDriveIndex || !m_disk_drives[m_current_drive_index].IsDiskPresent())
+              // check track, sector and side
+              if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
               {
-                m_fdc_status = StatusFlags.NOTREADY;
-              }
-              else
-              {
-                // check track, sector and side
-                if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
-                {
-                  m_fdc_status = StatusFlags.NOTFOUND;
-                  m_reg_hw_status = HardwareFlags.INT;
-                  m_operation_state = OperationState.None;
-                  m_fdc_status_mode = 2;
-                  m_data_length = 0;
-                }
-                else
-                {
-                  m_data_count = 0;
-                  m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
-                  m_operation_start_tick = CurrentTicks;
-                  m_operation_state = OperationState.SectorRead;
-                  m_fdc_status = StatusFlags.BUSY;
-                  m_fdc_status_mode = 2;
-                  m_head_loaded = true;
-                }
-              }
-              break;
-
-						case 0xA0: // singe sector write
-						case 0xB0: // single sector read
-              Debug.WriteLine("Sector write, T:{0:d}, S:{1:d}, H:{2:d}", m_fdc_track, m_fdc_sector, GetCurrentDriveSide());
-
-              // check drive
-              if (m_current_drive_index == InvalidDriveIndex || !m_disk_drives[m_current_drive_index].IsDiskPresent())
-              {
-                m_fdc_status = StatusFlags.NOTREADY;
-              }
-              else if (m_disk_drives[m_current_drive_index].IsReadOnly())
-              {
-                m_fdc_status = StatusFlags.WRITEPROTECT;
+                m_fdc_status = StatusFlags.NOTFOUND;
                 m_reg_hw_status = HardwareFlags.INT;
                 m_operation_state = OperationState.None;
                 m_fdc_status_mode = 2;
@@ -815,26 +862,39 @@ namespace YATE.Expansion.HBF
               }
               else
               {
-                // check track, sector and side
-                if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
-                {
-                  m_fdc_status = StatusFlags.NOTFOUND;
-                  m_reg_hw_status = HardwareFlags.INT;
-                  m_operation_state = OperationState.None;
-                  m_fdc_status_mode = 2;
-                  m_data_length = 0;
-                }
-                else
-                {
-                  m_data_count = 0;
-                  m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
-                  m_operation_start_tick = CurrentTicks;
-                  m_operation_state = OperationState.SectorWrite;
-                  m_fdc_status = StatusFlags.BUSY;
-                  m_fdc_status_mode = 2;
-                  m_head_loaded = true;
-                  m_reg_hw_status |= HardwareFlags.DRQ;
-                }
+                m_data_count = 0;
+                m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
+                m_operation_start_tick = CurrentTicks;
+                m_operation_state = OperationState.SectorRead;
+                m_fdc_status = StatusFlags.BUSY;
+                m_fdc_status_mode = 2;
+                m_head_loaded = true;
+              }
+              break;
+
+						case 0xA0: // singe sector write
+						case 0xB0: // single sector read
+              Debug.WriteLine("Sector write, T:{0:d}, S:{1:d}, H:{2:d}", m_fdc_track, m_fdc_sector, GetCurrentDriveSide());
+
+              // check track, sector and side
+              if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
+              {
+                m_fdc_status = StatusFlags.NOTFOUND;
+                m_reg_hw_status = HardwareFlags.INT;
+                m_operation_state = OperationState.None;
+                m_fdc_status_mode = 2;
+                m_data_length = 0;
+              }
+              else
+              {
+                m_data_count = 0;
+                m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
+                m_operation_start_tick = CurrentTicks;
+                m_operation_state = OperationState.SectorWrite;
+                m_fdc_status = StatusFlags.BUSY;
+                m_fdc_status_mode = 2;
+                m_head_loaded = true;
+                m_reg_hw_status |= HardwareFlags.DRQ;
               }
               break;
 
@@ -1114,7 +1174,8 @@ namespace YATE.Expansion.HBF
             m_reg_hw_status = m_pending_hw_status;
             m_fdc_track = m_pending_track;
 
-            m_disk_drives[m_current_drive_index].PhysicalTrack = m_pending_track;
+            if (m_current_drive_index != InvalidDriveIndex)
+              m_disk_drives[m_current_drive_index].PhysicalTrack = m_pending_track;
 
             m_operation_state = OperationState.None;
           }
@@ -1137,6 +1198,10 @@ namespace YATE.Expansion.HBF
 
     private void UpdateHardwareStatus()
     {
+      // no drive is selected any more: the data does not come
+      if (m_current_drive_index == InvalidDriveIndex)
+        return;
+
       switch (m_operation_state)
       {
         case OperationState.TrackWriteWaitForIndex:

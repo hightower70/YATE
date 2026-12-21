@@ -25,7 +25,7 @@ public sealed class FileBackedFloppyDiskImageProvider : IFloppyDiskImageProvider
     public int SectorSize => Geometry.SectorLength;
     public FloppyDiskGeometry Geometry => _geometry ?? new FloppyDiskGeometry();
     public bool IsDiskPresent => _diskImage is not null;
-    public bool IsReadOnly => false;
+    public bool IsReadOnly => _diskImage is { CanWrite: false };
     public bool IsDirty => _isDirty;
 
     public void ReadSector(int linearSectorIndex, byte[] buffer)
@@ -41,7 +41,7 @@ public sealed class FileBackedFloppyDiskImageProvider : IFloppyDiskImageProvider
 
     public void WriteSector(int linearSectorIndex, byte[] buffer)
     {
-        if (_diskImage is null || _geometry is null)
+        if (_diskImage is null || _geometry is null || IsReadOnly)
         {
             return;
         }
@@ -71,7 +71,7 @@ public sealed class FileBackedFloppyDiskImageProvider : IFloppyDiskImageProvider
 
         try
         {
-            _diskImage = _openFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+            _diskImage = OpenImage(path);
             _isDirty = false;
             if (_diskImage.Length == 0)
             {
@@ -106,6 +106,18 @@ public sealed class FileBackedFloppyDiskImageProvider : IFloppyDiskImageProvider
         catch
         {
             Dispose();
+        }
+    }
+
+    private Stream OpenImage(string path)
+    {
+        try
+        {
+            return _openFile(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return _openFile(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite); // a file that must not be changed
         }
     }
 
