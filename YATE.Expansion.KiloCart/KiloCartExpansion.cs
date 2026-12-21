@@ -1,10 +1,11 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.KiloCart;
 
-public sealed class KiloCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory
+public sealed class KiloCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory, IPortableTvcState
 {
     public const string ExpansionId = "KiloCart";
     public const string RomFileNameSettingName = "ROMFileName";
@@ -44,6 +45,12 @@ public sealed class KiloCartExpansion : IPortableTvcExpansion, IPortableTvcPaged
     public void Remove(PortableTvcCore core)
     {
         core.Memory.SetCartridgeMemoryHandler(null);
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _pageRegister);
+        _pageRegister &= 0x03;
     }
 
     private byte ReadCartridge(ushort pageAddress)

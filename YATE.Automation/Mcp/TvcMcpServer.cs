@@ -32,7 +32,7 @@ public static class TvcMcpServer
         before you rely on it. Everything runs in real time, 50 frames per second: keep single runs short, below 1500 frames.
 
         After a call the machine is as before: if it was running it runs on, and if it stood still it stands still again.
-        Breakpoints, step and load_program leave it standing. The machine tool can pause it, so that nothing changes between
+        Breakpoints, step, go_back and load_program leave it standing. The machine tool can pause it, so that nothing changes between
         your calls, and resume it. load_program and power_on erase what is in the memory; if the user seems to be working
         with the machine, ask before that. If a run was interrupted, the user has probably pressed Stop.
         """;

@@ -1,10 +1,11 @@
 using System.Runtime.CompilerServices;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcVideo
+public sealed class PortableTvcVideo : IPortableTvcState
 {
     public const int MC6845_HTOTAL = 0;
     public const int MC6845_HDISPLAYED = 1;
@@ -31,6 +32,7 @@ public sealed class PortableTvcVideo
     private const int VideoMemoryAddressCount = 0x4000;
     private const int CrtcRasterAddressCount = 4;
     private const int MaxInterruptMarkerCount = 16;
+    private const int MaxScanlines = 320;
     private const int InterruptMarkerColor = unchecked((int)0xffffffff);
     private const int InterruptMarkerLineColor = unchecked((int)0x80ffffff);
 
@@ -232,6 +234,55 @@ public sealed class PortableTvcVideo
         markers.CopyTo(_interruptMarkerScanlines, 0);
 
         return _stillFrame;
+    }
+
+    /// <summary>
+    /// The pixels are not part of the state. After loading, the picture is drawn from the video memory as it is then; a
+    /// program that changes colours or modes within a frame gets its exact picture back with the next frame.
+    /// </summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_registers);
+        archive.Sync(ref _registerAddress);
+        archive.Sync(_palettePorts);
+        archive.Sync(ref _borderColorPort);
+        archive.Sync(ref _graphicsModePort);
+        archive.Sync(ref _scanlineIndex);
+        archive.Sync(ref _overlayScanlineCursor);
+        archive.Sync(ref _ra);
+        archive.Sync(ref _ma);
+        archive.Sync(ref _frameCounter);
+        archive.Sync(ref _interruptMarkerCount);
+        archive.Sync(_interruptMarkerScanlines);
+        if (archive.IsLoading)
+        {
+            if ((uint)_scanlineIndex > MaxScanlines || (uint)_interruptMarkerCount > MaxInterruptMarkerCount ||
+                (uint)_ra >= CrtcRasterAddressCount || (uint)_ma >= VideoMemoryAddressCount)
+            {
+                (_scanlineIndex, _interruptMarkerCount, _ra, _ma) = (0, 0, 0, 0);
+                throw new InvalidDataException("The saved state has an impossible raster position.");
+            }
+
+            RedrawAll();
+        }
+    }
+
+    /// <summary>Forgets every pixel and draws the screen again, without moving the raster.</summary>
+    internal void RedrawAll()
+    {
+        RebuildRendererCache();
+        RenderStill();
+        _stillPixels.CopyTo(_framePixels, 0);
+        _stillPixels.CopyTo(_completedFramePixels, 0);
+        _stillPixels.CopyTo(_finalPixels, 0);
+        _finalValid = false;
+        _videoRegistersDirty = true;
+        _videoMemoryDirty = true;
+        _videoMemoryDirtyNextFrame = true;
+        _renderThisFrame = true;
+        _renderNextFrame = true;
+        _frameRenderStarted = _scanlineIndex > 0;
+        _completedFrameRendered = !_frameRenderStarted;
     }
 
     public void MarkVideoMemoryDirty()

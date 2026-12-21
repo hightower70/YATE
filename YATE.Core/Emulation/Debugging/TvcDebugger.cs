@@ -1,5 +1,6 @@
 #nullable enable
 
+using YATE.Core.Emulation.States;
 using YATE.Emulator.Z80CPU;
 using Watch = YATE.Core.Emulation.Debugging.AccessMonitor.Watch;
 
@@ -49,6 +50,7 @@ public sealed class TvcDebugger
     private StepKind? _nextStep;
     private ushort _stepStack;
     private LineStep? _lineStep;
+    private bool _isReplaying;
 
     public TvcDebugger(PortableTvcCore core)
     {
@@ -66,7 +68,13 @@ public sealed class TvcDebugger
     public IReadOnlyCollection<string> Log => _log;
 
     /// <summary>When false there is nothing to watch, and the machine can run without the debugger at full speed.</summary>
-    public bool IsActive => _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
+    public bool IsActive => IsProfiling || _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
+
+    /// <summary>Where the time goes. It keeps its numbers when <see cref="IsProfiling"/> is switched off.</summary>
+    public Profiler Profiler { get; } = new();
+
+    /// <summary>Count the time of every instruction in <see cref="Profiler"/>. Going back does not count.</summary>
+    public bool IsProfiling { get; set; }
 
     /// <summary>How many executed instructions to remember. 0, the default, switches the trace off.</summary>
     public int TraceCapacity
@@ -314,6 +322,146 @@ public sealed class TvcDebugger
         }
     }
 
+    /// <summary>
+    /// Goes back to before the last instruction. With <paramref name="over"/> a call or an interrupt that has just returned
+    /// counts as one instruction.
+    /// </summary>
+    internal DebugStop StepBack(MachineHistory history, bool over)
+    {
+        CancelGoal();
+        ushort stack = _core.Cpu.Registers.SP;
+        if (!history.TryFindPreviousInstruction(out HistoryPlace place))
+        {
+            return CreateStop(DebugStopReason.HistoryStart);
+        }
+
+        ReplayTo(history, place);
+        if (over && IsReturn(_core.Cpu.Registers.PC) && _core.Cpu.Registers.SP < stack &&
+            history.TryFindPreviousInstruction(out HistoryPlace last))
+        {
+            HistoryPlace? beforeCall = FindLast(history, last, () => _core.Cpu.Registers.SP >= stack, default);
+            ReplayTo(history, beforeCall ?? place);
+        }
+
+        return CreateStop(DebugStopReason.StepCompleted);
+    }
+
+    /// <summary>
+    /// Goes back to where a breakpoint stopped the machine last, or would have, or to the start of the history. The hits on
+    /// the way are not counted and not logged.
+    /// </summary>
+    internal DebugStop RunBack(MachineHistory history, CancellationToken cancellationToken)
+    {
+        CancelGoal();
+        if (!history.TryFindPreviousInstruction(out HistoryPlace last))
+        {
+            return CreateStop(DebugStopReason.HistoryStart);
+        }
+
+        DebugStop? stop = null;
+        int[] hitCounts = _breakpoints.ConvertAll(b => b.HitCount).ToArray();
+        HistoryPlace? place;
+        try
+        {
+            place = FindLast(history, last, () => ExecuteForReplay(ref stop), cancellationToken, executes: true);
+        }
+        finally
+        {
+            for (int i = 0; i < hitCounts.Length; i++)
+            {
+                _breakpoints[i].HitCount = hitCounts[i];
+            }
+        }
+
+        ReplayTo(history, place ?? history.StartOf(0));
+
+        return place is null ? CreateStop(DebugStopReason.HistoryStart) : CreateStop(DebugStopReason.Breakpoint, stop!.Breakpoint, stop.Access);
+    }
+
+    internal DebugStop GoTo(MachineHistory history, ulong clock)
+    {
+        CancelGoal();
+        ReplayTo(history, history.Find(clock));
+
+        return CreateStop(DebugStopReason.StepCompleted);
+    }
+
+    private bool ExecuteForReplay(ref DebugStop? stop)
+    {
+        if (Execute(out _) is not { } found)
+        {
+            return false;
+        }
+
+        stop = found;
+
+        return true;
+    }
+
+    /// <summary>The last moment up to <paramref name="last"/> after which <paramref name="isMatch"/> is true.</summary>
+    /// <param name="executes"><paramref name="isMatch"/> executes the instruction itself.</param>
+    private HistoryPlace? FindLast(
+        MachineHistory history, HistoryPlace last, Func<bool> isMatch, CancellationToken cancellationToken, bool executes = false)
+    {
+        Attach();
+        _isReplaying = true;
+        try
+        {
+            HistoryPlace? found = null;
+            for (int segment = last.Segment; segment >= 0 && found is null; segment--)
+            {
+                HistoryPlace end = segment == last.Segment ? last : new HistoryPlace(segment, ulong.MaxValue);
+                _lastLine = -1;
+                history.Replay(end, () =>
+                {
+                    if (_lastLine < 0)
+                    {
+                        _lastLine = _core.Video.RasterLine;
+                        if (!executes && isMatch())
+                        {
+                            found = new HistoryPlace(segment, _core.Diagnostics.TotalInstructions);
+                        }
+                    }
+
+                    if (!executes)
+                    {
+                        _core.StepWithoutSnapshots(out _);
+                    }
+
+                    if (isMatch())
+                    {
+                        found = new HistoryPlace(segment, _core.Diagnostics.TotalInstructions);
+                    }
+                }, cancellationToken);
+            }
+
+            return found;
+        }
+        finally
+        {
+            _isReplaying = false;
+            _monitor.Detach();
+        }
+    }
+
+    /// <summary>The trace is that of the way from the last snapshot, as nothing is known of the time before it.</summary>
+    private void ReplayTo(MachineHistory history, HistoryPlace place)
+    {
+        ushort pc = _core.Cpu.Registers.PC;
+        _traceCount = 0;
+        history.Replay(place, () =>
+        {
+            pc = _core.Cpu.Registers.PC;
+            if (_trace.Length > 0)
+            {
+                AddTrace(pc, _core.Cpu.Registers);
+            }
+
+            _core.StepWithoutSnapshots(out _);
+        });
+        _instructionAddress = pc;
+    }
+
     internal DebugStop CreateStop(DebugStopReason reason, Breakpoint? breakpoint = null, DebugAccess? access = null)
     {
         _goal = GoalKind.None;
@@ -390,7 +538,13 @@ public sealed class TvcDebugger
         }
 
         _monitor.BeginInstruction();
-        _core.StepWithoutSnapshots(out frameCompleted);
+        TvcAddress location = IsProfiling ? _core.Memory.Locate(pc) : default;
+        ulong tStates = _core.StepWithoutSnapshots(out frameCompleted);
+        if (IsProfiling && !_isReplaying)
+        {
+            Profiler.Add(location, tStates);
+        }
+
         bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
 
         // Every breakpoint counts its hits; the first one that wants to stop is reported.
@@ -484,6 +638,11 @@ public sealed class TvcDebugger
             if (breakpoint.LogMessage is null)
             {
                 hit ??= breakpoint;
+                continue;
+            }
+
+            if (_isReplaying)
+            {
                 continue;
             }
 

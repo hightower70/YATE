@@ -1,9 +1,10 @@
 using System.Reflection;
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcKeyboard : IHostKeyboardInput
+public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
 {
     public const int KeyboardRowCount = 16;
     private const int PressedKeyCount = 16;
@@ -72,6 +73,15 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput
         ports.AddPortReset(0x03, Reset);
         ports.AddPortReset(0x58, Reset);
     }
+
+    /// <summary>
+    /// Sees every row of keys that the program reads, joysticks included, and can replace it. The machine gets no other
+    /// input while it runs, so whoever notes these values can repeat a run exactly.
+    /// </summary>
+    internal Func<int, byte, byte>? RowFilter { get; set; }
+
+    /// <summary>The pressed keys belong to the user, not to the machine, so they are not part of its state.</summary>
+    public void SyncState(StateArchive archive) => archive.Sync(ref _selectedRow);
 
     public void SetJoystickProviders(Func<byte>? joystick1, Func<byte>? joystick2)
     {
@@ -167,6 +177,11 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput
         else
         {
             data = _keyboardMatrix[_selectedRow];
+        }
+
+        if (RowFilter is not null)
+        {
+            data = RowFilter(_selectedRow, data);
         }
     }
 

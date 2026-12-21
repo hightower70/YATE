@@ -1,10 +1,11 @@
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.MultiCart;
 
-public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeriodicExpansion, IPortableTvcPagedMemory
+public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeriodicExpansion, IPortableTvcPagedMemory, IPortableTvcState
 {
     public const string ExpansionId = "MultiCart";
     public const string Rom1FileNameSettingName = "ROM1FileName";
@@ -92,6 +93,15 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
         {
             SaveFlashContent();
         }
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_ram);
+        SetRegister(archive.Sync(_register));
+        archive.Sync(ref _registerLocked);
+        _lowRom.SyncState(archive);
+        _highRom.SyncState(archive);
     }
 
     private bool IsRomContentChanged => _lowRom.ContentChanged || _highRom.ContentChanged;

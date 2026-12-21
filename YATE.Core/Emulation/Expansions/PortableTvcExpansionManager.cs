@@ -1,9 +1,10 @@
 using System.Collections.Generic;
 using System.Linq;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation.Expansions;
 
-public sealed class PortableTvcExpansionManager
+public sealed class PortableTvcExpansionManager : IPortableTvcState
 {
     private readonly PortableTvcCore _core;
     private readonly List<IPortableTvcExpansion> _installedExpansions = new();
@@ -14,6 +15,21 @@ public sealed class PortableTvcExpansionManager
     }
 
     public IReadOnlyList<IPortableTvcExpansion> InstalledExpansions => _installedExpansions;
+
+    internal int ConfigurationChanges { get; private set; }
+
+    /// <summary>The first expansion that cannot save its state yet, or null if they all can.</summary>
+    internal IPortableTvcExpansion FindWithoutState() =>
+        _installedExpansions.Find(expansion => expansion is not IPortableTvcState);
+
+    public void SyncState(StateArchive archive)
+    {
+        foreach (IPortableTvcExpansion expansion in _installedExpansions)
+        {
+            archive.Section(expansion.Id);
+            ((IPortableTvcState)expansion).SyncState(archive);
+        }
+    }
 
     public bool IsInstalled(string expansionId)
     {
@@ -45,6 +61,7 @@ public sealed class PortableTvcExpansionManager
         }
 
         _installedExpansions.Clear();
+        ConfigurationChanges++;
 
         foreach (IPortableTvcExpansion expansion in expansions)
         {
@@ -110,6 +127,7 @@ public sealed class PortableTvcExpansionManager
     {
         expansion.Install(_core);
         _installedExpansions.Add(expansion);
+        ConfigurationChanges++;
     }
 
     private void Remove(string expansionId)
@@ -117,5 +135,6 @@ public sealed class PortableTvcExpansionManager
         IPortableTvcExpansion expansion = _installedExpansions.First(expansion => expansion.Id == expansionId);
         expansion.Remove(_core);
         _installedExpansions.Remove(expansion);
+        ConfigurationChanges++;
     }
 }

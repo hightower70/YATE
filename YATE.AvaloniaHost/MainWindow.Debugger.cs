@@ -200,6 +200,10 @@ public partial class MainWindow : IDebuggerHost
     private void OnStepOverClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Over, IsCodeViewFocused(this));
     private void OnStepOutClick(object? sender, RoutedEventArgs e) => _debugger.Step(StepKind.Out, IsCodeViewFocused(this));
 
+    private void OnStepBackClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: false, IsCodeViewFocused(this));
+    private void OnStepBackOverClick(object? sender, RoutedEventArgs e) => _debugger.StepBack(over: true, IsCodeViewFocused(this));
+    private void OnRunBackClick(object? sender, RoutedEventArgs e) => _debugger.RunBack();
+
     private void OnRunClick(object? sender, RoutedEventArgs e)
     {
         if (_isRunning)
@@ -230,6 +234,10 @@ public partial class MainWindow : IDebuggerHost
             (Key.F5, KeyModifiers.None) => () => _ = _debugger.ContinueAsync(),
             (Key.F5, KeyModifiers.Control) => () => _ = _debugger.BuildAndRunAsync(),
             (Key.F5, KeyModifiers.Shift) => PauseByUser,
+            (Key.F5, KeyModifiers.Control | KeyModifiers.Shift) => _debugger.RunBack,
+            (Key.F9, KeyModifiers.Control) => Rewind,
+            (Key.F10, KeyModifiers.Control | KeyModifiers.Shift) => () => _debugger.StepBack(over: true, IsCodeViewFocused(window)),
+            (Key.F11, KeyModifiers.Control) => () => _debugger.StepBack(over: false, IsCodeViewFocused(window)),
             (Key.F10, KeyModifiers.None) => () => _debugger.Step(StepKind.Over, IsCodeViewFocused(window)),
             (Key.F11, KeyModifiers.None) => () => _debugger.Step(StepKind.Into, IsCodeViewFocused(window)),
             (Key.F11, KeyModifiers.Shift) => () => _debugger.Step(StepKind.Out, IsCodeViewFocused(window)),

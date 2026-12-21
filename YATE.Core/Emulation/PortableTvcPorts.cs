@@ -1,8 +1,9 @@
+using YATE.Core.Emulation.States;
 using YATE.Emulator.Z80CPU;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcPorts : IZ80Port
+public sealed class PortableTvcPorts : IZ80Port, IPortableTvcState
 {
     public delegate void PortReadHandler(ushort address, ref byte data);
     public delegate void PortWriteHandler(ushort address, byte data);
@@ -47,6 +48,8 @@ public sealed class PortableTvcPorts : IZ80Port
             _resetHandlers[i]?.Invoke();
         }
     }
+
+    public void SyncState(StateArchive archive) => archive.Sync(_lastWrittenValues);
 
     public void AddPortReader(ushort address, PortReadHandler reader)
     {

@@ -16,7 +16,7 @@ public static class PortableTvcCasWriter
     /// <summary>Maximum program size the CAS program header (16-bit length) can describe.</summary>
     public const int MaxProgramLength = 0xFFFF;
 
-    public static byte[] Wrap(byte[] program, bool autoStart = true, bool ascii = false)
+    public static byte[] Wrap(byte[] program, bool autoStart = true)
     {
         ArgumentNullException.ThrowIfNull(program);
         if (program.Length > MaxProgramLength)
@@ -39,7 +39,7 @@ public static class PortableTvcCasWriter
         // Program header (16 bytes) at 0x80
         int header = UpmHeaderLength;
         result[header + 0] = 0x00;
-        result[header + 1] = (byte)(ascii ? 0x01 : 0x00); // 0 = binary program
+        result[header + 1] = 0x01;                        // a program; LOAD refuses anything else as "Bad file"
         result[header + 2] = (byte)(dataLength & 0xFF);   // file length, low
         result[header + 3] = (byte)(dataLength >> 8);     // file length, high
         result[header + 4] = (byte)(autoStart ? 0xFF : 0x00);

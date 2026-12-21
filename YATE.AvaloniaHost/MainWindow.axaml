@@ -124,6 +124,23 @@
                         <MenuItem Header="_Emulation">
                             <MenuItem Header="_Start / Stop" Click="OnRunClick" />
                             <MenuItem Header="_Reset" Click="OnResetClick" />
+                            <Separator />
+                            <MenuItem Header="S_ave State..." Click="OnSaveStateMenuItemClick" />
+                            <MenuItem Header="_Load State..." Click="OnLoadStateMenuItemClick" />
+                            <MenuItem Header="Go _Back 5 Seconds" InputGesture="Ctrl+F9" Click="OnRewindMenuItemClick" />
+                            <Separator />
+                            <MenuItem Header="_Tape" SubmenuOpened="OnTapeMenuOpened">
+                                <MenuItem x:Name="TapeStatusMenuItem" Header="No tape" IsEnabled="False" />
+                                <Separator />
+                                <MenuItem Header="_Insert..." Click="OnTapeInsertClick" />
+                                <MenuItem x:Name="TapePlayMenuItem" Header="_Play" Click="OnTapePlayClick" />
+                                <MenuItem x:Name="TapeStopMenuItem" Header="_Stop" Click="OnTapeStopClick" />
+                                <MenuItem x:Name="TapeRewindMenuItem" Header="_Rewind" Click="OnTapeRewindClick" />
+                                <MenuItem x:Name="TapeEjectMenuItem" Header="_Eject" Click="OnTapeEjectClick" />
+                                <Separator />
+                                <MenuItem Header="Re_cord on an Empty Tape" Click="OnTapeRecordClick" />
+                                <MenuItem x:Name="TapeSaveMenuItem" Header="Sa_ve Recording..." Click="OnTapeSaveClick" />
+                            </MenuItem>
                         </MenuItem>
                         <MenuItem Header="_Debug">
                             <MenuItem Header="_Continue, or build and run" InputGesture="F5" Click="OnDebugContinueClick" />
@@ -133,6 +150,10 @@
                             <MenuItem Header="Step _Into" InputGesture="F11" Click="OnStepClick" />
                             <MenuItem Header="Step _Over" InputGesture="F10" Click="OnStepOverClick" />
                             <MenuItem Header="Step O_ut" InputGesture="Shift+F11" Click="OnStepOutClick" />
+                            <Separator />
+                            <MenuItem Header="Step Bac_k" InputGesture="Ctrl+F11" Click="OnStepBackClick" />
+                            <MenuItem Header="Step Back O_ver" InputGesture="Ctrl+Shift+F10" Click="OnStepBackOverClick" />
+                            <MenuItem Header="_Run Back to a Breakpoint" InputGesture="Ctrl+Shift+F5" Click="OnRunBackClick" />
                         </MenuItem>
                         <MenuItem x:Name="ConfigMenuItem" Header="_Config">
                             <MenuItem Header="TVC _Setup..." Click="OnSetupMenuItemClick" />

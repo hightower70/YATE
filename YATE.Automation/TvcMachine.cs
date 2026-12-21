@@ -172,6 +172,34 @@ public sealed class TvcMachine : IDisposable
         return storage.AutoStart;
     }
 
+    /// <summary>
+    /// Inserts a tape, types LOAD and runs until the ROM has stopped the tape. Loads as slowly as the TVC, but in
+    /// emulated time. The machine must be at the BASIC prompt.
+    /// </summary>
+    /// <returns>True if the program has started itself.</returns>
+    /// <exception cref="InvalidOperationException">The tape came to its end first.</exception>
+    public bool LoadTape(TapeSignal signal, CancellationToken cancellationToken = default)
+    {
+        const int loadHeaderAutoStart = 0x19df + 4;
+        const int maxPauseFrames = 50; // the ROM also stops the tape between two blocks
+        PortableTvcTape tape = Core.Tape;
+        tape.Insert(signal);
+        Type(KeyboardText.Parse("LOAD\n"), cancellationToken);
+        Session.RunFrames(maxPauseFrames, cancellationToken);
+        for (int pause = 0; pause < maxPauseFrames; pause = tape.IsMotorOn ? 0 : pause + 1)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (tape.IsMotorOn && !tape.IsPlaying)
+            {
+                throw new InvalidOperationException("The end of the tape was reached before the program was loaded.");
+            }
+
+            Session.RunFrames(1, cancellationToken);
+        }
+
+        return Core.Memory.Peek(new TvcAddress(loadHeaderAutoStart)) != 0;
+    }
+
     /// <summary>Inserts a cartridge, or removes it if <paramref name="image"/> is null, and powers on.</summary>
     public void SetCartridge(byte[]? image)
     {

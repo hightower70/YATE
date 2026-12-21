@@ -3,11 +3,12 @@
 using YATE.Emulator.Z80CPU;
 using YATE.Core.Emulation.Expansions;
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcCore
+public sealed class PortableTvcCore : IPortableTvcState
 {
     public const int CpuClock = 3_125_000;
     public const int FramesPerSecond = 50;
@@ -30,6 +31,7 @@ public sealed class PortableTvcCore
     private ushort _instructionPC;
     private uint _instructionTStates;
     private uint _lastRegisterSnapshotFrame;
+    private ClockStretching? _clockStretching;
     private readonly ushort[] _executionHistoryPc = new ushort[ExecutionHistoryDepth];
     private readonly uint[] _executionHistoryTStates = new uint[ExecutionHistoryDepth];
     private readonly byte[,] _executionHistoryBytes = new byte[ExecutionHistoryDepth, ExecutionHistoryEntrySnapshot.ByteCount];
@@ -46,6 +48,7 @@ public sealed class PortableTvcCore
         Video = new PortableTvcVideo(Memory, Ports, Interrupt);
         Sound = new PortableTvcSound(Ports, Interrupt, () => Cpu.TotalTState);
         Printer = new PortableTvcPrinter(Ports, () => Cpu.TotalTState, MicrosecToCpuTicks);
+        Tape = new PortableTvcTape(Ports, () => Cpu.TotalTState);
         Expansions = new PortableTvcExpansionManager(this);
         CardSlots = new PortableTvcCardSlotManager(this);
         Memory.SetCardSlots(CardSlots);
@@ -71,6 +74,7 @@ public sealed class PortableTvcCore
     public PortableTvcVideo Video { get; }
     public PortableTvcSound Sound { get; }
     public PortableTvcPrinter Printer { get; }
+    public PortableTvcTape Tape { get; }
     public PortableTvcExpansionManager Expansions { get; }
     public PortableTvcCardSlotManager CardSlots { get; }
     public PortableTvcDiagnostics Diagnostics { get; }
@@ -80,6 +84,23 @@ public sealed class PortableTvcCore
     public bool AudioSnapshotsEnabled { get; set; }
     public bool MemoryStatusSnapshotsEnabled { get; set; }
     public bool ExecutionHistorySnapshotsEnabled { get; set; }
+
+    /// <summary>
+    /// The CPU waits for its turn at the video memory, as on the real machine. Off by default, because no program has
+    /// been compared with a real TVC yet; see <see cref="ClockStretching"/>.
+    /// </summary>
+    public bool ClockStretchingEnabled
+    {
+        get => _clockStretching is not null;
+        set
+        {
+            if (value != ClockStretchingEnabled)
+            {
+                _clockStretching = value ? new ClockStretching(Memory, Cpu) : null;
+                Cpu.m_memory = (Emulator.Z80CPU.IZ80Memory?)_clockStretching ?? Memory;
+            }
+        }
+    }
 
     public ulong TotalTStates => Cpu.TotalTState;
     public ulong FrameTStates => CpuClock / FramesPerSecond;
@@ -92,6 +113,7 @@ public sealed class PortableTvcCore
         Keyboard.Reset();
         Video.Reset();
         Sound.Reset();
+        Tape.Reset();
         CardSlots.Reset();
         Diagnostics.Reset();
         _nextScanlineTargetTState = Cpu.TotalTState;
@@ -154,7 +176,7 @@ public sealed class PortableTvcCore
     /// The only place where the machine moves forward: executes one CPU step (a prefix byte counts as one) and
     /// starts and ends scanlines and frames around it. Returns true when the step completed a frame.
     /// </summary>
-    private bool Advance()
+    internal bool Advance()
     {
         if (!_scanlineActive)
         {
@@ -191,7 +213,6 @@ public sealed class PortableTvcCore
     private bool EndScanline()
     {
         _scanlineActive = false;
-        Sound.PeriodicCallback();
         CardSlots.PeriodicCallback(Cpu.TotalTState);
         Expansions.PeriodicCallback(Cpu.TotalTState);
         if (!_lastScanlineOfFrame)
@@ -223,7 +244,7 @@ public sealed class PortableTvcCore
             _instructionTStates = 0;
         }
 
-        _instructionTStates += Cpu.Step();
+        _instructionTStates += Cpu.Step() + AddLostTStates();
         if (Cpu.InstructionDone)
         {
             if (ExecutionHistorySnapshotsEnabled)
@@ -232,6 +253,11 @@ public sealed class PortableTvcCore
             }
 
             Diagnostics.TotalInstructions++;
+        }
+
+        if (Cpu.TotalTState >= Sound.InterruptDue)
+        {
+            Sound.RaiseInterrupt();
         }
 
         ServiceInterrupt();
@@ -274,13 +300,75 @@ public sealed class PortableTvcCore
     {
         if (Interrupt.IsInterruptActive())
         {
+            _clockStretching?.BeginInterrupt();
             ulong interruptTStates = Cpu.Int();
             if (interruptTStates > 0)
             {
                 Diagnostics.TotalAcceptedInterrupts++;
                 Cpu.TotalTState += interruptTStates;
+                AddLostTStates();
             }
         }
+    }
+
+    private uint AddLostTStates()
+    {
+        if (_clockStretching is null)
+        {
+            return 0;
+        }
+
+        ulong lost = _clockStretching.TakeLostTStates();
+        Cpu.TotalTState += lost;
+
+        return (uint)lost;
+    }
+
+    /// <summary>
+    /// Everything that changes while the machine runs. What stays the same, such as the ROMs, the model and the settings,
+    /// must fit already; see <see cref="MachineStateFile"/>.
+    /// </summary>
+    public void SyncState(StateArchive archive)
+    {
+        archive.Section("CPU");
+        Cpu.SyncState(archive);
+        archive.Section("Memory");
+        Memory.SyncState(archive);
+        archive.Section("Ports");
+        Ports.SyncState(archive);
+        Interrupt.SyncState(archive);
+        Keyboard.SyncState(archive);
+        Printer.SyncState(archive);
+        Tape.SyncState(archive);
+        archive.Section("Sound");
+        Sound.SyncState(archive);
+        archive.Section("Video");
+        Video.SyncState(archive);
+        archive.Section("Core");
+        Diagnostics.SyncState(archive);
+        archive.Sync(ref _nextScanlineTargetTState);
+        archive.Sync(ref _frameActive);
+        archive.Sync(ref _scanlineActive);
+        archive.Sync(ref _lastScanlineOfFrame);
+        archive.Sync(ref _frameStartTStates);
+        archive.Sync(ref _frameStartInstructions);
+        archive.Sync(ref _frameStartInterruptRequests);
+        archive.Sync(ref _frameStartAcceptedInterrupts);
+        archive.Sync(ref _instructionPC);
+        archive.Sync(ref _instructionTStates);
+        SyncClockStretching(archive);
+        Expansions.SyncState(archive);
+        if (archive.IsLoading)
+        {
+            PublishDebugSnapshots(force: true);
+        }
+    }
+
+    /// <summary>A state can be loaded with and without stretching, whichever it was saved with.</summary>
+    private void SyncClockStretching(StateArchive archive)
+    {
+        ClockStretching stretching = _clockStretching ?? new ClockStretching(Memory, Cpu);
+        stretching.SyncState(archive);
     }
 
     private void PublishDebugSnapshots(bool force = false)

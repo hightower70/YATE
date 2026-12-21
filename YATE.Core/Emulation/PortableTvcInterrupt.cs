@@ -1,8 +1,9 @@
 using System.Runtime.CompilerServices;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcInterrupt
+public sealed class PortableTvcInterrupt : IPortableTvcState
 {
     private bool _cursorSoundInterruptActive;
     private bool _expansionInterruptActive;
@@ -62,6 +63,13 @@ public sealed class PortableTvcInterrupt
     private void PortWrite07H(ushort address, byte data)
     {
         _cursorSoundInterruptActive = false;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _cursorSoundInterruptActive);
+        archive.Sync(ref _expansionInterruptActive);
+        TotalRequests = archive.Sync(TotalRequests);
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]

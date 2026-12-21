@@ -49,13 +49,77 @@ public sealed partial class McpTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                "audio", "breakpoints", "build", "disassemble", "guide", "io_state", "joystick", "load_program", "machine", "memory",
-                "press_keys", "registers", "run", "screen_text", "screenshot", "step", "symbols", "trace", "type_text"
+                "audio", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
+                "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
             ],
             tools.Select(tool => tool.Name).Order());
         Assert.All(tools, tool => Assert.NotEmpty(tool.Description));
         Assert.DoesNotContain("cancellationToken", string.Concat(tools.Select(tool => tool.JsonSchema.ToString())));
         Assert.Contains("load_program", _client.ServerInstructions);
+    }
+
+    [Fact]
+    public async Task GoingBack_FindsTheLastWrite_AndForwardAgain()
+    {
+        // 6000: LD HL,7000h / loop: INC (HL) / JR loop
+        await Text("memory", ("action", "write"), ("address", "6000"), ("data", "21 00 70 34 18 FD"));
+        await Text("registers", ("set", "PC=6000"));
+        await Text("run", ("frames", 10));
+        string value = await Text("memory", ("action", "read"), ("address", "7000"), ("length", 1));
+        await Text("breakpoints", ("action", "add"), ("kind", "memory_write"), ("address", "7000"));
+
+        string back = await Text("go_back", ("to", "breakpoint"));
+        Assert.Contains($"wrote {value.Split("  ")[1].Trim()} at 7000", back);
+        Assert.Contains("Went back", back);
+        Assert.Contains("Went back 3124", await Text("go_back", ("to", "frames"), ("count", 5)));
+        Assert.Contains("Ran ", await Text("go_back", ("to", "end")));
+        Assert.Equal(value, await Text("memory", ("action", "read"), ("address", "7000"), ("length", 1)));
+        await Text("go_back", ("to", "frames"), ("count", 3000));
+        Assert.Contains("At the start of the history", await Text("go_back"));
+    }
+
+    [Fact]
+    public async Task States_AreSavedAndLoaded_InTheFolder()
+    {
+        await Text("memory", ("action", "write"), ("address", "7000"), ("data", "12 34"));
+        await Text("state", ("action", "save"), ("path", "a.tvcstate"));
+        await Text("memory", ("action", "write"), ("address", "7000"), ("data", "00 00"));
+        Assert.Contains("loaded", await Text("state", ("action", "load"), ("path", "a.tvcstate")));
+        Assert.Contains("12 34", await Text("memory", ("action", "read"), ("address", "7000"), ("length", 2)));
+
+        await Text("machine", ("action", "power_on"), ("rom", "1.2"));
+        Assert.Contains("ROM", ErrorText(await Call("state", ("action", "load"), ("path", "a.tvcstate"))));
+        Assert.Contains(".tvcstate", ErrorText(await Call("state", ("action", "save"), ("path", "a.asm"))));
+        Assert.Contains("outside the folders", ErrorText(await Call("state", ("action", "save"), ("path", "../a.tvcstate"))));
+    }
+
+    [Fact]
+    public async Task Profile_ShowsTheSlowestPlaces()
+    {
+        await Text("memory", ("action", "write"), ("address", "6000"), ("data", "F3 06 00 10 FE 18 FA"));
+        await Text("registers", ("set", "PC=6000"));
+        await Text("profile", ("action", "start"));
+        await Text("run", ("frames", 10));
+        await Text("profile", ("action", "stop"));
+        string[] report = (await Text("profile", ("by", "instruction"), ("count", 2))).Split('\n');
+
+        Assert.Equal(4, report.Length);
+        Assert.Matches(@"^\s+99\.\d%.*U1:2003", report[2]);
+    }
+
+    [Fact]
+    public async Task Tapes_AreRecordedAndLoaded()
+    {
+        await Text("type_text", ("text", "10 PRINT 6*7\n"));
+        await Text("tape", ("action", "record"));
+        await Text("type_text", ("text", "SAVE \"A\"\n"), ("frames", 700));
+        await Text("tape", ("action", "save"), ("path", "a.wav"));
+        await Text("machine", ("action", "power_on"));
+        Assert.Contains("PLAY is pressed", await Text("tape", ("action", "insert"), ("path", "a.wav")));
+        await Text("type_text", ("text", "LOAD\n"), ("frames", 700));
+        await Text("type_text", ("text", "RUN\n"), ("frames", 50));
+
+        Assert.Contains("42", await Text("screen_text"));
     }
 
     [Fact]

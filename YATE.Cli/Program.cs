@@ -3,10 +3,13 @@ using ModelContextProtocol.Server;
 using YATE.Automation;
 using YATE.Automation.Building;
 using YATE.Automation.Capture;
+using YATE.Automation.Debugging;
 using YATE.Automation.Mcp;
 using YATE.Cli;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
+using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.States;
 using YATE.Ide.Contracts;
 using YATE.Ide.Plugin.Sjasmplus;
 
@@ -16,11 +19,13 @@ const int WrongUsage = 2;
 const int CannotRun = 3;
 const int NotReached = 4;
 const int MaxNotes = 1000;
+const int MaxProfileEntries = 20;
 const string SjasmplusVariable = "YATE_SJASMPLUS";
 const string Usage =
     """
     yate build <file> [options]     Assembles a .asm file or a .yateproj project into the folder build beside it.
-    yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file without a window.
+    yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file, a tape (.wav, .ttp) or a saved
+                                    state (.tvcstate) without a window.
     yate mcp [options]              Offers the emulator to a language model (Model Context Protocol on stdin and stdout).
 
     Options for all:
@@ -34,6 +39,9 @@ const string Usage =
       --entry <address>     First instruction of machine code. Default: the start of the program.
       --rom <1.2|2.1|2.2>   ROM version. Default: 2.2.
       --model <name>        32k, 64k, 64k_paging or 64k_plus. Default: 64k.
+      --clock-stretching    The CPU waits for the video memory, as in the real machine.
+      --profile             Print the routines that took the most time.
+      --save-state <file>   Save the machine at the end, to go on from there with yate run.
       --screenshot <png>    Save the picture at the end.
       --wav <wav>           Save the sound.
       --text                Print the text screen at the end.
@@ -103,8 +111,8 @@ async Task<int> RunAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav"],
-        ["--text", "--notes"]);
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state"],
+        ["--text", "--notes", "--clock-stretching", "--profile"]);
     string file = options.RequiredFile;
     string extension = Path.GetExtension(file).ToLowerInvariant();
     int frames = options.GetNumber("--frames", 250);
@@ -121,6 +129,7 @@ async Task<int> RunAsync(string[] arguments)
     using var machine = new TvcMachine(
         options.Get("--rom") is { } rom ? TvcMachine.ParseRom(rom) : PortableTvcRomVersion.Basic22,
         options.Get("--model") is { } model ? TvcMachine.ParseModel(model) : PortableTvcHardwareVersion.Tvc64k);
+    machine.Core.ClockStretchingEnabled = options.Has("--clock-stretching");
     if (build is not null || extension == ".bin")
     {
         IReadOnlyList<LoadSegment> segments = build?.Segments ??
@@ -141,11 +150,24 @@ async Task<int> RunAsync(string[] arguments)
     {
         machine.SetCartridge(File.ReadAllBytes(file));
     }
+    else if (extension == MachineStateFile.Extension)
+    {
+        machine.Session.LoadState(File.ReadAllBytes(file));
+    }
+    else if (extension is ".wav" or ".ttp")
+    {
+        if (!machine.LoadTape(PortableTvcTapeFile.Load(file), cancellation.Token))
+        {
+            machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
+        }
+    }
     else
     {
         machine.LoadBasic(file);
         machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
     }
+
+    machine.Debugger.IsProfiling = options.Has("--profile");
 
     // Typed keys go in while the machine runs, so --until also works during them.
     machine.Session.TypeKeys(KeyboardText.Parse((options.Get("--type") ?? string.Empty).Replace("\\n", "\n")));
@@ -173,6 +195,16 @@ async Task<int> RunAsync(string[] arguments)
     if (options.Has("--notes"))
     {
         Console.WriteLine(SoundReport.DescribeSound(sound, machine.Sound.StartTime, MaxNotes));
+    }
+
+    if (options.Has("--profile"))
+    {
+        Console.WriteLine(machine.Program.DescribeProfile(ProfileGrouping.Routine, MaxProfileEntries));
+    }
+
+    if (options.Get("--save-state") is { } state)
+    {
+        File.WriteAllBytes(state, machine.Session.SaveState());
     }
 
     if (options.Has("--until") && stop.Reason != DebugStopReason.AddressReached)

@@ -1,10 +1,11 @@
 #nullable enable
 
 using System.Text;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcPrinter : IDisposable
+public sealed class PortableTvcPrinter : IPortableTvcState, IDisposable
 {
     private readonly Func<ulong> _getCpuTicks;
     private readonly ulong _ackDelay;
@@ -34,6 +35,10 @@ public sealed class PortableTvcPrinter : IDisposable
     }
 
     public string? LogFilePath { get; private set; }
+
+    /// <summary>The machine repeats something it has printed already.</summary>
+    internal bool IsMuted { get; set; }
+
     public bool IsLoggingEnabled => _logWriter is not null;
 
     public void StartLogging(string filePath)
@@ -66,6 +71,16 @@ public sealed class PortableTvcPrinter : IDisposable
         _dstrb = 1;
         _nack = 1;
         _timestamp = 0;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _dataRegister);
+        archive.Sync(ref _dstrb);
+        archive.Sync(ref _nack);
+        archive.Sync(ref _timestamp);
+        string line = archive.Sync(_lineBuffer.ToString());
+        _lineBuffer.Clear().Append(line);
     }
 
     public void Dispose()
@@ -133,7 +148,7 @@ public sealed class PortableTvcPrinter : IDisposable
             return;
         }
 
-        if (_logWriter is null)
+        if (_logWriter is null || IsMuted)
         {
             _lineBuffer.Clear();
             return;

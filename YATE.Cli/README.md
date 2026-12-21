@@ -14,6 +14,8 @@ Assembling needs [sjasmplus](https://github.com/z00m128/sjasmplus) (tested with 
 yate build game.asm
 yate run game.asm --frames 500 --screenshot game.png --wav game.wav --notes
 yate run game.asm --until gameover --frames 3000
+yate run game.wav --save-state game.tvcstate
+yate run game.tvcstate --frames 500 --profile
 yate mcp --folder D:\Projects\MyGame
 ```
 
@@ -39,6 +41,9 @@ To watch a model work, or to use the machine together, let it use the emulator w
 | `run`, `step`, `breakpoints`, `trace` | Debug by address, symbol or source line |
 | `registers`, `memory`, `disassemble`, `symbols`, `io_state` | Look inside, and change registers and RAM |
 | `screenshot`, `screen_text`, `audio` | What a person would see and hear; notes and a spectrogram for models that cannot listen |
+| `go_back`, `state` | Undo instructions or time, find the last write to an address; save and load the whole machine |
+| `profile` | Where the time goes, by routine, source line or instruction |
+| `tape` | The tape recorder with the real signal, from CAS, TTP and WAV files |
 | `type_text`, `press_keys`, `joystick` | Input, timed in emulated frames |
 | `machine`, `guide` | Power, ROM, model; the programming guide `TVCskill.md` |
 
@@ -50,4 +55,4 @@ To watch a model work, or to use the machine together, let it use the emulator w
 
 ### Not yet
 
-Expansion cards, disk images and save states.
+Expansion cards and disk images.

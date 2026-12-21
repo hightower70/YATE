@@ -60,13 +60,14 @@ public sealed class DebuggerController
             .Select(i => new MemoryPaneViewModel(this, $"Memory{i}", $"Memory {i}")).ToArray();
         var breakpoints = new BreakpointsPaneViewModel(this);
         var watches = new WatchesPaneViewModel(this);
+        var profiler = new ProfilerPaneViewModel(this);
         Panes =
         [
             .. disassemblies, new ListingPaneViewModel(this), .. memories,
-            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this)
+            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), profiler
         ];
 
-        _livePanes = [.. memories, watches, breakpoints];
+        _livePanes = [.. memories, watches, breakpoints, profiler];
         _liveTimer = new DispatcherTimer { Interval = LiveInterval };
         _liveTimer.Tick += (_, _) => RefreshLivePanes();
 
@@ -161,6 +162,30 @@ public sealed class DebuggerController
         {
             OnStopped(stop, showCode: !byInstruction);
         }
+    }
+
+    /// <param name="over">Go back over a call that has returned, not into it.</param>
+    /// <param name="byInstruction">Not by source line, even if the program has one here.</param>
+    public void StepBack(bool over, bool byInstruction) =>
+        GoBack(() => byInstruction ? Session.StepBack(over) : Program.StepBackLine(over), showCode: !byInstruction);
+
+    /// <summary>Goes back to the last place where a breakpoint stops the machine.</summary>
+    public void RunBack() => GoBack(() => Session.RunBack(), showCode: true);
+
+    private void GoBack(Func<DebugStop> move, bool showCode)
+    {
+        if (_host.IsRunning)
+        {
+            return;
+        }
+
+        if (Session.History.Obstacle is { } obstacle)
+        {
+            _host.ShowStopped(obstacle);
+            return;
+        }
+
+        OnStopped(move(), showCode);
     }
 
     public void RunTo(TvcAddress address)
@@ -433,6 +458,7 @@ public sealed class DebuggerController
             DebugStopReason.Breakpoint => $"{stop.Breakpoint} at {place}",
             DebugStopReason.StepCompleted => $"Step to {place}",
             DebugStopReason.AddressReached => $"Reached {place}",
+            DebugStopReason.HistoryStart => $"Start of the history, {place}",
             _ => $"Stopped at {place}"
         };
     }

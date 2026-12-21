@@ -17,7 +17,10 @@ public enum DebugStopReason
 
     /// <summary>The run used up the time it was given.</summary>
     LimitReached,
-    Cancelled
+    Cancelled,
+
+    /// <summary>Going back ended at the oldest moment that is known.</summary>
+    HistoryStart
 }
 
 /// <summary>A data access that a breakpoint watched.</summary>

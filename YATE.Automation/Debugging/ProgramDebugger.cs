@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
 using YATE.Ide.Contracts;
@@ -122,8 +124,75 @@ public sealed class ProgramDebugger
         return _session.RunTo(new TvcAddress(address), StartLimit, cancellationToken);
     }
 
+    /// <summary>
+    /// Goes back to the source line that was executed before, or by one instruction where there is no source. Needs the
+    /// history of the session.
+    /// </summary>
+    /// <param name="over">Go back over a call that has returned. Calls without source are always gone over.</param>
+    public DebugStop StepBackLine(bool over)
+    {
+        const int maxInstructions = 200;
+        SourceLine? start = FindSource(_session.Core.Cpu.Registers.PC);
+        DebugStop stop = null!;
+        for (int i = 0; i < maxInstructions; i++)
+        {
+            ulong before = _session.History.Position;
+            stop = _session.StepBack(over);
+            if (start is not null && FindSource(stop.ProgramCounter) is null && !over && stop.Reason == DebugStopReason.StepCompleted)
+            {
+                _session.GoTo(before);
+                stop = _session.StepBack(over: true);
+            }
+
+            if (stop.Reason != DebugStopReason.StepCompleted || start is null || FindSource(stop.ProgramCounter) != start)
+            {
+                break;
+            }
+        }
+
+        return stop;
+    }
+
     public SourceLine? FindSource(ushort address) =>
         DebugInfo is not null && DebugInfo.TryGetLocation(address, out string file, out int line) ? new SourceLine(file, line) : null;
+
+    /// <summary>The same for a place in RAM, wherever it is paged in.</summary>
+    public SourceLine? FindSource(TvcAddress location) => location.Bank switch
+    {
+        null => FindSource(location.Address),
+        >= TvcBank.U0 and <= TvcBank.U3 => FindSource((ushort)((location.Bank.Value - TvcBank.U0) * PortableTvcMemory.PageLength + location.Address)),
+        _ => null
+    };
+
+    /// <summary>What the profiler has measured, the slowest first. Without a name or a line, an address stands for itself.</summary>
+    public IReadOnlyList<ProfileEntry> GetProfile(ProfileGrouping grouping, int maxCount) => _session.Debugger.Profiler.GetEntries(maxCount, grouping switch
+    {
+        ProfileGrouping.Routine => Symbols.CreateRoutineLookup(),
+        ProfileGrouping.Line => location => FindSource(location)?.ToString(),
+        _ => null
+    });
+
+    /// <summary>The same as a table for reading.</summary>
+    public string DescribeProfile(ProfileGrouping grouping, int maxCount)
+    {
+        Profiler profiler = _session.Debugger.Profiler;
+        if (profiler.TotalInstructions == 0)
+        {
+            return "Nothing was measured.";
+        }
+
+        var text = new StringBuilder();
+        text.Append(CultureInfo.InvariantCulture, $"{profiler.TotalTStates} T-states in {profiler.TotalInstructions} instructions.\n");
+        text.Append("   Time   T-states  Instructions  Where");
+        foreach (ProfileEntry entry in GetProfile(grouping, maxCount))
+        {
+            string location = entry.Name == entry.Location.ToString() ? string.Empty : $"  ({entry.Location})";
+            string code = grouping == ProfileGrouping.Line ? $"  {FindSource(entry.Location)?.ReadText()}" : string.Empty;
+            text.Append(CultureInfo.InvariantCulture, $"\n{entry.Percent,6:0.0}% {entry.TStates,10} {entry.Instructions,13}  {entry.Name}{location}{code}");
+        }
+
+        return text.ToString();
+    }
 
     /// <summary>The first code at or after a source line.</summary>
     public (ushort Address, int Line)? FindCode(string file, int line)

@@ -27,7 +27,9 @@ public sealed class PortableTvcFastBoot
     private const int FrameLimit = 600; // the logo asks for its key at frame 311 to 317
     private const int KeyFrames = 4;
     private const int MaxKeyPresses = 3;
-    private const HostKey LogoKey = HostKey.Space;
+
+    /// <summary>DEL: the editor gets this key too, and with nothing to delete it leaves the cursor where it is.</summary>
+    private const HostKey LogoKey = HostKey.Back;
 
     private const ushort OsEntry = 0x0030;
     private const byte KeyboardClass = 0x90;    // 91h-9Fh: keyboard functions

@@ -1,8 +1,10 @@
+using System.Security.Cryptography;
 using YATE.AvaloniaExpansion;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Expansion.MultiCart;
 
-internal sealed class PortableSst39Sf040
+internal sealed class PortableSst39Sf040 : IPortableTvcState
 {
     public const int FlashSize = 512 * 1024;
 
@@ -18,6 +20,7 @@ internal sealed class PortableSst39Sf040
     private readonly IExpansionFileSystem _fileSystem;
     private OperationMode _mode;
     private int _commandSequence;
+    private ulong? _contentHash;
 
     public PortableSst39Sf040(string fileName, IExpansionFileSystem fileSystem)
     {
@@ -32,6 +35,7 @@ internal sealed class PortableSst39Sf040
     public void Load()
     {
         ContentChanged = false;
+        _contentHash = null;
         if (string.IsNullOrWhiteSpace(FileName) || !_fileSystem.FileExists(FileName))
         {
             return;
@@ -55,6 +59,22 @@ internal sealed class PortableSst39Sf040
 
         _fileSystem.WriteAllBytes(FileName, _rom);
         ContentChanged = false;
+    }
+
+    /// <summary>
+    /// The state holds only a fingerprint of the content. The content is a file of the user, which has moved on if it was
+    /// programmed since; loading an old state must not take that back.
+    /// </summary>
+    public void SyncState(StateArchive archive)
+    {
+        _contentHash ??= BitConverter.ToUInt64(SHA256.HashData(_rom));
+        if (archive.Sync(_contentHash.Value) != _contentHash)
+        {
+            throw new InvalidDataException("The flash memory of the MultiCart has been programmed since this state was saved.");
+        }
+
+        archive.Sync(ref _mode);
+        archive.Sync(ref _commandSequence);
     }
 
     public byte MemoryRead(int address)
@@ -81,6 +101,7 @@ internal sealed class PortableSst39Sf040
         if (_mode == OperationMode.ByteWrite)
         {
             _rom[address] = data;
+            _contentHash = null;
             ContentChanged = true;
             ResetFlashMode();
             return;
@@ -151,6 +172,7 @@ internal sealed class PortableSst39Sf040
                 if (_mode == OperationMode.ChipErase && address == 0x5555 && data == 0x10)
                 {
                     Array.Fill(_rom, (byte)0xff);
+                    _contentHash = null;
                     ContentChanged = true;
                 }
 

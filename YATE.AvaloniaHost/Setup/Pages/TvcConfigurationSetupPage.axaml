@@ -6,7 +6,7 @@
                              x:DataType="vm:TvcConfigurationSetupViewModel">
     <Border Background="{DynamicResource YatePanelBackgroundBrush}"
             Padding="18">
-        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,*"
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"
               ColumnDefinitions="130,*,42"
               RowSpacing="8"
               ColumnSpacing="8">
@@ -91,6 +91,13 @@
                       Grid.ColumnSpan="2"
                       Content="Fast boot (skip the start-up logo)"
                       IsChecked="{Binding FastBoot, Mode=TwoWay}" />
+
+            <CheckBox Grid.Row="8"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      Content="Clock stretching (the CPU waits for the video memory)"
+                      ToolTip.Tip="As in the real TVC: programs that use the video memory run slower"
+                      IsChecked="{Binding ClockStretching, Mode=TwoWay}" />
         </Grid>
     </Border>
 </setup:AvaloniaSetupPageBase>

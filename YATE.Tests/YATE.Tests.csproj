@@ -14,6 +14,7 @@
     <ProjectReference Include="..\YATE.Ide.Plugin.Sjasmplus\YATE.Ide.Plugin.Sjasmplus.csproj" />
     <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
     <ProjectReference Include="..\YATE.Expansion.KiloCart\YATE.Expansion.KiloCart.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.MegaCart\YATE.Expansion.MegaCart.csproj" />
     <ProjectReference Include="..\YATE.Expansion.MultiCart\YATE.Expansion.MultiCart.csproj" />
     <ProjectReference Include="..\YATE.Expansion.SDCart\YATE.Expansion.SDCart.csproj" />
   </ItemGroup>

@@ -90,6 +90,45 @@ public sealed class SymbolTable
         _byLocation.GetValueOrDefault(home) ?? _byLocation.GetValueOrDefault(new TvcAddress(address));
 
     /// <summary>
+    /// Finds the routine of an address: the last label at or before it in the same bank, without the part of a local label.
+    /// The names of system variables do not count, because a program is no part of them.
+    /// </summary>
+    public Func<TvcAddress, string?> CreateRoutineLookup()
+    {
+        var labels = _byLocation.Values
+            .Select(symbol => (symbol.Name, symbol.Source, Location: ToRamBank(symbol.Location)))
+            .Where(label => label.Location.Bank is TvcBank.Sys or TvcBank.Ext || !label.Source.StartsWith("rom:", StringComparison.Ordinal))
+            .GroupBy(label => label.Location.Bank)
+            .ToDictionary(
+                bank => bank.Key!.Value,
+                bank => bank.OrderBy(label => label.Location.Address).Select(label => (label.Location.Address, Name: RoutineName(label.Name))).ToArray());
+
+        return location =>
+        {
+            if (location.Bank is not { } bank || !labels.TryGetValue(bank, out var candidates))
+            {
+                return null;
+            }
+
+            int index = Array.FindLastIndex(candidates, label => label.Address <= location.Address);
+
+            return index < 0 ? null : candidates[index].Name;
+        };
+    }
+
+    /// <summary>A program's labels are CPU addresses; its code normally is in RAM.</summary>
+    private static TvcAddress ToRamBank(TvcAddress location) => location.Bank is null
+        ? new TvcAddress((ushort)(location.Address & (PortableTvcMemory.PageLength - 1)), TvcBank.U0 + location.Address / PortableTvcMemory.PageLength)
+        : location;
+
+    private static string RoutineName(string label)
+    {
+        int dot = label.IndexOf('.');
+
+        return dot > 0 ? label[..dot] : label;
+    }
+
+    /// <summary>
     /// Loads lines <c>name = value</c>, <c>name EQU value</c> or <c>name: EQU value</c>; a semicolon starts a comment.
     /// Replaces what the same source loaded before. Returns the errors, one per bad line.
     /// </summary>

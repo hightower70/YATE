@@ -1,10 +1,11 @@
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.States;
 using YATE.AvaloniaExpansion;
 
 namespace YATE.Expansion.MegaCart;
 
-public sealed class MegaCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory
+public sealed class MegaCartExpansion : IPortableTvcExpansion, IPortableTvcPagedMemory, IPortableTvcState
 {
     public const string ExpansionId = "MegaCart";
     public const string RomFileNameSettingName = "ROMFileName";
@@ -45,6 +46,12 @@ public sealed class MegaCartExpansion : IPortableTvcExpansion, IPortableTvcPaged
     public void Remove(PortableTvcCore core)
     {
         core.Memory.SetCartridgeMemoryHandler(null);
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _pageRegister);
+        _pageRegister &= PageRegisterMask;
     }
 
     private byte ReadCartridge(ushort pageAddress)

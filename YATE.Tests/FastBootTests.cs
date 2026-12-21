@@ -30,6 +30,26 @@ public sealed class FastBootTests
         Assert.Equal(manual.ReadScreen(), machine.ReadScreen());
     }
 
+    [Theory]
+    [InlineData(PortableTvcRomVersion.Basic12)]
+    [InlineData(PortableTvcRomVersion.Basic21)]
+    [InlineData(PortableTvcRomVersion.Basic22)]
+    public void The_key_leaves_no_trace_at_the_prompt(PortableTvcRomVersion rom)
+    {
+        const ushort promptRow = 0x0100 + 6 * 64; // in the screen editor's text
+        var machine = new TvcTestMachine(rom);
+        var boot = new PortableTvcFastBoot(machine.Core);
+        while (boot.RunFrame())
+        {
+        }
+
+        machine.RunFrames(20);
+        machine.Press(HostKey.D7);
+        machine.RunFrames(10);
+
+        Assert.Equal((byte)'7', machine.Core.Memory.Peek(promptRow));
+    }
+
     [Fact]
     public void Drawing_nothing_does_not_change_the_machine()
     {

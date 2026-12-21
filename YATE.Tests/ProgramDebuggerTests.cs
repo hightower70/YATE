@@ -71,6 +71,33 @@ public sealed class ProgramDebuggerTests
     }
 
     [Fact]
+    public void Steps_back_go_from_line_to_line()
+    {
+        ProgramDebugger program = Load(out EmulatorSession session);
+        using (session)
+        {
+            session.History.IsEnabled = true;
+            session.RunTo(new TvcAddress(0x4008), Second);
+
+            Assert.Equal(21, StepBack(over: false));
+            Assert.Equal(20, StepBack(over: false));
+            Assert.Equal(0, session.Core.Cpu.Registers.C);
+            session.RunTo(new TvcAddress(0x4008), Second);
+            Assert.Equal(13, StepBack(over: true));
+            Assert.Equal(11, StepBack(over: true));
+            Assert.Equal(10, StepBack(over: true)); // the whole loop
+            Assert.Equal(0x4000, session.Core.Cpu.Registers.PC);
+            Assert.Equal(DebugStopReason.HistoryStart, program.StepBackLine(over: false).Reason);
+
+            int StepBack(bool over)
+            {
+                Assert.Equal(DebugStopReason.StepCompleted, program.StepBackLine(over).Reason);
+                return program.FindSource(session.Core.Cpu.Registers.PC)!.Line;
+            }
+        }
+    }
+
+    [Fact]
     public void Step_over_a_line_stops_at_a_breakpoint_in_the_call()
     {
         ProgramDebugger program = Load(out EmulatorSession session);

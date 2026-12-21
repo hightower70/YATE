@@ -1,8 +1,9 @@
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcDiagnostics
+public sealed class PortableTvcDiagnostics : IPortableTvcState
 {
     public ulong TotalInstructions { get; internal set; }
     public ulong TotalInterruptRequests { get; internal set; }
@@ -15,6 +16,21 @@ public sealed class PortableTvcDiagnostics
     public uint RenderedFrameCount { get; internal set; }
     public ulong TotalAudioSampleFrames { get; internal set; }
     public int LastFrameAudioSampleFrames { get; internal set; }
+
+    public void SyncState(StateArchive archive)
+    {
+        TotalInstructions = archive.Sync(TotalInstructions);
+        TotalInterruptRequests = archive.Sync(TotalInterruptRequests);
+        TotalAcceptedInterrupts = archive.Sync(TotalAcceptedInterrupts);
+        TotalFrames = archive.Sync(TotalFrames);
+        LastFrameTStates = archive.Sync(LastFrameTStates);
+        LastFrameInstructions = archive.Sync(LastFrameInstructions);
+        LastFrameInterruptRequests = archive.Sync(LastFrameInterruptRequests);
+        LastFrameAcceptedInterrupts = archive.Sync(LastFrameAcceptedInterrupts);
+        RenderedFrameCount = archive.Sync(RenderedFrameCount);
+        TotalAudioSampleFrames = archive.Sync(TotalAudioSampleFrames);
+        LastFrameAudioSampleFrames = archive.Sync(LastFrameAudioSampleFrames);
+    }
 
     internal void Reset()
     {

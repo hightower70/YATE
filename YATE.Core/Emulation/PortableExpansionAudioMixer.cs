@@ -1,6 +1,8 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Core.Emulation;
 
-public sealed class PortableExpansionAudioMixer
+public sealed class PortableExpansionAudioMixer : IPortableTvcState
 {
     public delegate void RenderAudioHandler(int[] stereoBuffer, int startSampleIndex, int endSampleIndex);
 
@@ -37,6 +39,16 @@ public sealed class PortableExpansionAudioMixer
     {
         _frameStartAbsoluteSample = frameStartAbsoluteSample;
         _availableFrameSamples = 0;
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _frameStartAbsoluteSample);
+        archive.Sync(ref _availableFrameSamples);
+        foreach (Channel channel in _channels)
+        {
+            channel.RenderedUntilAbsoluteSample = archive.Sync(channel.RenderedUntilAbsoluteSample);
+        }
     }
 
     public int OpenChannel(RenderAudioHandler renderAudio, ulong cpuTicks)

@@ -1,0 +1,45 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.ProfilerPane"
+             x:DataType="d:ProfilerPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.address">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,*" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <CheckBox Content="Measure" IsChecked="{Binding IsMeasuring}" MinHeight="20" />
+                <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" MinWidth="110" ToolTip.Tip="Add up the time of" />
+                <Button Classes="emulator-command" Content="Clear" Click="OnClearClick" />
+                <TextBlock Text="{Binding StatusText}" Classes="muted" />
+            </WrapPanel>
+        </Border>
+        <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Items}" DoubleTapped="OnDoubleTapped"
+                 Background="Transparent" ToolTip.Tip="Double-click shows the code">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:ProfilerItem">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding PercentText}" Width="60" TextAlignment="Right" />
+                        <ProgressBar Value="{Binding Share}" Width="80" MinWidth="0" Height="8" />
+                        <TextBlock Text="{Binding Name}" Classes="address" MinWidth="130" />
+                        <TextBlock Text="{Binding Details}" MinWidth="260" />
+                        <TextBlock Text="{Binding Source}" Classes="muted" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+    </Grid>
+</d:DebugPaneView>

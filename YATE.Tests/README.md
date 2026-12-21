@@ -24,6 +24,9 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `ProgramDebuggerTests` | Stepping by source line, breakpoints on source lines through edits and builds |
 | `ListingFileTests` | Reading LST files and comparing them with the memory |
 | `SessionTests` | The emulation thread: pace, sound device, typed keys, stopping |
+| `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
+| `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
+| `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |
 | `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |

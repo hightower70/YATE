@@ -107,6 +107,28 @@ public sealed class LiveMcpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GoingBackStopsTheMachine_AndAStateGoesOn()
+    {
+        _session.History.IsEnabled = true; // as the window does
+        await using McpClient client = await Connect();
+        await Text(client, "type_text", ("text", "PRINT 6*7\n"), ("frames", 20));
+        _session.Start(); // the user
+        await Text(client, "state", ("action", "save"), ("path", "a.tvcstate"));
+        Assert.True(_session.IsRunning);
+        await Text(client, "type_text", ("text", "PRINT 11*11\n"), ("frames", 20));
+
+        Assert.Contains("runs on", await Text(client, "state", ("action", "load"), ("path", "a.tvcstate")));
+        string screen = await Text(client, "screen_text");
+        Assert.Contains(" 42", screen);
+        Assert.DoesNotContain("121", screen);
+
+        string back = await Text(client, "go_back", ("to", "frames"), ("count", 500));
+        Assert.Contains("stands still", back);
+        Assert.Contains("Went back", back);
+        Assert.DoesNotContain(" 42", await Text(client, "screen_text"));
+    }
+
+    [Fact]
     public async Task TheUsersStopEndsARun()
     {
         await using McpClient client = await Connect();
@@ -133,8 +155,9 @@ public sealed class LiveMcpTests : IAsyncLifetime
 
         Assert.StartsWith("Interrupted", await typing);
         Assert.False(_session.IsTyping);
+        await Text(client, "run", ("frames", 10)); // a key that was down at the stop may still appear
         string before = await Text(client, "screen_text");
-        await Text(client, "run", ("frames", 30));
+        await Text(client, "run", ("frames", 60));
         Assert.Equal(before.TrimEnd().Count(c => c == 'A'), (await Text(client, "screen_text")).Count(c => c == 'A')); // no key is stuck
     }
 

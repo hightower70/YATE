@@ -3,6 +3,7 @@ using YATE.Core.Emulation.Debug;
 using YATE.Core.Emulation.Debugging;
 using YATE.Emulator.Z80CPU;
 using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation;
 
@@ -14,7 +15,7 @@ public enum PortableTvcHardwareVersion
     Tvc64kPlus = 3
 }
 
-public sealed class PortableTvcMemory : IZ80Memory
+public sealed class PortableTvcMemory : IZ80Memory, IPortableTvcState
 {
     public const int PageCount = 4;
     public const int VideoPageCount = 4;
@@ -57,6 +58,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     private bool _isCartridgeBufferLoaded;
     private Z80 _cpu;
     private Expansions.PortableTvcCardSlotManager _cardSlots;
+    private readonly bool[] _pageShowsVideoMemory = new bool[PageCount];
 
     public PortableTvcMemory(PortableTvcPorts ports, PortableTvcRomVersion romVersion = PortableTvcRomVersion.Basic22)
     {
@@ -77,6 +79,13 @@ public sealed class PortableTvcMemory : IZ80Memory
 
     public byte[] VisibleVideoMemory { get; private set; }
     public bool IsCartridgeLoaded => _isCartridgeBufferLoaded || _cartridgeMemoryReader is not null;
+
+    /// <summary>Counts the changes of the RAM that the running program did not make.</summary>
+    internal int OutsideChanges { get; private set; }
+
+    /// <summary>Counts the changes of the ROMs, the cartridge and the model.</summary>
+    internal int ConfigurationChanges { get; private set; }
+
     public event Action VideoMemoryChanged = delegate { };
     public event Action VideoMemoryConfigurationChanged = delegate { };
 
@@ -91,6 +100,7 @@ public sealed class PortableTvcMemory : IZ80Memory
             }
 
             _hardwareVersion = value;
+            ConfigurationChanges++;
             RebuildMemoryMapping();
         }
     }
@@ -215,6 +225,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     /// </summary>
     public bool Poke(TvcAddress address, byte data)
     {
+        OutsideChanges++;
         TvcAddress target = address.Bank is null ? Locate(address.Address) : address;
         ushort offset = (ushort)(target.Address & 0x3fff);
         switch (target.Bank)
@@ -267,6 +278,7 @@ public sealed class PortableTvcMemory : IZ80Memory
 
     public void Clear()
     {
+        OutsideChanges++;
         Array.Clear(_userMemory);
 
         for (int i = 0; i < _videoMemory.Length; i++)
@@ -302,6 +314,7 @@ public sealed class PortableTvcMemory : IZ80Memory
 
     public void Load(ReadOnlySpan<byte> data, ushort startAddress)
     {
+        OutsideChanges++;
         for (int i = 0; i < data.Length; i++)
         {
             Write((ushort)(startAddress + i), data[i]);
@@ -313,6 +326,7 @@ public sealed class PortableTvcMemory : IZ80Memory
 
     public void LoadProgram(PortableProgramStorage storage)
     {
+        OutsideChanges++;
         ushort address = Vlomem;
 
         for (int i = 0; i < storage.Length; i++)
@@ -413,6 +427,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     {
         _u2UserMemoryReader = reader;
         _u2UserMemoryWriter = writer;
+        ConfigurationChanges++;
         RebuildMemoryMapping();
     }
 
@@ -420,6 +435,7 @@ public sealed class PortableTvcMemory : IZ80Memory
     {
         _u3UserMemoryReader = reader;
         _u3UserMemoryWriter = writer;
+        ConfigurationChanges++;
         RebuildMemoryMapping();
     }
 
@@ -434,13 +450,50 @@ public sealed class PortableTvcMemory : IZ80Memory
         _cartridgeMemoryPeeker = peeker;
         _cartridgeMemoryReader = reader;
         _cartridgeMemoryWriter = writer;
+        ConfigurationChanges++;
         RebuildMemoryMapping();
     }
 
     public void LoadRom(PortableRomSet romSet)
     {
+        ConfigurationChanges++;
         Buffer.BlockCopy(romSet.SystemRom, 0, _systemRom, 0, _systemRom.Length);
         Buffer.BlockCopy(romSet.ExtensionRom, 0, _extensionRom, 0, _extensionRom.Length);
+    }
+
+    /// <summary>True when the address shows video memory, which the CPU has to share with the picture.</summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    internal bool IsVideoMemoryMapped(ushort address) => _pageShowsVideoMemory[address >> 14];
+
+    /// <summary>The model and its ROMs, which a saved state does not contain and therefore has to find again.</summary>
+    internal string DescribeConfiguration()
+    {
+        byte[] hash = System.Security.Cryptography.SHA256.HashData([.. _systemRom, .. _extensionRom]);
+
+        return $"{GetHardwareVersionDisplayName()}, ROM {Convert.ToHexString(hash, 0, 4)}";
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(_userMemory);
+        foreach (byte[] page in _videoMemory)
+        {
+            archive.Sync(page);
+        }
+
+        archive.Sync(ref _isCartridgeBufferLoaded);
+        if (_isCartridgeBufferLoaded)
+        {
+            archive.Sync(_cartridgeMemory);
+        }
+
+        archive.Sync(ref _port02);
+        archive.Sync(ref _port03);
+        archive.Sync(ref _port0f);
+        if (archive.IsLoading)
+        {
+            RebuildMemoryMapping();
+        }
     }
 
     private void RegisterPorts(PortableTvcPorts ports)
@@ -513,6 +566,8 @@ public sealed class PortableTvcMemory : IZ80Memory
         _pageReaders[1] = page1VideoMapped ? ReadVideoPage1 : ReadUserPage1;
         _pageWriters[1] = page1VideoMapped ? WriteVideoPage1 : WriteUserPage1;
 
+        _pageShowsVideoMemory[1] = page1VideoMapped;
+        _pageShowsVideoMemory[2] = GetPage2Mapping() == 0;
         _pageReaders[2] = GetPage2Mapping() == 0 ? ReadVideoPage2 : GetUser2Reader();
         _pageWriters[2] = GetPage2Mapping() == 0 ? WriteVideoPage2 : GetUser2Writer();
 

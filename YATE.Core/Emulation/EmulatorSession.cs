@@ -2,6 +2,7 @@
 
 using System.Diagnostics;
 using YATE.Core.Emulation.Debugging;
+using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
@@ -48,6 +49,7 @@ public sealed class EmulatorSession : IDisposable
         Core = core ?? new PortableTvcCore();
         Debugger = new TvcDebugger(Core);
         Debugger.Symbols.LoadRomSymbols(Core.Memory);
+        History = new MachineHistory(Core);
     }
 
     /// <summary><see cref="Start"/> was called, directly or by a method that runs in real time. Raised by the caller's thread.</summary>
@@ -81,6 +83,12 @@ public sealed class EmulatorSession : IDisposable
     /// logo. Hold <see cref="SyncRoot"/> while using it.
     /// </summary>
     public TvcDebugger Debugger { get; }
+
+    /// <summary>
+    /// The recent past of the machine, for <see cref="StepBack"/> and its relatives. Off until
+    /// <see cref="MachineHistory.IsEnabled"/> is set. Hold <see cref="SyncRoot"/> while using it.
+    /// </summary>
+    public MachineHistory History { get; }
 
     public object SyncRoot { get; } = new();
     public AudioSampleQueue AudioQueue { get; } = new(AudioQueueSampleFrames, AudioChannelCount);
@@ -158,7 +166,9 @@ public sealed class EmulatorSession : IDisposable
         {
             if (!Core.IsInstructionBoundary)
             {
+                History.BeforeRun();
                 Core.StepInstruction();
+                History.AfterRun();
             }
 
             CompleteLiveRun(DebugStopReason.Cancelled);
@@ -180,6 +190,7 @@ public sealed class EmulatorSession : IDisposable
         lock (SyncRoot)
         {
             CancelFastBoot();
+            History.Clear();
             Core.ColdReset();
             Debugger.CancelGoal();
             Debugger.Symbols.LoadRomSymbols(Core.Memory); // the ROM may have been changed
@@ -198,8 +209,11 @@ public sealed class EmulatorSession : IDisposable
         {
             CancelFastBoot();
             Debugger.CancelGoal();
+            History.BeforeRun();
+            uint elapsedTStates = Core.StepInstruction();
+            History.AfterRun();
 
-            return Core.StepInstruction();
+            return elapsedTStates;
         }
     }
 
@@ -257,7 +271,9 @@ public sealed class EmulatorSession : IDisposable
         lock (SyncRoot)
         {
             CancelFastBoot();
+            History.BeforeRun();
             DebugStop stop = Debugger.StepInto(out bool frameCompleted);
+            History.AfterRun();
             QueueAudio(frameCompleted);
 
             return stop;
@@ -271,7 +287,9 @@ public sealed class EmulatorSession : IDisposable
         lock (SyncRoot)
         {
             CancelFastBoot();
+            History.BeforeRun();
             DebugStop? stop = Debugger.StepOver(out bool frameCompleted);
+            History.AfterRun();
             QueueAudio(frameCompleted);
             if (stop is not null)
             {
@@ -318,6 +336,74 @@ public sealed class EmulatorSession : IDisposable
         Start();
 
         return null;
+    }
+
+    /// <summary>
+    /// Goes back to before the last instruction. The moments after it stay in the history until the machine runs on.
+    /// Returns <see cref="DebugStopReason.HistoryStart"/> if nothing earlier is known. Like the methods below, it needs the
+    /// <see cref="History"/> and a stopped session.
+    /// </summary>
+    /// <param name="over">Go back over a call or an interrupt that has just returned, instead of into it.</param>
+    public DebugStop StepBack(bool over = false) => GoBack(() => Debugger.StepBack(History, over));
+
+    /// <summary>
+    /// Goes back to the last place where one of the breakpoints stops the machine. With a watchpoint this finds who changed
+    /// an address last. Without a hit the machine goes to the start of the history.
+    /// </summary>
+    /// <exception cref="OperationCanceledException">It was given up; the machine is where it was.</exception>
+    public DebugStop RunBack(CancellationToken cancellationToken = default) => GoBack(() => Debugger.RunBack(History, cancellationToken));
+
+    /// <summary>Goes to a moment between <see cref="MachineHistory.Start"/> and <see cref="MachineHistory.End"/>.</summary>
+    public DebugStop GoTo(ulong clock) => GoBack(() => Debugger.GoTo(History, clock));
+
+    private DebugStop GoBack(Func<DebugStop> move)
+    {
+        ThrowIfRunning();
+        lock (SyncRoot)
+        {
+            StopTyping();
+            if (History.IsEmpty)
+            {
+                return Debugger.CreateStop(DebugStopReason.HistoryStart);
+            }
+
+            MachineHistory.Mark mark = History.CreateMark();
+            try
+            {
+                return move();
+            }
+            catch
+            {
+                History.ReturnTo(mark);
+                throw;
+            }
+        }
+    }
+
+    /// <summary>The machine as the content of a file; see <see cref="MachineStateFile"/>. It may run.</summary>
+    /// <exception cref="NotSupportedException">A card cannot save its state yet.</exception>
+    public byte[] SaveState()
+    {
+        lock (SyncRoot)
+        {
+            return MachineStateFile.Save(Core);
+        }
+    }
+
+    /// <summary>
+    /// Continues from a saved state. The history keeps the time before it, so one can go back to before the loading.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The file is damaged or belongs to another machine; nothing has changed.</exception>
+    /// <exception cref="NotSupportedException">A card cannot load a state yet.</exception>
+    public void LoadState(byte[] file)
+    {
+        lock (SyncRoot)
+        {
+            MachineStateFile.Load(Core, file);
+            CancelFastBoot();
+            Debugger.CancelGoal();
+            StopTyping();
+        }
     }
 
     private DebugStop? TryQuickStep()
@@ -494,7 +580,9 @@ public sealed class EmulatorSession : IDisposable
                 AdvanceTypedKeys();
             }
 
+            History.BeforeRun();
             PortableTvcFrameResult result = Core.RunFrame();
+            History.AfterRun();
             QueueAudio(frameCompleted: true);
 
             return result;
@@ -568,7 +656,9 @@ public sealed class EmulatorSession : IDisposable
             AdvanceTypedKeys();
         }
 
+        History.BeforeRun();
         DebugStop? stop = Debugger.RunFrame(out bool frameCompleted, maxTStates);
+        History.AfterRun();
         QueueAudio(frameCompleted);
 
         return stop;

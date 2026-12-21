@@ -107,6 +107,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         _session = new EmulatorSession();
+        _session.History.IsEnabled = true;
         _tvcCore = _session.Core;
         _coreLock = _session.SyncRoot;
         _audioQueue = _session.AudioQueue;
@@ -1695,6 +1696,7 @@ public partial class MainWindow : Window
                 AvaloniaAudioSettings newAudioSettings = _windowPlacementSettings.LoadAudioSettings();
                 bool requiresColdRestart = dialog.RestartRequired;
                 _session.FastBootEnabled = newTvcSettings.FastBoot;
+                _tvcCore.ClockStretchingEnabled = newTvcSettings.ClockStretching;
 
                 if (requiresColdRestart)
                 {
@@ -2588,6 +2590,7 @@ public partial class MainWindow : Window
         lock (_coreLock)
         {
             _session.FastBootEnabled = settings.FastBoot;
+            _tvcCore.ClockStretchingEnabled = settings.ClockStretching;
             _tvcCore.Memory.HardwareVersion = ToPortableHardwareVersion(settings.HardwareVersion);
             _tvcCore.Memory.LoadRom(romSet);
         }

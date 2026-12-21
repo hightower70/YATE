@@ -1,8 +1,9 @@
 using YATE.Core.Emulation.Debug;
+using YATE.Core.Emulation.States;
 
 namespace YATE.Core.Emulation;
 
-public sealed class PortableTvcSound
+public sealed class PortableTvcSound : IPortableTvcState
 {
     public const int DefaultSampleRate = 44_100;
     private const int PitchDivisor = 0x1000;
@@ -144,6 +145,38 @@ public sealed class PortableTvcSound
         _port04 = 0;
         _port05 = 0;
         _port06 = 0;
+        UpdateInterruptDue();
+    }
+
+    public void SyncState(StateArchive archive)
+    {
+        archive.Sync(ref _register);
+        archive.Sync(ref _counter);
+        archive.Sync(ref _counterFraction);
+        archive.Sync(ref _postScaler);
+        archive.Sync(ref _interruptTimestamp);
+        archive.Sync(ref _renderedUntilTState);
+        archive.Sync(ref _totalRenderedSampleFrames);
+        archive.Sync(ref _dacValue);
+        archive.Sync(ref _port04);
+        archive.Sync(ref _port05);
+        archive.Sync(ref _port06);
+        SyncSamples(archive, ref _frameSampleFrames, _frameSamples);
+        SyncSamples(archive, ref _completedSampleFrames, _completedSamples);
+        _expansionAudio.SyncState(archive);
+        UpdateInterruptDue();
+    }
+
+    private static void SyncSamples(StateArchive archive, ref int sampleFrames, short[] samples)
+    {
+        archive.Sync(ref sampleFrames);
+        if ((uint)sampleFrames > (uint)samples.Length / 2)
+        {
+            sampleFrames = 0;
+            throw new InvalidDataException("The saved state has an impossible amount of sound.");
+        }
+
+        archive.Sync(samples.AsSpan(0, sampleFrames * 2));
     }
 
     public static double CalculateBaudRate(byte port04, byte port05)
@@ -182,28 +215,24 @@ public sealed class PortableTvcSound
         _renderedUntilTState = cpuTicks;
     }
 
-    public void PeriodicCallback()
+    /// <summary>When the generator requests its next interrupt.</summary>
+    internal ulong InterruptDue { get; private set; } = ulong.MaxValue;
+
+    /// <summary>
+    /// To be called as soon as <see cref="InterruptDue"/> is reached: the ROM measures the tape signal from this
+    /// interrupt, and the rest of a scanline would be too long a delay.
+    /// </summary>
+    internal void RaiseInterrupt()
     {
-        if ((_port05 & 0x20) == 0)
-        {
-            return;
-        }
-
-        int ticksUntilOverflow = (CounterOverflowValue - _register) * PostscalerOverflowValue;
-        if (ticksUntilOverflow <= 0)
-        {
-            ticksUntilOverflow = 1;
-        }
-
-        ulong elapsedPeriod = _getCpuTicks() - _interruptTimestamp;
-        if (elapsedPeriod <= (ulong)ticksUntilOverflow)
-        {
-            return;
-        }
-
         _interrupt.GenerateCursorSoundInterrupt();
-        _interruptTimestamp += (elapsedPeriod / (ulong)ticksUntilOverflow) * (ulong)ticksUntilOverflow;
+        _interruptTimestamp += (_getCpuTicks() - _interruptTimestamp) / InterruptPeriod * InterruptPeriod;
+        UpdateInterruptDue();
     }
+
+    private ulong InterruptPeriod => (ulong)Math.Max(1, (CounterOverflowValue - _register) * PostscalerOverflowValue);
+
+    private void UpdateInterruptDue() =>
+        InterruptDue = (_port05 & 0x20) != 0 ? _interruptTimestamp + InterruptPeriod : ulong.MaxValue;
 
     private void PortWrite04H(ushort address, byte data)
     {
@@ -211,6 +240,7 @@ public sealed class PortableTvcSound
 
         _port04 = data;
         _register = (_register & 0x0f00) | data;
+        UpdateInterruptDue();
     }
 
     private void PortWrite05H(ushort address, byte data)
@@ -219,6 +249,7 @@ public sealed class PortableTvcSound
 
         _port05 = data;
         _register = (_register & 0x00ff) | ((data << 8) & 0x0f00);
+        UpdateInterruptDue();
     }
 
     private void PortWrite06H(ushort address, byte data)
@@ -237,6 +268,7 @@ public sealed class PortableTvcSound
         _counter = _register;
         _postScaler = 0;
         _interruptTimestamp = timestamp;
+        UpdateInterruptDue();
     }
 
     private void RenderOneSampleFrame()

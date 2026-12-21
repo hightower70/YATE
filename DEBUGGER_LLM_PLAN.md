@@ -178,9 +178,16 @@ Each phase ends with a working emulator and a check that proves it.
 - **Fixed on the way:** the clock rate shown after a reset was nonsense.
 - **Left open:** a timed run takes real time, so long tests are quicker with `yate mcp`; the token is stored as plain text in the user's settings file; a build started by a model does not see unsaved text in the editor.
 
-### Phase 6: Advanced features
+### Phase 6: Advanced features (done 2026-12-21, except cards and DeZog)
 - Save states first, then rewind and reverse stepping, profiler, video RAM clock stretching, real tape signal; optionally DeZog.
 - Save states need every chip and card to store its state, so they start with the base machine and grow card by card.
+- **States:** `.tvcstate` files hold the base machine, HBM, KiloCart, MegaCart and MultiCart. Other cards (HBE, HBF, HBS, NanoSD, SDCart, GameCard, SoundMagic, SoundQuartet, SAA1099, TVC256k) are refused by name, and going back is not possible while one is in use. A state holds only a checksum of the ROM, a cartridge's flash and the tape, not their content.
+- **Going back:** a snapshot every half second and a log of the keys, for the last 60 seconds (about 17 MB, no measurable loss of speed). Step back, run back to a breakpoint or watchpoint, and go back 5 seconds are in the window; the models have `go_back`.
+- **Profiler:** time by routine, source line or instruction, in the window, `yate run --profile` and the `profile` tool.
+- **Clock stretching:** a setting, off by default. The waits follow FreeTVC's and ep128emu's description; they are not compared with a real TVC yet.
+- **Tape:** the ROM's own routines load CAS, TTP and WAV files and record to WAV, in emulated time. The sound generator's interrupt now comes at the exact instruction, not at the end of a scanline, because the ROM times the tape with it.
+- **CAS files:** the assembler's CAS files had a wrong type byte, so a real TVC would have answered "Bad file". Fixed.
+- **Left out:** DeZog and a complete I/O log; log-only port breakpoints already record single ports.
 
 ## 7. Risks and open points
 

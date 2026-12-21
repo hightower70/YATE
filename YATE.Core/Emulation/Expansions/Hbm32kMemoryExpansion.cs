@@ -1,6 +1,8 @@
+using YATE.Core.Emulation.States;
+
 namespace YATE.Core.Emulation.Expansions;
 
-public sealed class Hbm32kMemoryExpansion : IPortableTvcExpansion
+public sealed class Hbm32kMemoryExpansion : IPortableTvcExpansion, IPortableTvcState
 {
     public const string ExpansionId = "HBM";
     private const int PageSize = 16 * 1024;
@@ -22,6 +24,8 @@ public sealed class Hbm32kMemoryExpansion : IPortableTvcExpansion
         core.Memory.SetU2UserMemoryHandler(null, null);
         core.Memory.SetU3UserMemoryHandler(null, null);
     }
+
+    public void SyncState(StateArchive archive) => archive.Sync(_memory);
 
     private byte ReadU2(ushort pageAddress)
     {

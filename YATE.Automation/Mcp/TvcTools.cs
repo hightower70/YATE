@@ -18,13 +18,14 @@ namespace YATE.Automation.Mcp;
 /// The tools of the MCP server, for one machine. Each call has the machine for itself; mistakes of the caller become
 /// <see cref="McpException"/>s, whose message the model sees.
 /// </summary>
-public sealed class TvcTools : IDisposable
+public sealed partial class TvcTools : IDisposable
 {
     private const int FramesPerSecond = 50;
     private const int MaxFrames = 10 * 60 * FramesPerSecond;
     private const int MaxMemoryRead = 4096;
     private const int MaxDisassembly = 500;
     private const int MaxTrace = 10_000;
+    private const int MaxSteps = 1000;
     private const int MaxListedItems = 200;
     private const int MaxTypedKeys = 2000;
     private const int MaxBusyMilliseconds = 30;
@@ -53,6 +54,10 @@ public sealed class TvcTools : IDisposable
         _getBuildOptions = getBuildOptions;
         _machine = machine;
         _host = host;
+        if (!machine.IsLive)
+        {
+            machine.Session.History.IsEnabled = true;
+        }
     }
 
     /// <summary>The machine runs in real time and belongs to a window.</summary>
@@ -66,6 +71,7 @@ public sealed class TvcTools : IDisposable
         [Description("info, reset (the reset button), power_on, eject_cartridge, or for the machine of a window: pause, resume")] string action = "info",
         [Description("For power_on: ROM version 1.2, 2.1 or 2.2")] string? rom = null,
         [Description("For power_on: 32k, 64k, 64k_paging or 64k_plus")] string? model = null,
+        [Description("For power_on: the CPU waits for the video memory as in the real machine, so programs run at their true, slower speed")] bool? clock_stretching = null,
         CancellationToken cancellationToken = default) => DoAsync(() =>
     {
         switch (action)
@@ -87,9 +93,10 @@ public sealed class TvcTools : IDisposable
             case "reset":
                 _machine.Reset();
                 break;
-            case "power_on" when IsLive && (rom ?? model) is not null:
-                throw new ArgumentException("The user chooses the ROM and the model of this machine. Leave them out.");
+            case "power_on" when IsLive && ((rom ?? model) is not null || clock_stretching is not null):
+                throw new ArgumentException("The user chooses the ROM, the model and the timing of this machine. Leave them out.");
             case "power_on":
+                _machine.Core.ClockStretchingEnabled = clock_stretching ?? _machine.Core.ClockStretchingEnabled;
                 _machine.PowerOn(rom is null ? null : TvcMachine.ParseRom(rom), model is null ? null : TvcMachine.ParseModel(model));
                 break;
             case "eject_cartridge":
@@ -107,7 +114,7 @@ public sealed class TvcTools : IDisposable
         string description = _host?.Description ?? $"{_machine.Core.Memory.CreateStatusSnapshot().HardwareVersion}, ROM {_machine.Rom}";
 
         return Task.FromResult($"""
-                {description}
+                {description}, clock stretching {(_machine.Core.ClockStretchingEnabled ? "on" : "off")}
                 Allowed folders: {string.Join(", ", _workspace.Folders)}
                 {DescribeState()}
                 """);
@@ -253,7 +260,7 @@ public sealed class TvcTools : IDisposable
         CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         CheckFrames(frames);
-        CheckRange(count, 1, 1000, nameof(count));
+        CheckRange(count, 1, MaxSteps, nameof(count));
         StepKind step = kind switch
         {
             "into" => StepKind.Into,
@@ -266,12 +273,7 @@ public sealed class TvcTools : IDisposable
         DebugStop stop;
         do
         {
-            if (_host is not null && Environment.TickCount64 - busySince > MaxBusyMilliseconds)
-            {
-                await Task.Delay(1, CancellationToken.None); // let the window react
-                busySince = Environment.TickCount64;
-            }
-
+            busySince = await LetWindowReactAsync(busySince);
             stop = await _machine.StepAsync(step, line, frames, cancellationToken);
         }
         while (--count > 0 && stop.Reason == DebugStopReason.StepCompleted && !cancellationToken.IsCancellationRequested);
@@ -661,6 +663,20 @@ public sealed class TvcTools : IDisposable
         }
     }
 
+    /// <summary>For a loop on the thread of the window.</summary>
+    /// <returns>Since when the window has been waiting.</returns>
+    private async Task<long> LetWindowReactAsync(long busySince)
+    {
+        if (_host is null || Environment.TickCount64 - busySince <= MaxBusyMilliseconds)
+        {
+            return busySince;
+        }
+
+        await Task.Delay(1, CancellationToken.None);
+
+        return Environment.TickCount64;
+    }
+
     /// <summary>For what only takes a moment: the machine does not run on meanwhile.</summary>
     private Task<T> Do<T>(Func<T> action, CancellationToken cancellationToken) => DoAsync(
         () =>
@@ -776,7 +792,9 @@ public sealed class TvcTools : IDisposable
         return DescribeStop(stop, before) + unfinished;
     }
 
-    private string DescribeStop(DebugStop stop, ulong before)
+    private string DescribeStop(DebugStop stop, ulong before) => DescribeStop(stop, (long)(stop.TotalTStates - before));
+
+    private string DescribeStop(DebugStop stop, long tStates)
     {
         string reason = stop.Reason switch
         {
@@ -784,6 +802,7 @@ public sealed class TvcTools : IDisposable
             DebugStopReason.StepCompleted => "Step completed",
             DebugStopReason.AddressReached => "Address reached",
             DebugStopReason.LimitReached => "Time limit reached",
+            DebugStopReason.HistoryStart => "At the start of the history",
             _ => IsLive ? "Interrupted: the user or the client stopped it" : "Cancelled"
         };
         if (stop.Access is { } access)
@@ -794,9 +813,9 @@ public sealed class TvcTools : IDisposable
             reason += $". The instruction at {stop.InstructionAddress:X4} {(isWrite ? "wrote" : "read")} {access.Value:X2} at {place}";
         }
 
-        ulong tStates = stop.TotalTStates - before;
-        double frames = (double)tStates / TvcMachine.TStatesPerFrame;
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{reason}. Ran {tStates} T-states ({frames:0.0} frames).\n"));
+        double frames = (double)Math.Abs(tStates) / TvcMachine.TStatesPerFrame;
+        string direction = tStates < 0 ? "Went back" : "Ran";
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{reason}. {direction} {Math.Abs(tStates)} T-states ({frames:0.0} frames).\n"));
         text.Append(DescribeState());
         lock (_machine.Session.SyncRoot)
         {
