@@ -27,6 +27,8 @@ public sealed class Breakpoint
 {
     private DebugExpression? _condition;
     private List<(string Text, DebugExpression? Value, bool IsDecimal)>? _logParts;
+    private string? _conditionText;
+    private int _ignoreCount;
 
     public int Id { get; internal set; }
     public required BreakpointKind Kind { get; init; }
@@ -41,10 +43,22 @@ public sealed class Breakpoint
     public int Number { get; init; }
 
     /// <summary>Counts only when this <see cref="DebugExpression"/> is not 0.</summary>
-    public string? Condition { get; init; }
+    public string? Condition { get => _conditionText; init => _conditionText = value; }
 
-    /// <summary>Do not stop for this many hits.</summary>
-    public int IgnoreCount { get; init; }
+    /// <summary>Do not stop until <see cref="HitCount"/> is more than this; see <see cref="IgnoresLeft"/>.</summary>
+    public int IgnoreCount { get => _ignoreCount; init => _ignoreCount = value; }
+
+    /// <summary>The hits still to pass over.</summary>
+    public int IgnoresLeft => Math.Max(0, IgnoreCount - HitCount);
+
+    /// <summary>
+    /// Only reports: each hit writes a line to the debugger's log (<see cref="LogMessage"/> if there is one), and the
+    /// machine runs on.
+    /// </summary>
+    public bool Trace { get; init; }
+
+    /// <summary>A hit stops the machine; a trace or a log message only writes to the log.</summary>
+    public bool Stops => !Trace && LogMessage is null;
 
     /// <summary>
     /// Write this to the debugger's log instead of stopping. <c>{expression}</c> is replaced by its value in hex,
@@ -77,8 +91,23 @@ public sealed class Breakpoint
 
     internal bool IsConditionTrue(DebugContext context) => _condition is null || _condition.Evaluate(context) != 0;
 
-    internal string FormatLog(DebugContext context)
+    /// <exception cref="FormatException">The condition has a mistake; the old one stays.</exception>
+    internal void SetCondition(string? condition, SymbolTable symbols)
     {
+        _condition = string.IsNullOrWhiteSpace(condition) ? null : DebugExpression.Parse(condition, symbols);
+        _conditionText = _condition is null ? null : condition!.Trim();
+    }
+
+    /// <summary>Passes over the next hits, from now on.</summary>
+    internal void SetIgnores(int count) => _ignoreCount = HitCount + count;
+
+    internal string FormatLog(DebugContext context, BreakpointKind access)
+    {
+        if (_logParts is null)
+        {
+            return FormatTrace(context, access);
+        }
+
         var text = new StringBuilder();
         foreach ((string literal, DebugExpression? value, bool isDecimal) in _logParts!)
         {
@@ -90,6 +119,25 @@ public sealed class Breakpoint
         }
 
         return text.ToString();
+    }
+
+    // As the monitor's commands name the kinds
+    private string FormatTrace(DebugContext context, BreakpointKind access)
+    {
+        string from = $", from {context.Instruction:X4}";
+        string what = access switch
+        {
+            BreakpointKind.Execute => $"exec {context.Address:X4}",
+            BreakpointKind.MemoryRead => $"load {context.Address:X4} = {context.Value:X2}{from}",
+            BreakpointKind.MemoryWrite => $"store {context.Address:X4} = {context.Value:X2}{from}",
+            BreakpointKind.PortRead => $"in {context.Address & 0xff:X2} = {context.Value:X2}{from}",
+            BreakpointKind.PortWrite => $"out {context.Address & 0xff:X2} = {context.Value:X2}{from}",
+            BreakpointKind.Interrupt => $"irq to {context.Address:X4}{from}",
+            BreakpointKind.RasterLine => $"line {Number}, at {context.Address:X4}",
+            _ => access.ToString()
+        };
+
+        return $"#{Id} {what}, clock {context.Core.TotalTStates}";
     }
 
     private static List<(string, DebugExpression?, bool)> ParseLog(string message, SymbolTable symbols)

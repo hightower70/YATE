@@ -293,7 +293,7 @@ public sealed partial class TvcTools : IDisposable
     [McpServerTool(Name = "breakpoints")]
     [Description("Adds, lists and removes breakpoints and watchpoints. Conditions use registers, memory and symbols, for example: A == 0x20 && HL > table, or PC < 0x4000 to leave out the ROM. Numbers in conditions are decimal unless written 0x20, $20 or 20h.")]
     public Task<string> Breakpoints(
-        [Description("list, add, remove, enable, disable or clear")] string action = "list",
+        [Description("list, add, remove, enable, disable, clear; condition (sets or clears the condition of breakpoint id) or ignore (it passes over its next 'ignore' hits)")] string action = "list",
         [Description("For add: execute, memory_read, memory_write, memory_access, port_read, port_write, interrupt or raster_line")] string kind = "execute",
         [Description("For execute and memory: address, symbol or source line")] string? address = null,
         [Description("For memory: number of bytes to watch")] int length = 1,
@@ -301,6 +301,7 @@ public sealed partial class TvcTools : IDisposable
         [Description("Only count hits when this is not 0")] string? condition = null,
         [Description("Do not stop for this many hits")] int ignore = 0,
         [Description("Write this to the log instead of stopping, for example: x is {HL} or {B:d}")] string? log = null,
+        [Description("For add: only write each hit to the log (what, where, from which instruction, when) and run on")] bool trace = false,
         [Description("For remove, enable and disable: number of the breakpoint")] int id = 0,
         CancellationToken cancellationToken = default) => Do(() =>
     {
@@ -309,7 +310,13 @@ public sealed partial class TvcTools : IDisposable
             case "list":
                 break;
             case "add":
-                Debugger.Add(CreateBreakpoint(kind, address, length, number, condition, ignore, log));
+                Debugger.Add(CreateBreakpoint(kind, address, length, number, condition, ignore, log, trace));
+                break;
+            case "condition":
+                CheckFound(Debugger.SetCondition(id, condition));
+                break;
+            case "ignore":
+                CheckFound(Debugger.SetIgnores(id, ignore));
                 break;
             case "remove":
                 CheckFound(Debugger.Remove(id));
@@ -798,7 +805,7 @@ public sealed partial class TvcTools : IDisposable
     }
 
     private Breakpoint CreateBreakpoint(
-        string kind, string? address, int length, string? number, string? condition, int ignore, string? log)
+        string kind, string? address, int length, string? number, string? condition, int ignore, string? log, bool trace)
     {
         if (!Enum.TryParse(kind.Replace("_", string.Empty), ignoreCase: true, out BreakpointKind parsed) || !Enum.IsDefined(parsed) || int.TryParse(kind, out _))
         {
@@ -821,6 +828,7 @@ public sealed partial class TvcTools : IDisposable
             Condition = condition,
             IgnoreCount = ignore,
             LogMessage = log,
+            Trace = trace,
         };
     }
 
@@ -828,10 +836,11 @@ public sealed partial class TvcTools : IDisposable
     {
         string source = breakpoint.Kind == BreakpointKind.Execute && breakpoint.Address.Bank is null &&
                         _machine.FindSource(breakpoint.Address.Address) is { } line ? $" ({line})" : string.Empty;
-        string log = breakpoint.LogMessage is null ? string.Empty : ", only logs";
+        string log = breakpoint.Stops ? string.Empty : breakpoint.LogMessage is null ? ", trace" : ", only logs";
         string enabled = breakpoint.Enabled ? string.Empty : ", disabled";
+        string ignores = breakpoint.IgnoresLeft > 0 ? $", passes over the next {breakpoint.IgnoresLeft}" : string.Empty;
 
-        return $"{breakpoint.Id}: {breakpoint}{source}, {breakpoint.HitCount} hits{log}{enabled}";
+        return $"{breakpoint.Id}: {breakpoint}{source}, {breakpoint.HitCount} hits{ignores}{log}{enabled}";
     }
 
     private async Task<string> TypeKeysAsync(IReadOnlyList<TypedKey> keys, int frames, CancellationToken cancellationToken)

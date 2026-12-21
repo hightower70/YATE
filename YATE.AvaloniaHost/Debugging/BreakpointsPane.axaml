@@ -55,6 +55,8 @@
                     <TextBox Text="{Binding IgnoreCount}" Width="70" PlaceholderText="Skip" ToolTip.Tip="Number of hits to let pass" />
                     <TextBox Text="{Binding LogMessage}" Width="170" PlaceholderText="Log instead of stopping"
                              ToolTip.Tip="Text to log, with values in braces, for example x={B} y={C:d}" />
+                    <CheckBox Content="Trace" IsChecked="{Binding IsTrace}"
+                              ToolTip.Tip="Do not stop: write each hit to the log, with the value, the instruction that made it and the clock" />
                 </WrapPanel>
                 <WrapPanel ItemSpacing="4" LineSpacing="4">
                     <Button Classes="emulator-command" Content="Add" Click="OnAddClick" />

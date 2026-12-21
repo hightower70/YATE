@@ -95,6 +95,34 @@ public sealed class RemoteDebugTests : IDisposable
     }
 
     [Fact]
+    public async Task The_monitor_traces_and_changes_conditions_and_ignores()
+    {
+        var monitor = new RemoteMonitor(_machine);
+        Assert.Contains($"#1 MemoryWrite {Variable:X4}, trace, 0 hits", await monitor.ExecuteAsync($"trace store {Variable:X4}"));
+        Assert.Contains($"#2 Execute {Loop:X4}, 0 hits", await monitor.ExecuteAsync($"break {Loop:X4}"));
+        Assert.Contains("passes over the next 2", await monitor.ExecuteAsync("ignore 2 2"));
+
+        await monitor.ExecuteAsync("g");
+        string run = await RunToStopAsync(monitor);
+        Assert.Contains($"Trace #1 store {Variable:X4} = 41, from {Store:X4}, clock ", run);
+        Assert.Equal(3, run.Split('\n').Count(line => line.StartsWith("Trace #1 ", StringComparison.Ordinal)));
+        Assert.Contains("#2 Execute", run);
+
+        // A is always 42h at the loop's end
+        Assert.Contains($"#2 Execute {Loop:X4} if A == 0x42, 3 hits", await monitor.ExecuteAsync("cond 2 if A == 0x42"));
+        Assert.Contains("passes over the next 3", await monitor.ExecuteAsync("ignore 2 3"));
+        await monitor.ExecuteAsync("x");
+        await RunToStopAsync(monitor);
+        Assert.Contains($"#2 Execute {Loop:X4} if A == 0x42, 7 hits", await monitor.ExecuteAsync("break"));
+
+        Assert.Contains("Error:", await monitor.ExecuteAsync("cond 2 A =="));
+        Assert.Contains("if A == 0x42", await monitor.ExecuteAsync("break"));
+        Assert.Contains($"#2 Execute {Loop:X4}, 7 hits", await monitor.ExecuteAsync("condition 2"));
+        Assert.Contains("There is no breakpoint 9", await monitor.ExecuteAsync("ignore 9"));
+        Assert.Contains("trace", await monitor.ExecuteAsync("help"));
+    }
+
+    [Fact]
     public async Task The_monitor_saves_files_and_states()
     {
         string folder = Directory.CreateTempSubdirectory("yate-monitor").FullName;
@@ -279,6 +307,20 @@ public sealed class RemoteDebugTests : IDisposable
         }
 
         throw new TimeoutException("The machine did not stop.");
+    }
+
+    // Trace lines may come while it runs, before the stop
+    private static async Task<string> RunToStopAsync(RemoteMonitor monitor)
+    {
+        var text = new StringBuilder();
+        DateTime end = DateTime.UtcNow + Patience;
+        while (DateTime.UtcNow < end && !text.ToString().Contains("(C:$", StringComparison.Ordinal))
+        {
+            text.Append(await monitor.PollAsync());
+            await Task.Delay(10);
+        }
+
+        return text.ToString();
     }
 
     private static async Task<string> GdbAsync(GdbConnection gdb, string packet, bool noAck = false)

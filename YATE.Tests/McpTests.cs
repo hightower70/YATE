@@ -250,6 +250,20 @@ public sealed partial class McpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task TraceBreakpointsReportAndConditionsAndIgnoresChange()
+    {
+        await Text("memory", ("action", "write"), ("address", "1A00"), ("data", "06 03 10 FE C9")); // LD B,3; DJNZ self; RET
+        Assert.Contains("1: Execute 1A02, 0 hits, trace", await Text("breakpoints", ("action", "add"), ("address", "1A02"), ("trace", true)));
+        string stop = await Text("type_text", ("text", "PRINT USR(6656)\n"));
+        Assert.Contains("Log:\n#1 exec 1A02, clock ", stop);
+        Assert.Equal(3, stop.Split('\n').Count(line => line.StartsWith("#1 exec 1A02", StringComparison.Ordinal)));
+
+        Assert.Contains("1: Execute 1A02 if B == 1", await Text("breakpoints", ("action", "condition"), ("id", 1), ("condition", "B == 1")));
+        Assert.Contains("passes over the next 4", await Text("breakpoints", ("action", "ignore"), ("id", 1), ("ignore", 4)));
+        Assert.Contains("There is no breakpoint 9", ErrorText(await Call("breakpoints", ("action", "ignore"), ("id", 9), ("ignore", 1))));
+    }
+
+    [Fact]
     public async Task ParallelCallsWaitForEachOther()
     {
         string[] reports = await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Text("run", ("frames", 10))));

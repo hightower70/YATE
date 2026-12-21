@@ -60,6 +60,10 @@ public sealed class BreakpointItem : ViewModelBase
         {
             parts.Add($"log \"{breakpoint.LogMessage}\"");
         }
+        else if (breakpoint.Trace)
+        {
+            parts.Add("trace");
+        }
 
         return string.Join(", ", parts);
     }
@@ -73,6 +77,7 @@ public sealed class BreakpointsPaneViewModel : DebugPaneViewModel
     private string _condition = string.Empty;
     private string _ignoreCount = string.Empty;
     private string _logMessage = string.Empty;
+    private bool _isTrace;
     private string _statusText = string.Empty;
     private string _logText = string.Empty;
 
@@ -117,6 +122,7 @@ public sealed class BreakpointsPaneViewModel : DebugPaneViewModel
                 Condition = breakpoint.Condition ?? string.Empty;
                 IgnoreCount = breakpoint.IgnoreCount == 0 ? string.Empty : breakpoint.IgnoreCount.ToString(CultureInfo.InvariantCulture);
                 LogMessage = breakpoint.LogMessage ?? string.Empty;
+                IsTrace = breakpoint.Trace;
             }
         }
     }
@@ -160,6 +166,13 @@ public sealed class BreakpointsPaneViewModel : DebugPaneViewModel
     {
         get => _logMessage;
         set => SetProperty(ref _logMessage, value);
+    }
+
+    /// <summary>Write each hit to the log and run on.</summary>
+    public bool IsTrace
+    {
+        get => _isTrace;
+        set => SetProperty(ref _isTrace, value);
     }
 
     public string StatusText
@@ -301,7 +314,8 @@ public sealed class BreakpointsPaneViewModel : DebugPaneViewModel
                 Number = number,
                 Condition = string.IsNullOrWhiteSpace(_condition) ? null : _condition.Trim(),
                 IgnoreCount = ignoreCount,
-                LogMessage = string.IsNullOrWhiteSpace(_logMessage) ? null : _logMessage
+                LogMessage = string.IsNullOrWhiteSpace(_logMessage) ? null : _logMessage,
+                Trace = _isTrace
             };
         }
         catch (FormatException ex)

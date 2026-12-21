@@ -18,7 +18,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SteppingTests` | Stepping and running give identical memory, picture, sound and time |
 | `PeekTests` | Peeking at memory shows what the CPU reads and changes nothing |
 | `FastBootTests` | Every ROM reaches the prompt without a key; cartridges get control, unless they let BASIC start |
-| `DebuggerTests` | Every breakpoint type, stepping, limits, trace and the registers each instruction changed (an interrupt's own changes left out); memory heat; debugging changes nothing in the machine |
+| `DebuggerTests` | Every breakpoint type, trace breakpoints, conditions and ignore counts changed later, stepping, limits, trace and the registers each instruction changed (an interrupt's own changes left out); memory heat; debugging changes nothing in the machine |
 | `PortLogTests` | The log of INs and OUTs and its filter; the beam's place in the picture, checked against a lit picture; the marks of a frame's ports and interrupts |
 | `DebugInfoTests` | Banked addresses, expressions, symbols, disassembly |
 | `MemoryViewTests` | Banks and card pages, disassembly listings, the call stack, editing memory |
@@ -50,7 +50,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `VideoRecordingTests` | MP4 recording with Windows' encoders and with ffmpeg (when YATE_FFMPEG or the PATH has one): the tracks, size, frame rate and length read from the file; the picture's lines and video colours |
 | `FrameBlendingTests` | Blending the two frames around each refresh: even steps at 60, 75 and 144 Hz with late frames, no blending at 50 and 100 Hz, sharpness, a stopped machine, mixing in light |
 | `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client |
-| `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, pausing, files, states, connections |
+| `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, traces, conditions and ignore counts changed later, pausing, files, states, connections |
 | `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 
 Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.

@@ -182,6 +182,37 @@ public sealed class TvcDebugger
 
     public void ClearLog() => _log.Clear();
 
+    /// <summary>How many lines have been written to <see cref="Log"/> so far, the ones it has dropped too.</summary>
+    public long LogLinesWritten { get; private set; }
+
+    /// <summary>Gives a breakpoint another condition, or none.</summary>
+    /// <exception cref="FormatException">The condition has a mistake; the old one stays.</exception>
+    public bool SetCondition(int id, string? condition)
+    {
+        if (_breakpoints.Find(b => b.Id == id) is not { } breakpoint)
+        {
+            return false;
+        }
+
+        breakpoint.SetCondition(condition, Symbols);
+
+        return true;
+    }
+
+    /// <summary>The breakpoint passes over its next <paramref name="count"/> hits, as VICE's and FreeTVC's ignore.</summary>
+    public bool SetIgnores(int id, int count)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(count);
+        if (_breakpoints.Find(b => b.Id == id) is not { } breakpoint)
+        {
+            return false;
+        }
+
+        breakpoint.SetIgnores(count);
+
+        return true;
+    }
+
     /// <summary>A symbol, a CPU address or a banked address: <c>INFUNC</c>, <c>0B23</c>, <c>U0:0B23</c>.</summary>
     public bool TryParseAddress(string text, out TvcAddress address)
     {
@@ -578,6 +609,7 @@ public sealed class TvcDebugger
         }
 
         // Every breakpoint counts its hits; the first one that wants to stop is reported.
+        _context.Instruction = pc;
         Breakpoint? hit = null;
         DebugAccess? hitAccess = null;
         foreach (DebugAccess access in _monitor.Accesses)
@@ -665,7 +697,7 @@ public sealed class TvcDebugger
                 continue;
             }
 
-            if (breakpoint.LogMessage is null)
+            if (breakpoint.Stops)
             {
                 hit ??= breakpoint;
                 continue;
@@ -681,7 +713,8 @@ public sealed class TvcDebugger
                 _log.Dequeue();
             }
 
-            _log.Enqueue(breakpoint.FormatLog(_context));
+            _log.Enqueue(breakpoint.FormatLog(_context, kind));
+            LogLinesWritten++;
         }
 
         return hit;

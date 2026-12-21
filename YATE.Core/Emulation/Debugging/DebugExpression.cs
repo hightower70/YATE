@@ -14,6 +14,9 @@ public sealed class DebugContext
     public ushort Address { get; internal set; }
     public byte Value { get; internal set; }
     public int Hits { get; internal set; }
+
+    /// <summary>Where the instruction that made the access starts.</summary>
+    internal ushort Instruction { get; set; }
 }
 
 /// <summary>

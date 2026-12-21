@@ -209,6 +209,59 @@ public sealed class DebuggerTests
     }
 
     [Fact]
+    public void A_trace_breakpoint_writes_each_hit_and_runs_on()
+    {
+        EmulatorSession session = Load(0x3c, 0x18, 0xfd); // INC A / JR 4000h
+        Breakpoint trace = session.Debugger.Add(new Breakpoint
+        {
+            Kind = BreakpointKind.Execute,
+            Address = new TvcAddress(0x4001),
+            Condition = "hits < 2",
+            Trace = true
+        });
+
+        Assert.False(trace.Stops);
+        Assert.Equal(DebugStopReason.LimitReached, session.Run(Second / 100).Reason);
+        Assert.Equal(2, session.Debugger.Log.Count);
+        Assert.All(session.Debugger.Log, line => Assert.StartsWith($"#{trace.Id} exec 4001, clock ", line));
+        Assert.Equal(2, session.Debugger.LogLinesWritten);
+    }
+
+    /// <summary>As VICE's and FreeTVC's monitors: ignore passes over the next hits, counted from now.</summary>
+    [Fact]
+    public void A_breakpoints_condition_and_ignores_can_change()
+    {
+        EmulatorSession session = Load(0x3c, 0x18, 0xfd);
+        TvcDebugger debugger = session.Debugger;
+        Breakpoint breakpoint = debugger.AddExecute(new TvcAddress(0x4001));
+
+        Assert.True(debugger.SetIgnores(breakpoint.Id, 2));
+        Assert.Equal(2, breakpoint.IgnoresLeft);
+        session.Run(Second);
+        Assert.Equal(3, session.Core.Cpu.Registers.A);
+
+        Assert.True(debugger.SetIgnores(breakpoint.Id, 1));
+        session.Run(Second);
+        Assert.Equal(5, session.Core.Cpu.Registers.A);
+        Assert.Equal(0, breakpoint.IgnoresLeft);
+
+        Assert.True(debugger.SetCondition(breakpoint.Id, " A == 0x10 "));
+        Assert.Equal("A == 0x10", breakpoint.Condition);
+        session.Run(Second);
+        Assert.Equal(0x10, session.Core.Cpu.Registers.A);
+
+        Assert.Throws<FormatException>(() => debugger.SetCondition(breakpoint.Id, "A =="));
+        Assert.Equal("A == 0x10", breakpoint.Condition);
+        Assert.True(debugger.SetCondition(breakpoint.Id, null));
+        Assert.Null(breakpoint.Condition);
+        session.Run(Second);
+        Assert.Equal(0x11, session.Core.Cpu.Registers.A);
+
+        Assert.False(debugger.SetIgnores(99, 1));
+        Assert.False(debugger.SetCondition(99, null));
+    }
+
+    [Fact]
     public void Bad_breakpoints_are_refused()
     {
         var debugger = new TvcDebugger(new PortableTvcCore());

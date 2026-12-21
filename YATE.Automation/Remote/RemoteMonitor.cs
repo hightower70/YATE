@@ -43,6 +43,9 @@ public sealed class RemoteMonitor(RemoteMachine machine)
         ("back", "back [seconds]", "Goes back in time, by default 1 second, at most 60"),
         ("break bk", "break [kind] [start [end]] [if condition]", "Adds a breakpoint, or lists them all. Kinds: exec (default), load, store, in, out, irq, line"),
         ("watch w", "watch [load|store] start [end] [if condition]", "Adds a watchpoint for reads and writes, or for one of them"),
+        ("trace tr", "trace [kind] [start [end]] [if condition]", "Adds a breakpoint that only reports its hits, as 'Trace' lines, and lets the machine run on. Kinds as for break"),
+        ("condition cond", "condition number [if] [condition]", "Gives a breakpoint a condition, or takes it away"),
+        ("ignore", "ignore number [count]", "The breakpoint passes over its next hits, 1 by default, 0 to stop passing over"),
         ("delete del", "delete [number ...]", "Removes breakpoints, or all of them"),
         ("enable en", "enable number", "Enables a breakpoint"),
         ("disable dis", "disable number", "Disables a breakpoint"),
@@ -63,6 +66,7 @@ public sealed class RemoteMonitor(RemoteMachine machine)
     private TvcBank? _dumpBank;
     private bool _isWaiting;
     private int _stopsAtResume;
+    private long _traceSeen = machine.Debugger.LogLinesWritten;
 
     public RemoteMachine Machine => machine;
 
@@ -105,6 +109,11 @@ public sealed class RemoteMonitor(RemoteMachine machine)
     /// <summary>The stop and the prompt once a machine that this monitor let run has stopped; otherwise null.</summary>
     public Task<string?> PollAsync()
     {
+        if (machine.IsRunning && machine.Debugger.LogLinesWritten != _traceSeen)
+        {
+            return machine.RunAsync<string?>(() => TakeTraceLines() is { Length: > 0 } lines ? lines : null, hold: false);
+        }
+
         if (!_isWaiting || machine.IsRunning)
         {
             return Task.FromResult<string?>(null);
@@ -221,6 +230,31 @@ public sealed class RemoteMonitor(RemoteMachine machine)
             case "watch" or "w":
                 AddBreakpoint(args, output, watch: true);
                 break;
+            case "trace" or "tr":
+                Need(args, 1);
+                AddBreakpoint(args, output, watch: false, trace: true);
+                break;
+            case "condition" or "cond":
+            {
+                Need(args, 1);
+                int id = ParseId(args[0]);
+                string[] condition = args.Length > 1 && args[1].Equals("if", StringComparison.OrdinalIgnoreCase) ? args[2..] : args[1..];
+                Check(machine.Debugger.SetCondition(id, string.Join(' ', condition)), $"There is no breakpoint {args[0]}.");
+                DescribeBreakpoint(id, output);
+                machine.OnChanged(hasMoved: false);
+                break;
+            }
+            case "ignore":
+            {
+                Need(args, 1);
+                int id = ParseId(args[0]);
+                long count = args.Length > 1 ? ParseNumber(args[1], decimalByDefault: true) : 1;
+                Check(count is >= 0 and <= int.MaxValue, $"{count} is not a count.");
+                Check(machine.Debugger.SetIgnores(id, (int)count), $"There is no breakpoint {args[0]}.");
+                DescribeBreakpoint(id, output);
+                machine.OnChanged(hasMoved: false);
+                break;
+            }
             case "delete" or "del":
                 if (args.Length == 0)
                 {
@@ -450,13 +484,13 @@ public sealed class RemoteMonitor(RemoteMachine machine)
 
     // --- Breakpoints -------------------------------------------------------------------------------
 
-    private void AddBreakpoint(string[] args, StringBuilder output, bool watch)
+    private void AddBreakpoint(string[] args, StringBuilder output, bool watch, bool trace = false)
     {
         if (args.Length == 0)
         {
             foreach (Breakpoint b in machine.Debugger.Breakpoints)
             {
-                output.Append($"#{b.Id} {b}{(b.Enabled ? string.Empty : " (disabled)")}, {b.HitCount} hits\n");
+                DescribeBreakpoint(b.Id, output);
             }
 
             if (machine.Debugger.Breakpoints.Count == 0)
@@ -491,7 +525,7 @@ public sealed class RemoteMonitor(RemoteMachine machine)
         Breakpoint breakpoint;
         if (kind is BreakpointKind.Interrupt)
         {
-            breakpoint = new Breakpoint { Kind = kind, Condition = condition };
+            breakpoint = new Breakpoint { Kind = kind, Condition = condition, Trace = trace };
         }
         else
         {
@@ -500,21 +534,50 @@ public sealed class RemoteMonitor(RemoteMachine machine)
             {
                 long number = ParseNumber(place[0], decimalByDefault: kind == BreakpointKind.RasterLine);
                 Check(number >= 0 && number < (kind == BreakpointKind.RasterLine ? 0x10000 : 0x100), $"{place[0]} is out of range.");
-                breakpoint = new Breakpoint { Kind = kind, Number = (int)number, Condition = condition };
+                breakpoint = new Breakpoint { Kind = kind, Number = (int)number, Condition = condition, Trace = trace };
             }
             else
             {
                 TvcAddress first = ParseAddress(place[0]);
                 int length = place.Length > 1 ? RangeLength(first, ParseAddress(place[1])) : 1;
-                breakpoint = new Breakpoint { Kind = kind, Address = first, Length = length, Condition = condition };
+                breakpoint = new Breakpoint { Kind = kind, Address = first, Length = length, Condition = condition, Trace = trace };
             }
         }
 
         breakpoint = machine.Debugger.Add(breakpoint);
         machine.OnChanged(hasMoved: false);
-        output.Append($"#{breakpoint.Id} {breakpoint}\n");
+        DescribeBreakpoint(breakpoint.Id, output);
 
         static bool IsKind(string word) => word.ToLowerInvariant() is "exec" or "load" or "store" or "in" or "out" or "irq" or "line";
+    }
+
+    private void DescribeBreakpoint(int id, StringBuilder output)
+    {
+        Breakpoint b = machine.Debugger.Breakpoints.First(b => b.Id == id);
+        string how = b.Stops ? string.Empty : b.LogMessage is null ? ", trace" : ", only logs";
+        string ignores = b.IgnoresLeft > 0 ? $", passes over the next {b.IgnoresLeft}" : string.Empty;
+        output.Append($"#{b.Id} {b}{how}{(b.Enabled ? string.Empty : " (disabled)")}, {b.HitCount} hits{ignores}\n");
+    }
+
+    /// <summary>The hits of trace breakpoints and the log lines since the last time, 32 at most.</summary>
+    private string TakeTraceLines()
+    {
+        const int MaxLines = 32;
+        TvcDebugger debugger = machine.Debugger;
+        int fresh = (int)Math.Min(debugger.LogLinesWritten - _traceSeen, debugger.Log.Count);
+        _traceSeen = debugger.LogLinesWritten;
+        var text = new StringBuilder();
+        foreach (string line in debugger.Log.Skip(debugger.Log.Count - fresh).Take(MaxLines))
+        {
+            text.Append("Trace ").Append(line).Append('\n');
+        }
+
+        if (fresh > MaxLines)
+        {
+            text.Append($"({fresh - MaxLines} more trace hits)\n");
+        }
+
+        return text.ToString();
     }
 
     // --- Registers ---------------------------------------------------------------------------------
@@ -578,7 +641,7 @@ public sealed class RemoteMonitor(RemoteMachine machine)
 
     // --- Text --------------------------------------------------------------------------------------
 
-    private string DescribeStop(string reason) => $"({reason})\n{DescribeInstruction(machine.Registers.PC)}\n";
+    private string DescribeStop(string reason) => $"{TakeTraceLines()}({reason})\n{DescribeInstruction(machine.Registers.PC)}\n";
 
     private static string DescribeReason(DebugStop stop) => stop.Reason switch
     {
