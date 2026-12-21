@@ -8,11 +8,13 @@
         WindowStartupLocation="CenterOwner"
         Background="{DynamicResource YatePanelBackgroundBrush}"
         Title="Adjust the Picture">
-    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" Margin="16" RowSpacing="4">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" ColumnDefinitions="120,*" Margin="16" RowSpacing="4">
         <ComboBox x:Name="StyleBox" Grid.ColumnSpan="2" HorizontalAlignment="Stretch" Margin="0,0,0,8">
             <ComboBoxItem Content="Sharp" />
             <ComboBoxItem Content="Scan lines" />
             <ComboBoxItem Content="CRT TV" />
+            <ComboBoxItem Content="PAL TV" />
+            <ComboBoxItem Content="Black and white TV" />
         </ComboBox>
         <TextBlock Grid.Row="1" Text="Scan lines" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
         <Slider x:Name="ScanLinesSlider" Grid.Row="1" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
@@ -22,28 +24,46 @@
         <Slider x:Name="StripesSlider" Grid.Row="3" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
         <TextBlock Grid.Row="4" Text="Curved screen" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
         <Slider x:Name="CurveSlider" Grid.Row="4" Grid.Column="1" Maximum="100" SmallChange="5" LargeChange="10" />
+        <TextBlock Grid.Row="5" Text="Brightness detail" VerticalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="LumaSlider" Grid.Row="5" Grid.Column="1" Minimum="20" Maximum="60" SmallChange="1" LargeChange="5" Margin="0,8,0,0"
+                ToolTip.Tip="The TV's bandwidth for brightness, 2 to 6 MHz: lower is softer" />
+        <TextBlock Grid.Row="6" Text="Colour detail" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="ChromaSlider" Grid.Row="6" Grid.Column="1" Minimum="6" Maximum="25" SmallChange="1" LargeChange="3"
+                ToolTip.Tip="The colour TV's bandwidth for colour, 0.6 to 2.5 MHz: lower smears colours further" />
+        <TextBlock Grid.Row="7" Text="Saturation" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="SaturationSlider" Grid.Row="7" Grid.Column="1" Maximum="200" SmallChange="5" LargeChange="20" />
+        <TextBlock Grid.Row="8" Text="Hue error" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="PhaseErrorSlider" Grid.Row="8" Grid.Column="1" Minimum="-45" Maximum="45" SmallChange="1" LargeChange="5"
+                ToolTip.Tip="How far the TV's colour subcarrier is off, in degrees. The delay line turns it into weaker colours; without it alternate lines change hue" />
+        <CheckBox x:Name="DelayLineBox" Grid.Row="9" Grid.Column="1" Content="PAL delay line"
+                  ToolTip.Tip="Each line's colour is averaged with the line before, as in PAL sets" />
+        <TextBlock x:Name="TvText"
+                   Grid.Row="10"
+                   Grid.ColumnSpan="2"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource YateStatusTextBrush}" />
         <TextBlock x:Name="NoShadersText"
-                   Grid.Row="5"
+                   Grid.Row="11"
                    Grid.ColumnSpan="2"
                    Text="The CRT TV needs a graphics card. Here it shows only scan lines."
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource YateStatusTextBrush}" />
-        <TextBlock Grid.Row="6" Text="Frame blending" VerticalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource YatePrimaryTextBrush}" />
-        <ComboBox x:Name="BlendingBox" Grid.Row="6" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,8,0,0"
+        <TextBlock Grid.Row="12" Text="Frame blending" VerticalAlignment="Center" Margin="0,8,0,0" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <ComboBox x:Name="BlendingBox" Grid.Row="12" Grid.Column="1" HorizontalAlignment="Stretch" Margin="0,8,0,0"
                   ToolTip.Tip="Mixes the two frames around each refresh of the display, so that motion is even when it does not refresh at 50 Hz">
             <ComboBoxItem Content="Automatic" />
             <ComboBoxItem Content="On" />
             <ComboBoxItem Content="Off" />
         </ComboBox>
-        <TextBlock Grid.Row="7" Text="Sharpness" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
-        <Slider x:Name="SharpnessSlider" Grid.Row="7" Grid.Column="1" Maximum="90" SmallChange="5" LargeChange="10"
+        <TextBlock Grid.Row="13" Text="Sharpness" VerticalAlignment="Center" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <Slider x:Name="SharpnessSlider" Grid.Row="13" Grid.Column="1" Maximum="90" SmallChange="5" LargeChange="10"
                 ToolTip.Tip="0 mixes all the way from one frame to the next, the smoothest; higher values mix only around the change" />
         <TextBlock x:Name="BlendingText"
-                   Grid.Row="8"
+                   Grid.Row="14"
                    Grid.ColumnSpan="2"
                    TextWrapping="Wrap"
                    Foreground="{DynamicResource YateStatusTextBrush}" />
-        <StackPanel Grid.Row="9"
+        <StackPanel Grid.Row="15"
                     Grid.ColumnSpan="2"
                     Orientation="Horizontal"
                     HorizontalAlignment="Right"

@@ -41,6 +41,13 @@ public sealed class PortableTvcCore : IPortableTvcState
         Ports = new PortableTvcPorts();
         Memory = new PortableTvcMemory(Ports);
         Interrupt = new PortableTvcInterrupt(Ports);
+        Ports.AddPortReader(0x59, (ushort _, ref byte data) =>
+        {
+            if (!ColourSwitch)
+            {
+                data &= 0xbf;
+            }
+        });
         Keyboard = new PortableTvcKeyboard(Ports);
         Joystick1 = new PortableTvcJoystick();
         Joystick2 = new PortableTvcJoystick();
@@ -104,6 +111,12 @@ public sealed class PortableTvcCore : IPortableTvcState
             }
         }
     }
+
+    /// <summary>
+    /// The switch at the back of the TVC: on black and white it sends no colour on its TV output (the RGB output keeps
+    /// its colours). Programs read it at port 59h, bit 6 (1 = colour).
+    /// </summary>
+    public bool ColourSwitch { get; set; } = true;
 
     /// <summary>A tape or a disk moves, so the user only waits.</summary>
     public bool IsLoading => Tape.IsMoving || CardSlots.IsLoading;

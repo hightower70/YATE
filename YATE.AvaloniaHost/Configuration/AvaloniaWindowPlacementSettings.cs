@@ -572,9 +572,12 @@ internal sealed class AvaloniaWindowPlacementSettings
                 Read("ScanLines", standard.ScanLines), Read("CrtScanLines", standard.CrtScanLines),
                 Read("Glow", standard.Glow), Read("Stripes", standard.Stripes), Read("Curve", standard.Curve),
                 Enum.TryParse(picture?.Element("Blending")?.Value, out FrameBlending blending) && Enum.IsDefined(blending) ? blending : standard.Blending,
-                Math.Min(90, Read("BlendSharpness", standard.BlendSharpness)));
+                Math.Min(90, Read("BlendSharpness", standard.BlendSharpness)),
+                Read("LumaBandwidth", standard.LumaBandwidth, 20, 60), Read("ChromaBandwidth", standard.ChromaBandwidth, 6, 25),
+                Read("Saturation", standard.Saturation, 0, 200), ReadBool(picture?.Element("DelayLine")?.Value, standard.DelayLine),
+                Read("PhaseError", standard.PhaseError, -45, 45));
 
-            int Read(string name, int value) => (int)Math.Clamp(ReadDouble(picture?.Element(name)?.Value, value), 0, 100);
+            int Read(string name, int value, int min = 0, int max = 100) => (int)Math.Clamp(ReadDouble(picture?.Element(name)?.Value, value), min, max);
         }
         catch
         {
@@ -595,7 +598,12 @@ internal sealed class AvaloniaWindowPlacementSettings
             new XElement("Stripes", settings.Stripes),
             new XElement("Curve", settings.Curve),
             new XElement("Blending", settings.Blending),
-            new XElement("BlendSharpness", settings.BlendSharpness));
+            new XElement("BlendSharpness", settings.BlendSharpness),
+            new XElement("LumaBandwidth", settings.LumaBandwidth),
+            new XElement("ChromaBandwidth", settings.ChromaBandwidth),
+            new XElement("Saturation", settings.Saturation),
+            new XElement("DelayLine", settings.DelayLine),
+            new XElement("PhaseError", settings.PhaseError));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);
@@ -945,7 +953,8 @@ internal sealed class AvaloniaWindowPlacementSettings
                 configurationElement.Element("ROMPath")?.Value ?? string.Empty,
                 configurationElement.Element("ExtROMPath")?.Value ?? string.Empty,
                 ReadBool(configurationElement.Element("FastBoot")?.Value, AvaloniaTvcConfigurationSettings.Default.FastBoot),
-                ReadBool(configurationElement.Element("ClockStretching")?.Value, AvaloniaTvcConfigurationSettings.Default.ClockStretching));
+                ReadBool(configurationElement.Element("ClockStretching")?.Value, AvaloniaTvcConfigurationSettings.Default.ClockStretching),
+                ReadBool(configurationElement.Element("ColourSwitch")?.Value, AvaloniaTvcConfigurationSettings.Default.ColourSwitch));
         }
         catch
         {
@@ -967,6 +976,7 @@ internal sealed class AvaloniaWindowPlacementSettings
         SetElementValue(configuration, "ExtROMPath", settings.ExtRomPath);
         SetElementValue(configuration, "FastBoot", settings.FastBoot.ToString(CultureInfo.InvariantCulture));
         SetElementValue(configuration, "ClockStretching", settings.ClockStretching.ToString(CultureInfo.InvariantCulture));
+        SetElementValue(configuration, "ColourSwitch", settings.ColourSwitch.ToString(CultureInfo.InvariantCulture));
 
         Directory.CreateDirectory(Path.GetDirectoryName(_configFileName)!);
         document.Save(_configFileName);
@@ -1508,7 +1518,8 @@ public readonly record struct AvaloniaTvcConfigurationSettings(
     string RomPath,
     string ExtRomPath,
     bool FastBoot,
-    bool ClockStretching)
+    bool ClockStretching,
+    bool ColourSwitch = true)
 {
     public static AvaloniaTvcConfigurationSettings Default => new(1, 1, 1, string.Empty, string.Empty, true, false);
 }

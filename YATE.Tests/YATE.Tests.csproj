@@ -36,6 +36,7 @@
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureRenderer.cs" Link="PictureRenderer.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureSettings.cs" Link="PictureSettings.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\FrameBlender.cs" Link="FrameBlender.cs" />
+    <Compile Include="..\YATE.AvaloniaHost\Platform\TvSignal.cs" Link="TvSignal.cs" />
   </ItemGroup>
 
   <ItemGroup>

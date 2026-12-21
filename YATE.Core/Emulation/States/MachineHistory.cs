@@ -60,7 +60,7 @@ public sealed class MachineHistory
     private bool _isRecording;
     private bool _isReplaying;
     private Fingerprint _lastSeen;
-    private (int, int, int, bool) _configuration;
+    private (int, int, int, bool, bool) _configuration;
     private bool _isEnabled;
 
     public MachineHistory(PortableTvcCore core)
@@ -115,8 +115,8 @@ public sealed class MachineHistory
             return;
         }
 
-        (int, int, int, bool) configuration =
-            (_core.Memory.ConfigurationChanges, _core.Expansions.ConfigurationChanges, _core.Tape.TapeChanges, _core.ClockStretchingEnabled);
+        (int, int, int, bool, bool) configuration =
+            (_core.Memory.ConfigurationChanges, _core.Expansions.ConfigurationChanges, _core.Tape.TapeChanges, _core.ClockStretchingEnabled, _core.ColourSwitch);
         if (configuration != _configuration)
         {
             _configuration = configuration;

@@ -8,18 +8,21 @@ public static class PictureRenderer
 {
     // Both shaders get the picture with linear filtering, the frame before it and the newer one's share for blending,
     // the size of the display, the pixels of the screen per unit of that size, and strengths from 0 to 1. The frames
-    // are mixed in light, which goes with the square of the colour values.
+    // are mixed in light, which goes with the square of the colour values. A TV's picture has more samples than pixels
+    // across: pictureSize counts the pixels, samples how many samples a pixel has.
     private const string Inputs = """
         uniform shader picture;
         uniform shader previous;
         uniform float share;
+        uniform float samples;
         uniform float2 pictureSize;
         uniform float2 size;
         uniform float2 scale;
 
         float3 light(float2 p) {
-            float3 newer = picture.eval(p).rgb;
-            float3 older = previous.eval(p).rgb;
+            float2 at = float2(p.x * samples, p.y);
+            float3 newer = picture.eval(at).rgb;
+            float3 older = previous.eval(at).rgb;
             return mix(older * older, newer * newer, share);
         }
         """;
@@ -89,10 +92,11 @@ public static class PictureRenderer
     /// <param name="scale">Pixels of the screen for one unit of the size.</param>
     /// <param name="useShaders">False without a graphics card: the shaders would take too long.</param>
     /// <param name="previous">The frame before, to mix with the picture; <paramref name="share"/> is the picture's part.</param>
+    /// <param name="samples">Samples a pixel across: <see cref="TvSignal.SamplesPerPixel"/> for a TV's decoded picture.</param>
     public static void Draw(SKCanvas canvas, SKImage picture, SKSize size, SKSize scale, PictureSettings settings, bool useShaders,
-        SKImage? previous = null, float share = 1)
+        SKImage? previous = null, float share = 1, int samples = 1)
     {
-        bool isCrt = settings.Style == PictureStyle.Crt;
+        bool isCrt = settings.Style == PictureStyle.Crt || settings.IsTv;
         SKRuntimeEffect? effect = !useShaders ? null : isCrt ? s_crt.Value : s_flat.Value;
         if (effect is null)
         {
@@ -105,7 +109,8 @@ public static class PictureRenderer
         using SKShader older = (previous ?? picture).ToShader(outside, outside, s_linear);
         using var uniforms = new SKRuntimeEffectUniforms(effect)
         {
-            ["pictureSize"] = new[] { (float)picture.Width, picture.Height },
+            ["pictureSize"] = new[] { (float)picture.Width / samples, picture.Height },
+            ["samples"] = (float)samples,
             ["size"] = new[] { size.Width, size.Height },
             ["scale"] = new[] { scale.Width, scale.Height },
             ["scanLines"] = GetScanLines(settings) / 100f,
@@ -114,7 +119,7 @@ public static class PictureRenderer
         if (isCrt)
         {
             uniforms["glow"] = settings.Glow / 100f;
-            uniforms["stripes"] = settings.Stripes / 100f;
+            uniforms["stripes"] = settings.Style == PictureStyle.BlackAndWhiteTv ? 0f : settings.Stripes / 100f;
             uniforms["curve"] = settings.Curve / 100f;
         }
 
@@ -136,21 +141,26 @@ public static class PictureRenderer
             }
         }
 
-        return null;
+        return TvSignal.FindError();
     }
 
     private static void DrawSimple(SKCanvas canvas, SKImage picture, SKSize size, PictureSettings settings, SKImage? previous, float share)
     {
         var area = new SKRect(0, 0, size.Width, size.Height);
         var nearest = new SKSamplingOptions(SKFilterMode.Nearest);
+        // Without the signal path a black and white TV shows the brightness.
+        using SKColorFilter? grey = settings.Style == PictureStyle.BlackAndWhiteTv
+            ? SKColorFilter.CreateColorMatrix([0.299f, 0.587f, 0.114f, 0, 0, 0.299f, 0.587f, 0.114f, 0, 0, 0.299f, 0.587f, 0.114f, 0, 0, 0, 0, 0, 1, 0])
+            : null;
+        using var plain = new SKPaint { ColorFilter = grey };
         if (previous is null || share >= 1)
         {
-            canvas.DrawImage(picture, area, nearest);
+            canvas.DrawImage(picture, area, nearest, plain);
         }
         else
         {
-            canvas.DrawImage(previous, area, nearest);
-            using var mixed = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(share * 255)) };
+            canvas.DrawImage(previous, area, nearest, plain);
+            using var mixed = new SKPaint { Color = SKColors.White.WithAlpha((byte)Math.Round(share * 255)), ColorFilter = grey };
             canvas.DrawImage(picture, area, nearest, mixed);
         }
 

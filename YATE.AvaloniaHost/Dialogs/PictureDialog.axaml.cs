@@ -19,8 +19,13 @@ public partial class PictureDialog : Window
         ScanLinesSlider.ValueChanged += (_, _) =>
         {
             int value = Read(ScanLinesSlider);
-            Change(_settings.Style == PictureStyle.Crt ? _settings with { CrtScanLines = value } : _settings with { ScanLines = value });
+            Change(_settings.Style == PictureStyle.ScanLines ? _settings with { ScanLines = value } : _settings with { CrtScanLines = value });
         };
+        LumaSlider.ValueChanged += (_, _) => Change(_settings with { LumaBandwidth = Read(LumaSlider) });
+        ChromaSlider.ValueChanged += (_, _) => Change(_settings with { ChromaBandwidth = Read(ChromaSlider) });
+        SaturationSlider.ValueChanged += (_, _) => Change(_settings with { Saturation = Read(SaturationSlider) });
+        PhaseErrorSlider.ValueChanged += (_, _) => Change(_settings with { PhaseError = Read(PhaseErrorSlider) });
+        DelayLineBox.IsCheckedChanged += (_, _) => Change(_settings with { DelayLine = DelayLineBox.IsChecked == true });
         GlowSlider.ValueChanged += (_, _) => Change(_settings with { Glow = Read(GlowSlider) });
         StripesSlider.ValueChanged += (_, _) => Change(_settings with { Stripes = Read(StripesSlider) });
         CurveSlider.ValueChanged += (_, _) => Change(_settings with { Curve = Read(CurveSlider) });
@@ -40,15 +45,31 @@ public partial class PictureDialog : Window
     {
         _settings = settings;
         _isShowing = true;
-        bool isCrt = settings.Style == PictureStyle.Crt;
+        bool isTube = settings.Style == PictureStyle.Crt || settings.IsTv;
+        bool isColourTv = settings.Style == PictureStyle.PalTv;
         StyleBox.SelectedIndex = (int)settings.Style;
         ScanLinesSlider.IsEnabled = settings.Style != PictureStyle.Sharp;
-        ScanLinesSlider.Value = isCrt ? settings.CrtScanLines : settings.ScanLines;
+        ScanLinesSlider.Value = isTube ? settings.CrtScanLines : settings.ScanLines;
         GlowSlider.Value = settings.Glow;
         StripesSlider.Value = settings.Stripes;
         CurveSlider.Value = settings.Curve;
-        GlowSlider.IsEnabled = StripesSlider.IsEnabled = CurveSlider.IsEnabled = isCrt && TvcScreen.HasShaders;
-        NoShadersText.IsVisible = isCrt && !TvcScreen.HasShaders;
+        GlowSlider.IsEnabled = CurveSlider.IsEnabled = isTube && TvcScreen.HasShaders;
+        StripesSlider.IsEnabled = isTube && TvcScreen.HasShaders && settings.Style != PictureStyle.BlackAndWhiteTv;
+        LumaSlider.Value = settings.LumaBandwidth;
+        ChromaSlider.Value = settings.ChromaBandwidth;
+        SaturationSlider.Value = settings.Saturation;
+        PhaseErrorSlider.Value = settings.PhaseError;
+        DelayLineBox.IsChecked = settings.DelayLine;
+        LumaSlider.IsEnabled = settings.IsTv && TvcScreen.HasShaders;
+        ChromaSlider.IsEnabled = SaturationSlider.IsEnabled = PhaseErrorSlider.IsEnabled = DelayLineBox.IsEnabled =
+            isColourTv && TvcScreen.HasShaders && TvcScreen.HasColourSignal;
+        TvText.Text = !settings.IsTv ? "The TV sliders are for the PAL TV and the black and white TV."
+            : !TvcScreen.HasColourSignal ? "The switch at the back of the TVC is on black and white (Setup), so the TV gets no colour."
+            : $"Brightness {settings.LumaBandwidth / 10.0:0.0} MHz" + (isColourTv ? $", colour {settings.ChromaBandwidth / 10.0:0.0} MHz, hue {settings.PhaseError:+0;-0;0}°." : ".");
+        NoShadersText.IsVisible = isTube && !TvcScreen.HasShaders;
+        NoShadersText.Text = settings.IsTv
+            ? "The TV pictures need a graphics card. Here they show only scan lines."
+            : "The CRT TV needs a graphics card. Here it shows only scan lines.";
         BlendingBox.SelectedIndex = (int)settings.Blending;
         SharpnessSlider.Value = settings.BlendSharpness;
         SharpnessSlider.IsEnabled = settings.Blending != FrameBlending.Off;

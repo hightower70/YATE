@@ -22,6 +22,7 @@ public sealed class TvcConfigurationSetupViewModel : ViewModelBase
     private string _extRomPath = string.Empty;
     private bool _isCustomConfiguration;
     private bool _clockStretching;
+    private bool _colourSwitch = true;
     private bool _fastBoot;
 
     public string[] ComputerVersionList { get; } =
@@ -99,6 +100,12 @@ public sealed class TvcConfigurationSetupViewModel : ViewModelBase
         set => SetProperty(ref _clockStretching, value);
     }
 
+    public bool ColourSwitch
+    {
+        get => _colourSwitch;
+        set => SetProperty(ref _colourSwitch, value);
+    }
+
     public bool IsCustomConfiguration
     {
         get => _isCustomConfiguration;
@@ -121,7 +128,8 @@ public sealed class TvcConfigurationSetupViewModel : ViewModelBase
             RomPath,
             ExtRomPath,
             FastBoot,
-            ClockStretching);
+            ClockStretching,
+            ColourSwitch);
     }
 
     private void Load(AvaloniaTvcConfigurationSettings settings)
@@ -133,6 +141,7 @@ public sealed class TvcConfigurationSetupViewModel : ViewModelBase
         _extRomPath = settings.ExtRomPath;
         _fastBoot = settings.FastBoot;
         _clockStretching = settings.ClockStretching;
+        _colourSwitch = settings.ColourSwitch;
         _isCustomConfiguration = settings.ComputerVersion == 5;
 
         OnPropertyChanged(nameof(ComputerVersion));
@@ -142,6 +151,7 @@ public sealed class TvcConfigurationSetupViewModel : ViewModelBase
         OnPropertyChanged(nameof(ExtRomPath));
         OnPropertyChanged(nameof(FastBoot));
         OnPropertyChanged(nameof(ClockStretching));
+        OnPropertyChanged(nameof(ColourSwitch));
         OnPropertyChanged(nameof(IsCustomConfiguration));
     }
 

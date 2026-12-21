@@ -112,6 +112,10 @@ public partial class MainWindow
 
     private void OnCrtPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.Crt);
 
+    private void OnPalTvPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.PalTv);
+
+    private void OnBlackAndWhiteTvPictureClick(object? sender, RoutedEventArgs e) => ChoosePicture(PictureStyle.BlackAndWhiteTv);
+
     private void OnNextPictureClick(object? sender, RoutedEventArgs e) =>
         ChoosePicture((PictureStyle)(((int)_displayPane.PictureSettings.Style + 1) % Enum.GetValues<PictureStyle>().Length));
 
@@ -122,8 +126,12 @@ public partial class MainWindow
         {
             PictureStyle.Sharp => "Sharp picture",
             PictureStyle.ScanLines => "Scan lines",
-            _ when TvcScreen.HasShaders => "CRT TV",
-            _ => "CRT TV needs a graphics card: only scan lines are shown"
+            PictureStyle.Crt when TvcScreen.HasShaders => "CRT TV",
+            PictureStyle.Crt => "CRT TV needs a graphics card: only scan lines are shown",
+            PictureStyle.PalTv when TvcScreen.HasShaders => TvcScreen.HasColourSignal ? "PAL TV" : "PAL TV, without colour: the switch at the back is on black and white",
+            PictureStyle.PalTv => "PAL TV needs a graphics card: only scan lines are shown",
+            _ when TvcScreen.HasShaders => "Black and white TV",
+            _ => "Black and white TV needs a graphics card: only grey scan lines are shown"
         });
     }
 
@@ -158,6 +166,8 @@ public partial class MainWindow
         SharpPictureMenuItem.Icon = settings.Style == PictureStyle.Sharp ? "●" : null;
         ScanLinesPictureMenuItem.Icon = settings.Style == PictureStyle.ScanLines ? "●" : null;
         CrtPictureMenuItem.Icon = settings.Style == PictureStyle.Crt ? "●" : null;
+        PalTvPictureMenuItem.Icon = settings.Style == PictureStyle.PalTv ? "●" : null;
+        BlackAndWhiteTvPictureMenuItem.Icon = settings.Style == PictureStyle.BlackAndWhiteTv ? "●" : null;
     }
 
     private void SavePicture()

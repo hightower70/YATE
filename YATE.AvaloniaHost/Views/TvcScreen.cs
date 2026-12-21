@@ -36,6 +36,9 @@ public sealed class TvcScreen : Control
     /// <summary>The last picture was blended from two frames.</summary>
     public static bool IsBlending { get; private set; }
 
+    /// <summary>The switch at the back of the TVC is on colour; on black and white its TV output has no colour.</summary>
+    public static bool HasColourSignal { get; set; } = true;
+
     public TvcPicture? Picture
     {
         get => GetValue(PictureProperty);
@@ -105,8 +108,11 @@ public sealed class TvcScreen : Control
 
         public void Render(ImmediateDrawingContext context)
         {
-            using SKImage? image = picture.CreateImage(mix.Newer) ?? picture.CreateImage();
-            using SKImage? older = mix.Older is { } time && mix.Share < 1 ? picture.CreateImage(time) : null;
+            long serial;
+            double newer = mix.Newer;
+            using SKImage? image = picture.CreateImage(mix.Newer, out serial) ?? picture.CreateImage(out serial, out newer);
+            long olderSerial = 0;
+            using SKImage? older = mix.Older is { } time && mix.Share < 1 ? picture.CreateImage(time, out olderSerial) : null;
             if (image is null || context.TryGetFeature<ISkiaSharpApiLeaseFeature>() is not { } skia)
             {
                 return;
@@ -115,10 +121,22 @@ public sealed class TvcScreen : Control
             using ISkiaSharpApiLease lease = skia.Lease();
             HasShaders = lease.GrContext is not null;
             SKMatrix matrix = lease.SkCanvas.TotalMatrix;
+            SKImage shown = image;
+            SKImage? shownOlder = older;
+            int samples = 1;
+            // A TV decodes its signal first; the decoded frames stay with TvSignal.
+            if (settings.IsTv && TvSignal.Decode(lease.GrContext, image, serial, newer, settings, HasColourSignal) is { } decoded)
+            {
+                shown = decoded;
+                shownOlder = older is null || mix.Older is not { } olderTime ? null
+                    : TvSignal.Decode(lease.GrContext, older, olderSerial, olderTime, settings, HasColourSignal);
+                samples = TvSignal.SamplesPerPixel;
+            }
+
             PictureRenderer.Draw(
-                lease.SkCanvas, image, new SKSize((float)bounds.Width, (float)bounds.Height),
+                lease.SkCanvas, shown, new SKSize((float)bounds.Width, (float)bounds.Height),
                 new SKSize(Math.Abs(matrix.ScaleX), Math.Abs(matrix.ScaleY)), settings, HasShaders,
-                older, older is null ? 1 : (float)mix.Share);
+                shownOlder, shownOlder is null ? 1 : (float)mix.Share, samples);
         }
 
         public void Dispose()

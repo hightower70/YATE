@@ -6,7 +6,7 @@
                              x:DataType="vm:TvcConfigurationSetupViewModel">
     <Border Background="{DynamicResource YatePanelBackgroundBrush}"
             Padding="18">
-        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,*"
               ColumnDefinitions="130,*,42"
               RowSpacing="8"
               ColumnSpacing="8">
@@ -98,6 +98,13 @@
                       Content="Clock stretching (the CPU waits for the video memory)"
                       ToolTip.Tip="As in the real TVC: programs that use the video memory run slower"
                       IsChecked="{Binding ClockStretching, Mode=TwoWay}" />
+
+            <CheckBox Grid.Row="9"
+                      Grid.Column="1"
+                      Grid.ColumnSpan="2"
+                      Content="Colour switch at the back on colour"
+                      ToolTip.Tip="Off is black and white: the TV output has no colour (the RGB output keeps it), as the PAL TV and Black and white TV pictures show. Programs read the switch at port 59h."
+                      IsChecked="{Binding ColourSwitch, Mode=TwoWay}" />
         </Grid>
     </Border>
 </setup:AvaloniaSetupPageBase>

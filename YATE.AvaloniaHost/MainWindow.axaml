@@ -206,6 +206,10 @@
                                 <MenuItem x:Name="SharpPictureMenuItem" Header="_Sharp" c:Shortcuts.Command="View.SharpPicture" Click="OnSharpPictureClick" />
                                 <MenuItem x:Name="ScanLinesPictureMenuItem" Header="Scan _Lines" c:Shortcuts.Command="View.ScanLinesPicture" Click="OnScanLinesPictureClick" />
                                 <MenuItem x:Name="CrtPictureMenuItem" Header="_CRT TV" c:Shortcuts.Command="View.CrtPicture" Click="OnCrtPictureClick" />
+                                <MenuItem x:Name="PalTvPictureMenuItem" Header="_PAL TV" c:Shortcuts.Command="View.PalTvPicture" Click="OnPalTvPictureClick"
+                                          ToolTip.Tip="A colour TV on the TVC's TV output: PAL's soft colour and its fringes" />
+                                <MenuItem x:Name="BlackAndWhiteTvPictureMenuItem" Header="_Black and White TV" c:Shortcuts.Command="View.BlackAndWhiteTvPicture"
+                                          Click="OnBlackAndWhiteTvPictureClick" ToolTip.Tip="A black and white TV on the TVC's TV output: colours show as fine dots" />
                                 <Separator />
                                 <MenuItem Header="_Next Style" c:Shortcuts.Command="View.NextPicture" Click="OnNextPictureClick" />
                                 <MenuItem Header="_Adjust..." c:Shortcuts.Command="View.AdjustPicture" Click="OnAdjustPictureClick" />

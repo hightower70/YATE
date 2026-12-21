@@ -1722,6 +1722,7 @@ public partial class MainWindow : Window
                 bool requiresColdRestart = dialog.RestartRequired;
                 _session.FastBootEnabled = newTvcSettings.FastBoot;
                 _tvcCore.ClockStretchingEnabled = newTvcSettings.ClockStretching;
+                SetColourSwitch(newTvcSettings.ColourSwitch);
                 LoadKeyMap();
                 if (_windowPlacementSettings.LoadInputConfiguration() != originalInputSettings)
                 {
@@ -2618,6 +2619,21 @@ public partial class MainWindow : Window
         InterruptMarkerHorizontalLineMenuItem.Icon = mode == TvcInterruptMarkerMode.HorizontalLine ? "●" : null;
     }
 
+    /// <summary>The switch at the back: programs read it, and the TV pictures lose their colour.</summary>
+    private void SetColourSwitch(bool colour)
+    {
+        lock (_coreLock)
+        {
+            _tvcCore.ColourSwitch = colour;
+        }
+
+        TvcScreen.HasColourSignal = colour;
+        foreach (TvcScreen screen in this.GetVisualDescendants().OfType<TvcScreen>())
+        {
+            screen.InvalidateVisual();
+        }
+    }
+
     private void ApplyTvcConfigurationToCore(AvaloniaTvcConfigurationSettings settings)
     {
         PortableRomSet romSet = LoadConfiguredRomSet(settings);
@@ -2625,6 +2641,7 @@ public partial class MainWindow : Window
         {
             _session.FastBootEnabled = settings.FastBoot;
             _tvcCore.ClockStretchingEnabled = settings.ClockStretching;
+            SetColourSwitch(settings.ColourSwitch);
             _tvcCore.Memory.HardwareVersion = ToPortableHardwareVersion(settings.HardwareVersion);
             _tvcCore.Memory.LoadRom(romSet);
         }

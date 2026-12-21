@@ -18,6 +18,8 @@ public sealed class TvcPicture
     private readonly object _lock = new();
     private readonly int[][] _pixels = new int[Kept][];
     private readonly FrameTime[] _times = new FrameTime[Kept];
+    private readonly long[] _serials = new long[Kept];
+    private long _lastSerial;
     private int _count;
     private int _newest = -1;
     private SKImageInfo _info;
@@ -54,6 +56,7 @@ public sealed class TvcPicture
             _newest = (_newest + 1) % Kept;
             _count = Math.Min(_count + 1, Kept);
             _times[_newest] = now;
+            _serials[_newest] = ++_lastSerial;
             frame.Int32Pixels.AsSpan(0, _pixels[_newest].Length).CopyTo(_pixels[_newest]);
         }
     }
@@ -77,16 +80,25 @@ public sealed class TvcPicture
     }
 
     /// <returns>A copy of the newest frame, or null before the first.</returns>
-    public SKImage? CreateImage()
+    public SKImage? CreateImage() => CreateImage(out _, out _);
+
+    /// <returns>A copy of the frame of this time, or null if it is no longer kept.</returns>
+    public SKImage? CreateImage(double time) => CreateImage(time, out _);
+
+    /// <param name="serial">Tells the frames apart, also two frames of one time, as after steps.</param>
+    /// <param name="time">The frame's time in the machine.</param>
+    public SKImage? CreateImage(out long serial, out double time)
     {
         lock (_lock)
         {
+            serial = _newest < 0 ? 0 : _serials[_newest];
+            time = _newest < 0 ? 0 : _times[_newest].Time;
             return _newest < 0 ? null : SKImage.FromPixelCopy(_info, MemoryMarshal.AsBytes<int>(_pixels[_newest]));
         }
     }
 
-    /// <returns>A copy of the frame of this time, or null if it is no longer kept.</returns>
-    public SKImage? CreateImage(double time)
+    /// <param name="serial">Tells the frames apart, also two frames of one time, as after steps.</param>
+    public SKImage? CreateImage(double time, out long serial)
     {
         lock (_lock)
         {
@@ -95,10 +107,12 @@ public sealed class TvcPicture
                 int index = (_newest - i + Kept) % Kept;
                 if (_times[index].Time == time)
                 {
+                    serial = _serials[index];
                     return SKImage.FromPixelCopy(_info, MemoryMarshal.AsBytes<int>(_pixels[index]));
                 }
             }
 
+            serial = 0;
             return null;
         }
     }

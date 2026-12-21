@@ -34,8 +34,9 @@ public partial class TvcConfigurationSetupPage : AvaloniaSetupPageBase
             AvaloniaTvcConfigurationSettings previous = _settings.LoadTvcConfiguration();
             AvaloniaTvcConfigurationSettings updated = viewModel.ToSettings();
             _settings.SaveTvcConfiguration(updated);
-            // These two can change while the TVC is on.
-            if (!(previous with { FastBoot = updated.FastBoot, ClockStretching = updated.ClockStretching }).Equals(updated))
+            // These can change while the TVC is on.
+            if (!(previous with { FastBoot = updated.FastBoot, ClockStretching = updated.ClockStretching, ColourSwitch = updated.ColourSwitch })
+                    .Equals(updated))
             {
                 context.RestartRequired = true;
             }
