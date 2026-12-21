@@ -158,7 +158,7 @@ public sealed class CardStateTests
             default:
                 program = new CardProgram(Slot, RamInPage3);
                 Tvc256kStart(program);
-                Tvc256kFunction(program, 0x81, [0x08, 0, .. Name(file)]).Copy(0x8000, 0x8100, 4);
+                Tvc256kFunction(program, 0x81, [0x0a, 1, .. Name(file)]).Copy(0x8000, 0x8100, 4);
                 for (byte i = 0; i < Blocks; i++)
                 {
                     Tvc256kFunction(program, 0x84, [0, 0, 0, 0, 3, 0, i, 2, 3], keepHandle: true).Wait(20);
@@ -324,17 +324,17 @@ public sealed class CardStateTests
             case "TVC256k files":
                 program = new CardProgram(Slot, RamInPage3);
                 Tvc256kStart(program);
-                Tvc256kFunction(program, 0x81, [0x08, 0, .. Name("OUT.DAT")]).Copy(0x8000, 0x8200, 4);
+                Tvc256kFunction(program, 0x81, [0x0a, 1, .. Name("OUT.DAT")]).Copy(0x8000, 0x8200, 4);
                 Tvc256kFunction(program, 0x81, [0x01, 0, .. Name("A.DAT")]).Copy(0x8000, 0x8300, 4).Loop();
                 Tvc256kFunction(program.Copy(0x8300, 0x8100, 4), 0x83, [0, 0, 0, 0, 40, 0], keepHandle: true).Read(0x8004, 42);
                 Tvc256kFunction(program.Copy(0x8200, 0x8100, 4), 0x84, [0, 0, 0, 0, 3, 0, 1, 2, 3], keepHandle: true).Read(0x8004, 2);
-                Tvc256kFunction(program, 0x85, Name("/")).Copy(0x8000, 0x8100, 4);
+                Tvc256kFunction(program, 0x85, Name("/")).Copy(0x8000, 0x8400, 4);
                 for (int i = 0; i < 3; i++)
                 {
-                    Tvc256kFunction(program, 0x87, [], keepHandle: true).Read(0x8004, 12);
+                    Tvc256kFunction(program.Copy(0x8400, 0x8100, 4), 0x87, [], keepHandle: true).Read(0x8004, 12); // the entry overwrites 8100h
                 }
 
-                Tvc256kFunction(program, 0x86, [], keepHandle: true).Wait(3);
+                Tvc256kFunction(program.Copy(0x8400, 0x8100, 4), 0x86, [], keepHandle: true).Wait(3);
                 break;
 
             case "TVC256k disk image":
@@ -361,7 +361,7 @@ public sealed class CardStateTests
         void WriteAndReadBack(byte drive, string name, string text)
         {
             Registers(0xc5, drive);
-            Tvc256kFunction(program, 0x81, [0x08, 0, .. Name(name)]).Copy(0x8000, 0x8100, 4);
+            Tvc256kFunction(program, 0x81, [0x0a, 1, .. Name(name)]).Copy(0x8000, 0x8100, 4);
             Tvc256kFunction(program, 0x84, [0, 0, 0, 0, (byte)text.Length, 0, .. Encoding.ASCII.GetBytes(text)], keepHandle: true).Wait(9);
             Tvc256kFunction(program, 0x82, [], keepHandle: true);
             Tvc256kFunction(program, 0x81, [0x01, 0, .. Name(name)]).Copy(0x8000, 0x8100, 4);
@@ -477,7 +477,7 @@ public sealed class CardStateTests
                     byte[] disk = Files.Contents["disk.img"];
                     int sector = (18 + 1) * 512;
                     Assert.Equal(disk[sector..(sector + 512)], memory[0x7800..0x7a00]);
-                    Assert.NotEqual(CreateDisk(), disk);
+                    Assert.NotEqual(FolderFiles.CreateDisk(), disk);
                     break;
 
                 case "HBS":
@@ -513,7 +513,7 @@ public sealed class CardStateTests
                 case "TVC256k disk image":
                     Assert.Contains("In PSRAM", text);
                     Assert.Contains("On a disk", text);
-                    Assert.NotEqual(CreateDisk(), Files.Contents["disk.img"]);
+                    Assert.NotEqual(FolderFiles.CreateDisk(), Files.Contents["disk.img"]);
                     break;
 
                 default:
@@ -581,32 +581,10 @@ public sealed class CardStateTests
         {
             var files = new FolderFiles();
             File.WriteAllText(files["A.DAT"], string.Concat(Enumerable.Range(0, 2000).Select(i => $"Some text {i} ")));
-            File.WriteAllBytes(files["disk.img"], CreateDisk());
+            File.WriteAllBytes(files["disk.img"], FolderFiles.CreateDisk());
             Directory.CreateDirectory(files["FLASH"]);
 
             return files;
-        }
-
-        /// <summary>A FAT12 disk with 720 KB, no files, and a pattern in the unused sectors.</summary>
-        private static byte[] CreateDisk()
-        {
-            byte[] disk = new byte[737280];
-            new byte[] // the boot sector
-            {
-                0xeb, 0x3c, 0x90, 0x4d, 0x53, 0x44, 0x4f, 0x53, 0x35, 0x2e, 0x30,
-                0x00, 0x02, 0x02, 0x01, 0x00, 0x02, 0x70, 0x00, 0xa0, 0x05, 0xf9, 0x03, 0x00, 0x09, 0x00, 0x02, 0x00
-            }.CopyTo(disk, 0);
-            for (int fat = 0; fat < 2; fat++)
-            {
-                new byte[] { 0xf9, 0xff, 0xff }.CopyTo(disk, 512 * (1 + 3 * fat));
-            }
-
-            for (int i = 14 * 512; i < disk.Length; i++)
-            {
-                disk[i] = (byte)(i * 7 + i / 512);
-            }
-
-            return disk;
         }
     }
 }

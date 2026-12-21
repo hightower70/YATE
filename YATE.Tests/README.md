@@ -28,6 +28,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `StateTests` | Saved states continue exactly like the original machine, damaged and foreign files are refused, going back in time |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
+| `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |

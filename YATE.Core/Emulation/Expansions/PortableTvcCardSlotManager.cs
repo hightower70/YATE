@@ -76,6 +76,14 @@ public sealed class PortableTvcCardSlotManager
         }
     }
 
+    public void ColdReset()
+    {
+        foreach (IPortableTvcCard card in _cards)
+        {
+            card?.ColdReset();
+        }
+    }
+
     public void PeriodicCallback(ulong cpuTStates)
     {
         foreach (IPortableTvcCard card in _cards)

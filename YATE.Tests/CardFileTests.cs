@@ -163,8 +163,9 @@ public sealed class CardFileTests : IDisposable
     {
         PortableTvcCore core = InstallTvc256k();
         const byte printText = 5;
-        SetRegister(core, 0xb1, 2); // the same page follows at C000h
-        for (int address = 0x8000; address < 0xc000; address++)
+        SetRegister(core, 0xb4, 0); // a page of the PSRAM at C000h, behind which the card has no memory
+        SetRegister(core, 0xc1, 0x80);
+        for (int address = 0xc000; address <= 0xffff; address++)
         {
             core.Memory.Write((ushort)address, printText);
         }

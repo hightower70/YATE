@@ -28,6 +28,9 @@ internal sealed class Tvc256kDskFileSystem : IExpansionFileSystem
     /// <summary>The (possibly modified) disk image, for writing back to the .dsk file on unmount.</summary>
     public byte[] Image => _image;
 
+    /// <summary>Whether the image is not the same as in its file any more.</summary>
+    public bool IsChanged { get; set; }
+
     public string ConfigurationDirectory => string.Empty;
     public string UserDataDirectory => string.Empty;
     public string GetExpansionDataDirectory(string expansionId) => string.Empty;
@@ -91,12 +94,9 @@ internal sealed class Tvc256kDskFileSystem : IExpansionFileSystem
 
     public Stream OpenFile(string path, FileMode mode, FileAccess access, FileShare share)
     {
-        if (mode == FileMode.Open)
-        {
-            return new Tvc256kMemoryStream(ReadAllBytes(path));
-        }
+        byte[] content = mode is FileMode.Create or FileMode.CreateNew ? [] : ReadAllBytes(path);
 
-        return new Tvc256kMemoryStream(this, path);
+        return access == FileAccess.Read ? new Tvc256kMemoryStream(content) : new Tvc256kMemoryStream(this, path, content);
     }
 
     public void Rename(string from, string to)
@@ -121,7 +121,11 @@ internal sealed class Tvc256kDskFileSystem : IExpansionFileSystem
 
     // The FAT12 operations mutate the image bytes in place; re-parse so the directory listing and
     // subsequent operations see the new state.
-    private void Reparse() => _fs = PortableFat12DiskFileSystem.Read(_image);
+    private void Reparse()
+    {
+        _fs = PortableFat12DiskFileSystem.Read(_image);
+        IsChanged = true;
+    }
 
     private static string Leaf(string path)
     {

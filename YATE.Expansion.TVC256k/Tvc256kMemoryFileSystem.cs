@@ -149,14 +149,9 @@ internal sealed class Tvc256kMemoryFileSystem : IExpansionFileSystem, IPortableT
     public Stream OpenFile(string path, FileMode mode, FileAccess access, FileShare share)
     {
         string normalized = Normalize(path);
-        if (mode == FileMode.Open)
-        {
-            byte[] data = _files.TryGetValue(normalized, out byte[]? existing) ? existing : Array.Empty<byte>();
-            return new Tvc256kMemoryStream(data);
-        }
+        byte[] content = mode is FileMode.Create or FileMode.CreateNew ? [] : ReadAllBytes(normalized);
 
-        EnsureParent(normalized);
-        return new Tvc256kMemoryStream(this, normalized);
+        return access == FileAccess.Read ? new Tvc256kMemoryStream(content) : new Tvc256kMemoryStream(this, normalized, content);
     }
 
     public void Rename(string from, string to)

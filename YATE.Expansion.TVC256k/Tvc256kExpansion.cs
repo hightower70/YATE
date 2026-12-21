@@ -43,9 +43,6 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
 
         _memory = new Tvc256kMemory();
         _memory.RegisterInto(_registers);
-        // Boot with the default font + winter demo bitmap the real card's firmware preloads.
-        Tvc256kDefaultGraphics.LoadInto(_memory.FastRam);
-
         RegisterFirmwareVersion();
 
         _card = new Tvc256kCard(_registers, config.RomFileName, fileSystem);
@@ -74,23 +71,35 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         _sound.RegisterInto(_registers);
         _sound.SetFilterEnabled(config.SidFilter);
 
-        // A TVC reset restores the whole card to its power-on state.
         _card.OnReset = ResetCard;
+        PowerOn();
     }
 
     /// <summary>
-    /// Restores the card to its power-on state on a TVC reset: every subsystem's registers/buffers are
-    /// cleared and the default graphics (font, winter bitmap, sprites, blank white text screen) are
-    /// reloaded into fast RAM. Flash-persisted state (mouse speed) and drive contents are kept.
+    /// A reset of the TVC only turns off the picture and the sound of the card: programs find their data, pages and drives as
+    /// they were. (Two resets within a second would restart the real card. Here the machine is switched off and on for that.)
     /// </summary>
-    private void ResetCard()
+    private void ResetCard(bool isPowerOn)
     {
-        _memory.Reset();
-        Tvc256kDefaultGraphics.LoadInto(_memory.FastRam);
+        if (isPowerOn)
+        {
+            _fileSystem.PowerOff();
+            PowerOn();
+            return;
+        }
+
         _video.Reset();
-        _graphics.Reset();
         _sound.Reset();
         _fileSystem.Reset();
+    }
+
+    private void PowerOn()
+    {
+        _memory.PowerOn();
+        Tvc256kDefaultGraphics.LoadInto(_memory.Ram);
+        _video.PowerOn();
+        _graphics.PowerOn();
+        _sound.PowerOn();
         _mouse.Reset();
     }
 
@@ -172,7 +181,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         _video.AttachInterrupt(core.Interrupt.SetExpansionInterrupt);
         _video.AttachRasterLine(() => core.Video.OverlayRasterLine);
 
-        // The wide border mirrors the TVC border colour by default; snoop port $00 like any other write
+        // A write to the TVC border colour is also one to the border colour of the card; snoop port $00 like any other write
         // (the port handlers are multicast, so this observes without disturbing the TVC's own handler).
         _video.SetTvcBorderColorPort(core.Ports.GetLastWrittenValue(0x00));
         core.Ports.AddPortWriter(0x00, OnTvcBorderPortWrite);
@@ -189,7 +198,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
         core.CardSlots.RemoveCard(_slotIndex);
         _memory.Detach();
         _sound.Detach();
-        _fileSystem.CloseAll();
+        _fileSystem.PowerOff();
         SetHostInput(null);
     }
 
@@ -209,7 +218,7 @@ public sealed class Tvc256kExpansion : IPortableTvcExpansion, IPortableTvcConfig
 
     private void RegisterFirmwareVersion()
     {
-        _registers.MapReadOnly(Tvc256kRegisters.REG_FW_VERSION_MAJOR, static _ => 1);
-        _registers.MapReadOnly(Tvc256kRegisters.REG_FW_VERSION_MINOR, static _ => 0);
+        _registers.MapReadOnly(Tvc256kRegisters.REG_FW_VERSION_MAJOR, static _ => 0);
+        _registers.MapReadOnly(Tvc256kRegisters.REG_FW_VERSION_MINOR, static _ => 25);
     }
 }

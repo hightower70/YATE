@@ -14,5 +14,9 @@ public interface IPortableTvcCard
     void PortWrite(ushort address, byte data);
     void PeriodicCallback(ulong cpuTStates);
     void Reset();
+
+    /// <summary>The machine is switched off and on. Override it if the card keeps something when it is only reset.</summary>
+    void ColdReset() => Reset();
+
     byte GetId();
 }

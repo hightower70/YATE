@@ -9,8 +9,7 @@ namespace YATE.Expansion.TVC256k;
 /// selected-register pointer and auto-increment, so an interrupt handler can use the second set
 /// without disturbing the main program's selection.
 ///
-/// Per register the card can install a read and/or write handler; unmapped registers behave as
-/// plain readable/writable storage.
+/// A register without a handler reads 0 and ignores writes.
 /// </summary>
 internal sealed class Tvc256kRegisterFile : IPortableTvcState
 {
@@ -19,7 +18,6 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
 
     private const int RegisterCount = 256;
 
-    private readonly byte[] _storage = new byte[RegisterCount];
     private readonly RegisterReadHandler?[] _readHandlers = new RegisterReadHandler?[RegisterCount];
     private readonly RegisterWriteHandler?[] _writeHandlers = new RegisterWriteHandler?[RegisterCount];
 
@@ -37,7 +35,7 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
         public byte Increment = 1;
     }
 
-    /// <summary>Maps custom handlers for a register. A null handler falls back to plain storage.</summary>
+    /// <summary>Maps custom handlers for a register.</summary>
     public void Map(byte register, RegisterReadHandler? read, RegisterWriteHandler? write)
     {
         _readHandlers[register] = read;
@@ -48,13 +46,7 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
     public void MapReadOnly(byte register, RegisterReadHandler read)
     {
         _readHandlers[register] = read;
-        _writeHandlers[register] = static (_, _) => { };
-    }
-
-    /// <summary>Sets the power-on value of a plain storage register.</summary>
-    public void SetDefault(byte register, byte value)
-    {
-        _storage[register] = value;
+        _writeHandlers[register] = null;
     }
 
     /// <summary>DIAGNOSTIC: enables spin-loop detection on register reads.</summary>
@@ -65,7 +57,6 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
 
     public void SyncState(StateArchive archive)
     {
-        archive.Sync(_storage);
         foreach (Context context in new[] { _contextA, _contextB })
         {
             archive.Sync(ref context.Selected);
@@ -75,24 +66,15 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
 
     public byte ReadRegister(byte register)
     {
-        RegisterReadHandler? handler = _readHandlers[register];
-        return handler is null ? _storage[register] : handler(register);
+        return _readHandlers[register]?.Invoke(register) ?? 0;
     }
 
     public void WriteRegister(byte register, byte value)
     {
-        RegisterWriteHandler? handler = _writeHandlers[register];
-        if (handler is null)
-        {
-            _storage[register] = value;
-        }
-        else
-        {
-            handler(register, value);
-        }
+        _writeHandlers[register]?.Invoke(register, value);
     }
 
-    // --- Port level access (decoded by the card from the low nibble of the port address) ---
+    // --- Port level access (decoded by the card from the low three bits of the port address) ---
 
     public void ResetContexts()
     {
@@ -112,7 +94,7 @@ internal sealed class Tvc256kRegisterFile : IPortableTvcState
             4 => _contextB.Selected,
             5 => ReadData(_contextB),
             6 => _contextB.Increment,
-            _ => 0xff
+            _ => 0
         };
     }
 

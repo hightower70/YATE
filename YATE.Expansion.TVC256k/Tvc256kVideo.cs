@@ -8,21 +8,12 @@ namespace YATE.Expansion.TVC256k;
 /// The card's 256x240 graphics overlay, composited over the TVC image by the Core renderer. This is
 /// the functional emulation of the MCU's overlay generator.
 /// <para>
-/// M5a implemented the 16-colour bitmap graphics layer ($A0 = 3). M5b adds the 16 sprites (24x21,
-/// 2- or 16-colour, per-sprite phase/enable/foreground/colourmode, 16-bit X/Y), then text modes and
-/// collision/IRQ.
+/// Like the card, it draws each line completely when the raster reaches it, with the registers of that moment: sprites,
+/// graphics and border. So a program can change the video mode or scroll in the middle of the picture, or use a sprite again
+/// further down. The collisions of the line go into the registers at the same time.
 /// </para>
-/// <para>
-/// The graphics layer is rendered <em>raster-accurately</em>: the Core calls <see cref="RenderScanline"/>
-/// as its raster passes each overlay line, and that line is drawn with the card's current video mode /
-/// scroll. This reproduces mid-frame register changes (raster mode splits - e.g. a bitmap on top and a
-/// text scroller at the bottom) that a whole-frame render would collapse. Sprites, the border and
-/// collisions are composited once per frame in <see cref="Refresh"/> over the accumulated layer, and the
-/// overlay reports changed only when the pixels differ so a static screen skips recompositing.
-/// </para>
-/// The per-line layering matches the hardware: transparent, then background sprites (foreground bit
-/// clear), then the graphics layer, then foreground sprites; within a layer the higher-numbered
-/// sprite draws on top.
+/// A line consists of transparent pixels, then background sprites (foreground bit clear), then the graphics layer, then
+/// foreground sprites; within a layer the higher-numbered sprite draws on top.
 /// </summary>
 internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
 {
@@ -42,21 +33,20 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
     private const byte TransparentColor = 0x08;          // IRGB 0b1000 marks a transparent pixel
 
     private const int TextColumns = 32;
-    private const int TextRows = 30;
     private const int CharSize = 8;
+    private const int CollisionWidth = 24 + OverlayWidth + SpritePixelWidth; // in sprite coordinates, with what is off the screen
+    private const byte DefaultPhase = 0x40;                                  // the santa hat
 
     private readonly Tvc256kMemory _memory;
     private readonly Tvc256kLogger _logger;
     private readonly int[] _palette = BuildPalette();
     private readonly int[] _pixels = new int[OverlayWidth * OverlayHeight];
     private readonly int[] _scratch = new int[OverlayWidth * OverlayHeight];
-    private readonly int[] _graphics = new int[OverlayWidth * OverlayHeight];
-    private readonly int[] _lineBuffer = new int[OverlayWidth]; // one unscrolled graphics line
+    private readonly BorderKind[] _borders = new BorderKind[OverlayHeight];
 
-    // Per-line wide side-border state (scroll-X bit 7), captured as the raster passes each line so a
-    // demo that enables the border only on some lines (e.g. the scroller row) is reproduced.
-    private readonly bool[] _borderSideLine = new bool[OverlayHeight];
-    private readonly int[] _borderColorLine = new int[OverlayHeight];
+    // For the collisions of the line being drawn: the sprites on each pixel, and where the graphics layer counts as drawn.
+    private readonly ushort[] _spriteCover = new ushort[CollisionWidth];
+    private readonly bool[] _background = new bool[CollisionWidth];
 
     private readonly int[] _spriteX = new int[SpriteCount];
     private readonly int[] _spriteY = new int[SpriteCount];
@@ -68,17 +58,16 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
     private int _colormodeMask;
     private byte _spriteBase;
 
-    // Sprite collision + IRQ (M5d). Collision registers accumulate detected overlaps until read
-    // (reading the low byte clears the whole 16-bit register and acknowledges the IRQ).
-    private readonly byte[] _spriteCover = new byte[OverlayWidth * OverlayHeight];
+    // Collision registers accumulate detected overlaps until read (reading the low byte clears the whole
+    // 16-bit register and acknowledges the IRQ). The card requests the IRQ only at the end of the picture.
     private int _spCollision;
     private int _bgCollision;
     private int _spIrqMask;
     private int _bgIrqMask;
     private Action<bool>? _setInterrupt;
     private Func<int>? _rasterLine;
-    private int _tvcBorderColor;          // colour last written to TVC port $00 (card palette, Bgr32)
-    private bool _borderColorExplicit;    // true once the guest writes REG_SCREEN_BORDER_COLOR ($A7)
+    private bool _isInterruptDecided;
+    private bool _isBorderColorFromTvc;
 
     // Runtime sprite-position sampling: after a sprite is enabled, log a few frames so the actual
     // (post-enable) positions are captured without logging every per-frame move.
@@ -86,32 +75,52 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
     private int _runtimeSnapshotsRemaining;
 
     private byte _videoMode;
-    private byte _bitmapBase = 0x01;  // default $8000
-    private byte _screenBase = 0x01;  // $A1 default 1 => $000400
-    private byte _colorBase = 0x02;   // $A2 default 2 => $000800
-    private byte _fontBase = 0x02;    // $A3 default 2 => $001000 (preloaded font)
+    private byte _bitmapBase;
+    private byte _screenBase;
+    private byte _colorBase;
+    private byte _fontBase;
     private byte _scrollX;
     private byte _scrollY;
     private byte _borderColor;
+    private byte _screenHeight;
+
+    /// <summary>The edges of a line that the border covers.</summary>
+    private enum BorderKind : byte
+    {
+        None,
+        Sides,
+        Full,
+    }
 
     public Tvc256kVideo(Tvc256kMemory memory, Tvc256kLogger logger)
     {
         _memory = memory;
         _logger = logger;
+        PowerOn();
     }
 
     public int Width => OverlayWidth;
     public int Height => OverlayHeight;
     public ReadOnlySpan<int> Pixels => _pixels;
 
+    /// <summary>0 = off, 1 = two-colour text, 2 = 16-colour text, 3 = bitmap.</summary>
+    public byte VideoMode
+    {
+        get => _videoMode;
+        set => SetVideoMode(value);
+    }
+
+    /// <summary>The number of lines the card draws ($A9). The rest of the picture stays transparent.</summary>
+    public int ScreenHeight => _screenHeight;
+
     /// <summary>Fast-RAM byte address of the currently displayed bitmap ($A4 base), for the $C0 drawing ops.</summary>
-    public int DisplayBitmapBaseAddress => (_bitmapBase & 0x03) * 0x8000;
+    public int DisplayBitmapBaseAddress => _bitmapBase * 0x8000;
 
     /// <summary>Fast-RAM byte address of the text screen RAM ($A1 base), for the $C0 text functions.</summary>
-    public int ScreenRamBaseAddress => (_screenBase & 0x7F) * 0x400;
+    public int ScreenRamBaseAddress => _screenBase * 0x400;
 
     /// <summary>Fast-RAM byte address of the text colour RAM ($A2 base), for the $C0 text functions.</summary>
-    public int ColorRamBaseAddress => (_colorBase & 0x7F) * 0x400;
+    public int ColorRamBaseAddress => _colorBase * 0x400;
 
     /// <summary>Connects the collision IRQ to the Core interrupt line (called on Install).</summary>
     public void AttachInterrupt(Action<bool> setInterrupt) => _setInterrupt = setInterrupt;
@@ -151,7 +160,7 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
             registers.Map((byte)(Tvc256kRegisters.REG_SPRITE_ENABLE + i),
                 _ => ReadSpriteBit(_enableMask, sprite), (_, value) => SetEnableMask(WithSpriteBit(_enableMask, sprite, value)));
             registers.Map((byte)(Tvc256kRegisters.REG_SPRITE_COLORMODE + i),
-                _ => ReadSpriteBit(_colormodeMask, sprite), (_, value) => WriteSpriteBit(ref _colormodeMask, sprite, value));
+                _ => ReadSpriteBit(_colormodeMask, sprite), (_, value) => _colormodeMask = WithSpriteBit(_colormodeMask, sprite, value));
         }
 
         registers.Map(Tvc256kRegisters.REG_SPRITE_ENABLE_LOW, _ => (byte)(_enableMask & 0xFF), (_, v) => SetEnableMask((_enableMask & 0xFF00) | v));
@@ -167,29 +176,36 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         registers.MapReadOnly(Tvc256kRegisters.REG_SPRITE_SP_COLLISION_HIGH, _ => (byte)((_spCollision >> 8) & 0xFF));
         registers.MapReadOnly(Tvc256kRegisters.REG_SPRITE_BG_COLLISION_LOW, _ => ReadCollisionLow(ref _bgCollision));
         registers.MapReadOnly(Tvc256kRegisters.REG_SPRITE_BG_COLLISION_HIGH, _ => (byte)((_bgCollision >> 8) & 0xFF));
-        registers.Map(Tvc256kRegisters.REG_SPRITE_SP_IRQMASK_LOW, _ => (byte)(_spIrqMask & 0xFF), (_, v) => { _spIrqMask = (_spIrqMask & 0xFF00) | v; UpdateInterruptLine(); });
-        registers.Map(Tvc256kRegisters.REG_SPRITE_SP_IRQMASK_HIGH, _ => (byte)((_spIrqMask >> 8) & 0xFF), (_, v) => { _spIrqMask = (_spIrqMask & 0x00FF) | (v << 8); UpdateInterruptLine(); });
-        registers.Map(Tvc256kRegisters.REG_SPRITE_BG_IRQMASK_LOW, _ => (byte)(_bgIrqMask & 0xFF), (_, v) => { _bgIrqMask = (_bgIrqMask & 0xFF00) | v; UpdateInterruptLine(); });
-        registers.Map(Tvc256kRegisters.REG_SPRITE_BG_IRQMASK_HIGH, _ => (byte)((_bgIrqMask >> 8) & 0xFF), (_, v) => { _bgIrqMask = (_bgIrqMask & 0x00FF) | (v << 8); UpdateInterruptLine(); });
+        registers.Map(Tvc256kRegisters.REG_SPRITE_SP_IRQMASK_LOW, _ => (byte)(_spIrqMask & 0xFF), (_, v) => _spIrqMask = (_spIrqMask & 0xFF00) | v);
+        registers.Map(Tvc256kRegisters.REG_SPRITE_SP_IRQMASK_HIGH, _ => (byte)((_spIrqMask >> 8) & 0xFF), (_, v) => _spIrqMask = (_spIrqMask & 0x00FF) | (v << 8));
+        registers.Map(Tvc256kRegisters.REG_SPRITE_BG_IRQMASK_LOW, _ => (byte)(_bgIrqMask & 0xFF), (_, v) => _bgIrqMask = (_bgIrqMask & 0xFF00) | v);
+        registers.Map(Tvc256kRegisters.REG_SPRITE_BG_IRQMASK_HIGH, _ => (byte)((_bgIrqMask >> 8) & 0xFF), (_, v) => _bgIrqMask = (_bgIrqMask & 0x00FF) | (v << 8));
 
-        registers.Map(Tvc256kRegisters.REG_SPRITE_BASE_ADDR, _ => _spriteBase, (_, value) => _spriteBase = (byte)(value & 0x0F));
+        registers.Map(Tvc256kRegisters.REG_SPRITE_BASE_ADDR, _ => _spriteBase, (_, value) => _spriteBase = (byte)(value & 0x07));
 
-        registers.Map(Tvc256kRegisters.REG_SCREEN_VIDEOMODE, _ => _videoMode, (_, value) => SetVideoMode(value));
-        registers.Map(Tvc256kRegisters.REG_SCREEN_SCREEN_BASE_ADDR, _ => _screenBase, (_, value) => _screenBase = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_SCREEN_COLOR_BASE_ADDR, _ => _colorBase, (_, value) => _colorBase = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_FONT_BASE_ADDR, _ => _fontBase, (_, value) => _fontBase = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_BITMAP_BASE_ADDR, _ => _bitmapBase, (_, value) => _bitmapBase = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_SCROLL_X, _ => _scrollX, (_, value) => _scrollX = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_SCROLL_Y, _ => _scrollY, (_, value) => _scrollY = value);
-        registers.Map(Tvc256kRegisters.REG_SCREEN_BORDER_COLOR, _ => _borderColor, (_, value) => { _borderColor = value; _borderColorExplicit = true; });
-        registers.MapReadOnly(Tvc256kRegisters.REG_SCREEN_Y, _ => (byte)(_rasterLine?.Invoke() ?? 21));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_VIDEOMODE, _ => _videoMode, (_, value) => SetVideoMode((byte)(value & 0x03)));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_SCREEN_BASE_ADDR, _ => _screenBase, (_, value) => _screenBase = (byte)(value & 0x7F));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_SCREEN_COLOR_BASE_ADDR, _ => _colorBase, (_, value) => _colorBase = (byte)(value & 0x7F));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_FONT_BASE_ADDR, _ => _fontBase, (_, value) => _fontBase = (byte)(value & 0x3F));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_BITMAP_BASE_ADDR, _ => _bitmapBase, (_, value) => _bitmapBase = (byte)(value & 0x03));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_SCROLL_X, _ => _scrollX, (_, value) => _scrollX = (byte)(value & 0x87));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_SCROLL_Y, _ => _scrollY, (_, value) => _scrollY = (byte)(value & 0x87));
+        registers.Map(Tvc256kRegisters.REG_SCREEN_BORDER_COLOR, _ => _borderColor, (_, value) => SetBorderColor(value, isFromTvc: false));
+        registers.MapReadOnly(Tvc256kRegisters.REG_SCREEN_Y, _ => ReadRasterLine());
+        registers.Map(Tvc256kRegisters.REG_SCREEN_MAX_Y, _ => _screenHeight, (_, value) =>
+        {
+            if (value is > 1 and < OverlayHeight)
+            {
+                _screenHeight = value;
+            }
+        });
     }
 
     /// <summary>Connects REG_Y ($A8) to the Core's live raster-line counter (called on Install).</summary>
     public void AttachRasterLine(Func<int> rasterLine) => _rasterLine = rasterLine;
 
     /// <summary>
-    /// Feeds a TVC port $00 (border colour) write to the card, which the wide border mirrors by default.
+    /// Feeds a TVC port $00 (border colour) write to the card, which puts it into its own border register.
     /// The port packs the colour in the TVC's border bits (I=bit7, G=bit5, R=bit3, B=bit1); we map it
     /// straight onto the card's IRGB palette so the wide border matches the TVC border on screen.
     /// </summary>
@@ -200,7 +216,25 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         if ((port00 & 0x08) != 0) index |= 0x04; // R (card palette bit 2)
         if ((port00 & 0x20) != 0) index |= 0x02; // G (card palette bit 1)
         if ((port00 & 0x02) != 0) index |= 0x01; // B
-        _tvcBorderColor = _palette[index];
+        SetBorderColor((byte)index, isFromTvc: true);
+    }
+
+    private void SetBorderColor(byte value, bool isFromTvc)
+    {
+        _borderColor = (byte)(value & 0x0F);
+        _isBorderColorFromTvc = isFromTvc;
+    }
+
+    /// <summary>The counter stops after the last line that the card draws.</summary>
+    private byte ReadRasterLine()
+    {
+        int line = _rasterLine?.Invoke() ?? SpriteOriginY;
+        if (line < SpriteOriginY)
+        {
+            line += 256;
+        }
+
+        return (byte)Math.Min(line, SpriteOriginY + _screenHeight);
     }
 
     /// <summary>
@@ -209,33 +243,16 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
     /// </summary>
     public Tvc256kSpriteSnapshot[] CreateSpriteSnapshots()
     {
-        byte[] fastRam = _memory.FastRam;
         var result = new Tvc256kSpriteSnapshot[SpriteCount];
         for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
             bool sixteenColor = (_colormodeMask & (1 << sprite)) != 0;
             int imageAddress = (_spriteBase * SpriteBaseUnit) + (_spritePhase[sprite] * (sixteenColor ? Sprite16ColorBytes : Sprite2ColorBytes));
-            int twoColor = _palette[_spriteColor[sprite] & 0x0F];
-
             int[] image = new int[SpritePixelWidth * SpritePixelHeight];
-            for (int py = 0; py < SpritePixelHeight; py++)
+            for (int i = 0; i < image.Length; i++)
             {
-                for (int px = 0; px < SpritePixelWidth; px++)
-                {
-                    int color;
-                    if (sixteenColor)
-                    {
-                        int nibble = ReadNibble(fastRam, imageAddress + (py * 12), px);
-                        color = nibble == TransparentColor ? 0 : _palette[nibble];
-                    }
-                    else
-                    {
-                        int data = ReadByte(fastRam, imageAddress + (py * 3) + (px >> 3));
-                        color = ((data >> (7 - (px & 7))) & 1) != 0 ? twoColor : 0;
-                    }
-
-                    image[(py * SpritePixelWidth) + px] = color;
-                }
+                int rowAddress = imageAddress + (i / SpritePixelWidth * (sixteenColor ? 12 : 3));
+                image[i] = GetSpritePixel(sprite, rowAddress, i % SpritePixelWidth);
             }
 
             result[sprite] = new Tvc256kSpriteSnapshot(
@@ -253,50 +270,54 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         return result;
     }
 
-    /// <summary>
-    /// Restores the whole video subsystem to its power-on state: all sprites disabled and cleared,
-    /// video mode / bases / scroll / border back to defaults, collisions and the IRQ line dropped.
-    /// </summary>
+    /// <summary>A reset only clears the screen: the pictures and most of the registers stay.</summary>
     public void Reset()
     {
-        Array.Clear(_spriteX, 0, _spriteX.Length);
-        Array.Clear(_spriteY, 0, _spriteY.Length);
-        Array.Clear(_spriteColor, 0, _spriteColor.Length);
-        Array.Clear(_spritePhase, 0, _spritePhase.Length);
-
+        _videoMode = 0;
         _enableMask = 0;
-        _foregroundMask = 0;
-        _colormodeMask = 0;
+        _scrollX = 0;
+        _scrollY = 0;
+        _setInterrupt?.Invoke(false);
+    }
+
+    public void PowerOn()
+    {
+        Reset();
+        for (int i = 0; i < SpriteCount; i++)
+        {
+            _spriteX[i] = SpriteOriginX + (12 * i);
+            _spriteY[i] = SpriteOriginY;
+            _spriteColor[i] = 0x0F;
+            _spritePhase[i] = DefaultPhase;
+        }
+
+        _foregroundMask = 0xFFFF;
+        _colormodeMask = 0xFFFF;
         _spriteBase = 0;
 
         _spCollision = 0;
         _bgCollision = 0;
         _spIrqMask = 0;
         _bgIrqMask = 0;
-        _setInterrupt?.Invoke(false); // drop the collision IRQ line
+        _isInterruptDecided = false;
 
-        _videoMode = 0;
-        _bitmapBase = 0x01;
-        _screenBase = 0x01;
-        _colorBase = 0x02;
-        _fontBase = 0x02;
-        _scrollX = 0;
-        _scrollY = 0;
-        _borderColor = 0;
-        _borderColorExplicit = false;
+        _bitmapBase = 0x01; // $8000
+        _screenBase = 0x01; // $0400
+        _colorBase = 0x02;  // $0800
+        _fontBase = 0x02;   // $1000
+        _screenHeight = OverlayHeight;
 
         _frameCount = 0;
         _runtimeSnapshotsRemaining = 0;
 
-        Array.Clear(_graphics, 0, _graphics.Length);
-        Array.Clear(_pixels, 0, _pixels.Length);
-        Array.Clear(_scratch, 0, _scratch.Length);
-        Array.Clear(_borderSideLine, 0, _borderSideLine.Length);
+        Array.Clear(_pixels);
+        Array.Clear(_scratch);
+        Array.Clear(_borders);
     }
 
     /// <summary>
-    /// The lines of the graphics layer drawn so far count: the next collisions are found on them. The finished picture is
-    /// drawn again after loading. The interrupt line is saved with the machine.
+    /// The state has the picture being drawn: under the raster it still has the lines of the last one. The interrupt line is
+    /// saved with the machine.
     /// </summary>
     public void SyncState(StateArchive archive)
     {
@@ -312,8 +333,8 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         archive.Sync(ref _bgCollision);
         archive.Sync(ref _spIrqMask);
         archive.Sync(ref _bgIrqMask);
-        archive.Sync(ref _tvcBorderColor);
-        archive.Sync(ref _borderColorExplicit);
+        archive.Sync(ref _isInterruptDecided);
+        archive.Sync(ref _isBorderColorFromTvc);
         archive.Sync(ref _videoMode);
         archive.Sync(ref _bitmapBase);
         archive.Sync(ref _screenBase);
@@ -322,12 +343,13 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         archive.Sync(ref _scrollX);
         archive.Sync(ref _scrollY);
         archive.Sync(ref _borderColor);
-        archive.Sync(_graphics);
-        archive.Sync(_borderSideLine);
-        archive.Sync(_borderColorLine);
+        archive.Sync(ref _screenHeight);
+        archive.Sync(_scratch);
+        archive.Sync(_borders);
         if (archive.IsLoading)
         {
-            RenderInto(_pixels);
+            _screenHeight = Math.Min(_screenHeight, (byte)OverlayHeight);
+            Array.Copy(_scratch, _pixels, _pixels.Length);
         }
     }
 
@@ -339,11 +361,6 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
             _runtimeSnapshotsRemaining--;
         }
 
-        RenderInto(_scratch);
-
-        // Detect sprite-sprite and sprite-background collisions for this frame and update the IRQ.
-        ComputeCollisions();
-
         if (_scratch.AsSpan().SequenceEqual(_pixels))
         {
             return false;
@@ -353,42 +370,9 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         return true;
     }
 
-    private void RenderInto(int[] target)
-    {
-        Array.Clear(target, 0, target.Length);
-
-        // 1. Background sprites (foreground bit clear) onto the transparent line.
-        DrawSprites(target, foreground: false);
-
-        // 2. The graphics layer covers background sprites where it is opaque. It was built up
-        //    line-by-line during the frame (per-line video mode + scroll already applied) by
-        //    RenderScanline, so here we only blend the finished buffer.
-        BlitGraphics(target);
-
-        // 3. Foreground sprites draw over everything.
-        DrawSprites(target, foreground: true);
-
-        // 4. The wide scroll border (if enabled) covers the screen edges, hiding graphics and sprites.
-        DrawWideBorder(target);
-    }
-
-    /// <summary>Blends the accumulated graphics layer onto the target where it is opaque.</summary>
-    private void BlitGraphics(int[] target)
-    {
-        for (int i = 0; i < _graphics.Length; i++)
-        {
-            int color = _graphics[i];
-            if ((color & unchecked((int)0xff000000)) != 0)
-            {
-                target[i] = color;
-            }
-        }
-    }
-
     /// <summary>
-    /// Renders one overlay line into <see cref="_graphics"/> using the card's current registers. Called
-    /// by the Core as the raster passes each line, so mid-frame video-mode / scroll changes (raster
-    /// splits) land on the correct lines. The 0-7 px scroll is baked in here.
+    /// Draws one overlay line using the card's current registers. Called by the Core as the raster passes each line, so
+    /// changes in the middle of the picture land on the correct lines.
     /// </summary>
     public void RenderScanline(int overlayLine)
     {
@@ -397,249 +381,170 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
             return;
         }
 
-        // Capture the wide side-border state for this line (scroll-X bit 7) before anything else, so it
-        // is recorded even for transparent (mode 0) lines. The border colour defaults to the TVC
-        // border colour (port $00) per the card doc, unless the guest wrote $A7 explicitly.
-        _borderSideLine[overlayLine] = (_scrollX & 0x80) != 0;
-
-        // The border colour comes from TVC port $00, whose write the card sees one scanline ahead of
-        // its own slot-register writes (which carry the overlay-render latency). Apply the colour one
-        // overlay line earlier so the wide border lines up with the TVC's own border.
-        int borderColor = _borderColorExplicit ? _palette[_borderColor & 0x0F] : _tvcBorderColor;
-        _borderColorLine[overlayLine] = borderColor;
-        if (overlayLine > 0)
+        if (overlayLine == 0)
         {
-            _borderColorLine[overlayLine - 1] = borderColor;
+            _isInterruptDecided = false;
         }
 
-        int destRow = overlayLine * OverlayWidth;
-        int mode = _videoMode & 0x03;
-        if (mode == 0)
+        Span<int> pixels = _scratch.AsSpan(overlayLine * OverlayWidth, OverlayWidth);
+        pixels.Clear();
+        _borders[overlayLine] = BorderKind.None;
+        if (overlayLine < _screenHeight)
         {
-            Array.Clear(_graphics, destRow, OverlayWidth); // mode 0 => fully transparent line
+            if ((_scrollY & 0x80) != 0 && (overlayLine < CharSize || overlayLine > _screenHeight - CharSize))
+            {
+                _borders[overlayLine] = BorderKind.Full; // there are no collisions here
+            }
+            else
+            {
+                RenderPicture(pixels, overlayLine);
+                if ((_scrollX & 0x80) != 0)
+                {
+                    _borders[overlayLine] = BorderKind.Sides;
+                }
+            }
+
+            DrawBorder(overlayLine);
+        }
+
+        // The card sees a write to the TVC port $00 one line ahead of a write to its own registers. The previous line gets
+        // the colour as well, so that the wide border lines up with the TVC's own border.
+        if (_isBorderColorFromTvc && overlayLine > 0)
+        {
+            DrawBorder(overlayLine - 1);
+        }
+
+        if (overlayLine >= _screenHeight - 1 && !_isInterruptDecided)
+        {
+            _isInterruptDecided = true;
+            if (((_spCollision & _spIrqMask) | (_bgCollision & _bgIrqMask)) != 0)
+            {
+                _setInterrupt?.Invoke(true);
+            }
+        }
+    }
+
+    private void RenderPicture(Span<int> pixels, int overlayLine)
+    {
+        Array.Clear(_spriteCover);
+        Array.Clear(_background);
+        int spriteCollisions = DrawSprites(pixels, overlayLine, foreground: false);
+
+        // Scrolling moves the picture right and down. What comes in is empty, and there are no collisions in the lines above.
+        int sourceLine = overlayLine - (_scrollY & 0x07);
+        if (_videoMode == 0 || sourceLine < 0)
+        {
+            _bgCollision = 0;
+        }
+        else if (_videoMode == 1)
+        {
+            RenderText2ColorLine(pixels, sourceLine);
+        }
+        else if (_videoMode == 2)
+        {
+            RenderText16ColorLine(pixels, sourceLine);
+        }
+        else
+        {
+            RenderBitmapLine(pixels, sourceLine);
+        }
+
+        spriteCollisions |= DrawSprites(pixels, overlayLine, foreground: true);
+        _spCollision |= spriteCollisions;
+        if ((_scrollX & 0x80) != 0)
+        {
+            Array.Clear(_background, SpriteOriginX, CharSize);
+            Array.Clear(_background, SpriteOriginX + OverlayWidth - CharSize, CharSize);
+        }
+
+        _bgCollision |= FindBackgroundCollisions(overlayLine);
+    }
+
+    private void DrawBorder(int overlayLine)
+    {
+        if (_borders[overlayLine] == BorderKind.None)
+        {
             return;
         }
 
-        byte[] fastRam = _memory.FastRam;
-        int scrollX = _scrollX & 0x07;
-        int scrollY = _scrollY & 0x07;
-        int srcY = (((overlayLine - scrollY) % OverlayHeight) + OverlayHeight) % OverlayHeight;
-
-        Array.Clear(_lineBuffer, 0, OverlayWidth);
-        switch (mode)
+        Span<int> pixels = _scratch.AsSpan(overlayLine * OverlayWidth, OverlayWidth);
+        int color = _palette[_borderColor];
+        if (_borders[overlayLine] == BorderKind.Full)
         {
-            case 1:
-                RenderText2ColorLine(fastRam, srcY);
-                break;
-            case 2:
-                RenderText16ColorLine(fastRam, srcY);
-                break;
-            case 3:
-                RenderBitmapLine(fastRam, srcY);
-                break;
+            pixels.Fill(color);
         }
-
-        for (int ox = 0; ox < OverlayWidth; ox++)
+        else
         {
-            // Increasing scroll shifts the picture right, matching a coarse (whole-character) shift of
-            // screen RAM to the left, so fine + coarse scrolling stay continuous in the same direction.
-            int srcX = (((ox - scrollX) % OverlayWidth) + OverlayWidth) % OverlayWidth;
-            _graphics[destRow + ox] = _lineBuffer[srcX];
+            pixels[..CharSize].Fill(color);
+            pixels[^CharSize..].Fill(color);
         }
-    }
-
-    /// <summary>
-    /// Detects, for the current frame, which sprites overlap another sprite (sprite-sprite) and which
-    /// overlap a non-transparent graphics pixel (sprite-background), independent of the sprite
-    /// foreground/background flags. Detected bits accumulate into the collision registers until read.
-    /// </summary>
-    private void ComputeCollisions()
-    {
-        byte[] fastRam = _memory.FastRam;
-        Array.Fill(_spriteCover, (byte)0xFF); // 0xFF = no sprite covers this pixel yet
-        int spNow = 0;
-        int bgNow = 0;
-
-        for (int sprite = 0; sprite < SpriteCount; sprite++)
-        {
-            if ((_enableMask & (1 << sprite)) == 0)
-            {
-                continue;
-            }
-
-            int screenX = _spriteX[sprite] - SpriteOriginX;
-            int screenY = _spriteY[sprite] - SpriteOriginY;
-            bool sixteenColor = (_colormodeMask & (1 << sprite)) != 0;
-            int imageAddress = (_spriteBase * SpriteBaseUnit) + (_spritePhase[sprite] * (sixteenColor ? Sprite16ColorBytes : Sprite2ColorBytes));
-
-            for (int py = 0; py < SpritePixelHeight; py++)
-            {
-                int oy = screenY + py;
-                if ((uint)oy >= OverlayHeight)
-                {
-                    continue;
-                }
-
-                for (int px = 0; px < SpritePixelWidth; px++)
-                {
-                    int ox = screenX + px;
-                    if ((uint)ox >= OverlayWidth || !SpritePixelOpaque(fastRam, imageAddress, sixteenColor, px, py))
-                    {
-                        continue;
-                    }
-
-                    int p = (oy * OverlayWidth) + ox;
-                    byte owner = _spriteCover[p];
-                    if (owner != 0xFF)
-                    {
-                        spNow |= (1 << sprite) | (1 << owner);
-                    }
-
-                    _spriteCover[p] = (byte)sprite;
-
-                    // Background collision tests the finished graphics layer (scroll already baked in;
-                    // sprite fg/bg is ignored).
-                    if ((_graphics[p] & unchecked((int)0xff000000)) != 0)
-                    {
-                        bgNow |= 1 << sprite;
-                    }
-                }
-            }
-        }
-
-        _spCollision |= spNow;
-        _bgCollision |= bgNow;
-        UpdateInterruptLine();
-    }
-
-    private static bool SpritePixelOpaque(byte[] fastRam, int imageAddress, bool sixteenColor, int px, int py)
-    {
-        if (sixteenColor)
-        {
-            return ReadNibble(fastRam, imageAddress + (py * 12), px) != TransparentColor;
-        }
-
-        int data = ReadByte(fastRam, imageAddress + (py * 3) + (px >> 3));
-        return ((data >> (7 - (px & 7))) & 1) != 0;
     }
 
     private byte ReadCollisionLow(ref int collision)
     {
         byte value = (byte)(collision & 0xFF);
         collision = 0; // reading the low byte clears the whole 16-bit register
-        UpdateInterruptLine();
+        _setInterrupt?.Invoke(false);
         return value;
     }
 
-    private void UpdateInterruptLine()
+    /// <param name="x">The position in the picture before it is scrolled.</param>
+    /// <param name="isBackground">Whether a sprite collides with the pixel.</param>
+    private void DrawGraphicsPixel(Span<int> pixels, int x, int color, bool isBackground)
     {
-        bool active = ((_spCollision & _spIrqMask) | (_bgCollision & _bgIrqMask)) != 0;
-        _setInterrupt?.Invoke(active);
+        x += _scrollX & 0x07;
+        _background[SpriteOriginX + x] = isBackground;
+        if (color != 0 && x < OverlayWidth)
+        {
+            pixels[x] = color;
+        }
     }
 
-    /// <summary>Renders one 16-colour bitmap row (source line <paramref name="srcY"/>) into the line buffer.</summary>
-    private void RenderBitmapLine(byte[] fastRam, int srcY)
+    /// <summary>Renders one 16-colour bitmap row.</summary>
+    private void RenderBitmapLine(Span<int> pixels, int sourceLine)
     {
-        int rowAddress = ((_bitmapBase & 0x03) * 0x8000) + (srcY * BitmapRowBytes);
+        int rowAddress = DisplayBitmapBaseAddress + (sourceLine * BitmapRowBytes);
         for (int x = 0; x < OverlayWidth; x++)
         {
-            int nibble = ReadNibble(fastRam, rowAddress, x);
-            if (nibble != TransparentColor)
-            {
-                _lineBuffer[x] = _palette[nibble];
-            }
+            int nibble = ReadNibble(_memory.Ram, rowAddress, x);
+
+            // The firmware takes the colour itself for "drawn": black is not a collision, but transparent is.
+            DrawGraphicsPixel(pixels, x, nibble == TransparentColor ? 0 : _palette[nibble], isBackground: nibble != 0);
         }
     }
 
-    /// <summary>Renders one 2-colour text row (source line <paramref name="srcY"/>) into the line buffer.</summary>
-    private void RenderText2ColorLine(byte[] fastRam, int srcY)
+    /// <summary>Renders one 2-colour text row.</summary>
+    private void RenderText2ColorLine(Span<int> pixels, int sourceLine)
     {
-        int screenBase = (_screenBase & 0x7F) * 0x400;
-        int colorBase = (_colorBase & 0x7F) * 0x400;
-        int fontBase = (_fontBase & 0x3F) * 0x800;
-        int cy = srcY / CharSize;
-        int ry = srcY % CharSize;
-
-        for (int cx = 0; cx < TextColumns; cx++)
+        byte[] ram = _memory.Ram;
+        int fontBase = (_fontBase * 0x800) + (sourceLine % CharSize);
+        int firstCell = sourceLine / CharSize * TextColumns;
+        for (int x = 0; x < OverlayWidth; x++)
         {
-            int cell = (cy * TextColumns) + cx;
-            int code = ReadByte(fastRam, screenBase + cell);
-            int color = _palette[ReadByte(fastRam, colorBase + cell) & 0x0F];
-            byte rowBits = (byte)ReadByte(fastRam, fontBase + (code * 8) + ry);
-            int destX = cx * CharSize;
-            for (int rx = 0; rx < CharSize; rx++)
-            {
-                if (((rowBits >> (7 - rx)) & 1) != 0) // MSBit = leftmost pixel
-                {
-                    _lineBuffer[destX + rx] = color;
-                }
-            }
+            int cell = firstCell + (x / CharSize);
+            int code = ReadByte(ram, ScreenRamBaseAddress + cell);
+            int bits = ReadByte(ram, fontBase + (code * CharSize));
+            int column = x % CharSize;
+            bool isDrawn = (bits & (0x80 >> column)) != 0;
+
+            // The firmware mixes up the left and right half of a character when it looks for collisions.
+            bool isBackground = (bits & (0x80 >> (column ^ 4))) != 0;
+            DrawGraphicsPixel(pixels, x, isDrawn ? _palette[ReadByte(ram, ColorRamBaseAddress + cell) & 0x0F] : 0, isBackground);
         }
     }
 
-    /// <summary>Renders one 16-colour text row (source line <paramref name="srcY"/>) into the line buffer.</summary>
-    private void RenderText16ColorLine(byte[] fastRam, int srcY)
+    /// <summary>Renders one 16-colour text row.</summary>
+    private void RenderText16ColorLine(Span<int> pixels, int sourceLine)
     {
-        int screenBase = (_screenBase & 0x7F) * 0x400;
-        int fontBase = (_fontBase & 0x3F) * 0x800;
-        int cy = srcY / CharSize;
-        int ry = srcY % CharSize;
-
-        for (int cx = 0; cx < TextColumns; cx++)
+        byte[] ram = _memory.Ram;
+        int fontBase = ((_fontBase * 0x800) & 0x1E000) + (sourceLine % CharSize * 4); // 4 bytes per row, 8 rows
+        int firstCell = sourceLine / CharSize * TextColumns;
+        for (int x = 0; x < OverlayWidth; x++)
         {
-            int cell = (cy * TextColumns) + cx;
-            int code = ReadByte(fastRam, screenBase + cell);
-            int rowAddress = fontBase + (code * 32) + (ry * 4); // 4 bytes/row * 8 rows
-            int destX = cx * CharSize;
-            for (int rx = 0; rx < CharSize; rx++)
-            {
-                int nibble = ReadNibble(fastRam, rowAddress, rx);
-                if (nibble != TransparentColor)
-                {
-                    _lineBuffer[destX + rx] = _palette[nibble];
-                }
-            }
-        }
-    }
-
-    /// <summary>
-    /// Draws the wide scroll border over everything at the screen edges. Enabled per axis by bit 7 of
-    /// the scroll registers; the doc specifies one character (8 px) on each affected side.
-    /// </summary>
-    private void DrawWideBorder(int[] target)
-    {
-        // Side (left/right) border is per-line: a demo can enable it on just some lines (the scroller
-        // enables it on its band to frame the row and hide the fine-scroll wrap at the edges).
-        for (int oy = 0; oy < OverlayHeight; oy++)
-        {
-            if (!_borderSideLine[oy])
-            {
-                continue;
-            }
-
-            int row = oy * OverlayWidth;
-            int border = _borderColorLine[oy];
-            for (int i = 0; i < CharSize; i++)
-            {
-                target[row + i] = border;
-                target[row + (OverlayWidth - 1 - i)] = border;
-            }
-        }
-
-        // Top/bottom border is a whole-frame effect from the current scroll-Y bit 7.
-        if ((_scrollY & 0x80) != 0)
-        {
-            int border = _palette[_borderColor & 0x0F];
-            for (int i = 0; i < CharSize; i++)
-            {
-                int topRow = i * OverlayWidth;
-                int bottomRow = (OverlayHeight - 1 - i) * OverlayWidth;
-                for (int ox = 0; ox < OverlayWidth; ox++)
-                {
-                    target[topRow + ox] = border;
-                    target[bottomRow + ox] = border;
-                }
-            }
+            int code = ReadByte(ram, ScreenRamBaseAddress + firstCell + (x / CharSize));
+            int nibble = ReadNibble(ram, fontBase + (code * 32), x % CharSize);
+            bool isDrawn = nibble != TransparentColor;
+            DrawGraphicsPixel(pixels, x, isDrawn ? _palette[nibble] : 0, isDrawn);
         }
     }
 
@@ -655,96 +560,95 @@ internal sealed class Tvc256kVideo : IPortableTvcVideoOverlay, IPortableTvcState
         return (x & 1) == 0 ? (data >> 4) : (data & 0x0F);
     }
 
-    private void DrawSprites(int[] target, bool foreground)
+    /// <summary>Draws the sprites of one layer. Higher-numbered sprites are on top.</summary>
+    /// <returns>The sprites that touch another one, on the screen or beside it.</returns>
+    private int DrawSprites(Span<int> pixels, int overlayLine, bool foreground)
     {
-        byte[] fastRam = _memory.FastRam;
-
-        // Lowest index first so higher-numbered sprites draw on top within this layer.
+        int collisions = 0;
         for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
             int bit = 1 << sprite;
-            if ((_enableMask & bit) == 0)
+            if (((_foregroundMask & bit) != 0) != foreground || !TryGetSpriteRow(sprite, overlayLine, out int rowAddress))
             {
                 continue;
             }
 
-            if (((_foregroundMask & bit) != 0) != foreground)
+            for (int px = 0; px < SpritePixelWidth; px++)
             {
-                continue;
-            }
+                int color = GetSpritePixel(sprite, rowAddress, px);
+                if (color == 0)
+                {
+                    continue;
+                }
 
-            DrawSprite(target, fastRam, sprite);
+                int x = _spriteX[sprite] + px;
+                if (_spriteCover[x] != 0)
+                {
+                    collisions |= _spriteCover[x] | bit;
+                }
+
+                _spriteCover[x] |= (ushort)bit;
+                x -= SpriteOriginX;
+                if ((uint)x < OverlayWidth)
+                {
+                    pixels[x] = color;
+                }
+            }
         }
+
+        return collisions;
     }
 
-    private void DrawSprite(int[] target, byte[] fastRam, int sprite)
+    private int FindBackgroundCollisions(int overlayLine)
     {
-        int screenX = _spriteX[sprite] - SpriteOriginX;
-        int screenY = _spriteY[sprite] - SpriteOriginY;
-        bool sixteenColor = (_colormodeMask & (1 << sprite)) != 0;
-        int phase = _spritePhase[sprite];
-        int baseAddress = _spriteBase * SpriteBaseUnit;
-        int imageAddress = baseAddress + (phase * (sixteenColor ? Sprite16ColorBytes : Sprite2ColorBytes));
-        int twoColor = _palette[_spriteColor[sprite] & 0x0F];
-
-        for (int py = 0; py < SpritePixelHeight; py++)
+        int collisions = 0;
+        for (int sprite = 0; sprite < SpriteCount; sprite++)
         {
-            int oy = screenY + py;
-            if ((uint)oy >= OverlayHeight)
+            if (!TryGetSpriteRow(sprite, overlayLine, out int rowAddress))
             {
                 continue;
             }
 
-            int destRow = oy * OverlayWidth;
-            if (sixteenColor)
+            for (int px = 0; px < SpritePixelWidth; px++)
             {
-                int rowAddress = imageAddress + (py * 12); // 12 bytes/row (24 px * 4 bits)
-                for (int px = 0; px < SpritePixelWidth; px++)
+                if (_background[_spriteX[sprite] + px] && GetSpritePixel(sprite, rowAddress, px) != 0)
                 {
-                    int ox = screenX + px;
-                    if ((uint)ox >= OverlayWidth)
-                    {
-                        continue;
-                    }
-
-                    int byteAddress = rowAddress + (px >> 1);
-                    byte data = (uint)byteAddress < (uint)fastRam.Length ? fastRam[byteAddress] : (byte)0;
-                    int nibble = (px & 1) == 0 ? (data >> 4) : (data & 0x0F);
-                    if (nibble != TransparentColor)
-                    {
-                        target[destRow + ox] = _palette[nibble];
-                    }
-                }
-            }
-            else
-            {
-                int rowAddress = imageAddress + (py * 3); // 3 bytes/row (24 px * 1 bit)
-                for (int px = 0; px < SpritePixelWidth; px++)
-                {
-                    int ox = screenX + px;
-                    if ((uint)ox >= OverlayWidth)
-                    {
-                        continue;
-                    }
-
-                    int byteAddress = rowAddress + (px >> 3);
-                    byte data = (uint)byteAddress < (uint)fastRam.Length ? fastRam[byteAddress] : (byte)0;
-                    // MSBit is the leftmost pixel.
-                    if (((data >> (7 - (px & 7))) & 1) != 0)
-                    {
-                        target[destRow + ox] = twoColor;
-                    }
+                    collisions |= 1 << sprite;
+                    break;
                 }
             }
         }
+
+        return collisions;
+    }
+
+    /// <summary>Finds the image data of a sprite for a line. There is none if the sprite is off or elsewhere.</summary>
+    private bool TryGetSpriteRow(int sprite, int overlayLine, out int address)
+    {
+        int row = overlayLine + SpriteOriginY - _spriteY[sprite];
+        bool isSixteenColor = (_colormodeMask & (1 << sprite)) != 0;
+        address = (_spriteBase * SpriteBaseUnit) +
+            (_spritePhase[sprite] * (isSixteenColor ? Sprite16ColorBytes : Sprite2ColorBytes)) + (row * (isSixteenColor ? 12 : 3));
+
+        return (_enableMask & (1 << sprite)) != 0 && row is >= 0 and < SpritePixelHeight && _spriteX[sprite] < SpriteOriginX + OverlayWidth;
+    }
+
+    /// <returns>The colour, or 0 for a transparent pixel.</returns>
+    private int GetSpritePixel(int sprite, int rowAddress, int px)
+    {
+        if ((_colormodeMask & (1 << sprite)) != 0)
+        {
+            int nibble = ReadNibble(_memory.Ram, rowAddress, px);
+
+            return nibble == TransparentColor ? 0 : _palette[nibble];
+        }
+
+        int data = ReadByte(_memory.Ram, rowAddress + (px >> 3));
+
+        return (data & (0x80 >> (px & 7))) != 0 ? _palette[_spriteColor[sprite] & 0x0F] : 0; // MSBit = leftmost pixel
     }
 
     private static byte ReadSpriteBit(int mask, int sprite) => (byte)((mask >> sprite) & 1);
-
-    private static void WriteSpriteBit(ref int mask, int sprite, byte value)
-    {
-        mask = WithSpriteBit(mask, sprite, value);
-    }
 
     private static int WithSpriteBit(int mask, int sprite, byte value)
     {

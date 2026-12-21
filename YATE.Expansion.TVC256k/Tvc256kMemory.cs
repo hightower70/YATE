@@ -4,65 +4,74 @@ using YATE.Core.Emulation.States;
 namespace YATE.Expansion.TVC256k;
 
 /// <summary>
-/// TVC256k++ memory expansion (milestone M1).
-///
-/// Provides two banked RAM areas mapped into the TVC's U2 (<c>$8000-$BFFF</c>) and U3
-/// (<c>$C000-$FFFF</c>) pages:
-///  - 256 KB "fast" RAM  — 16 pages of 16 KB, selected by <see cref="Tvc256kRegisters.REG_MEMORY_P2"/>/P3.
-///  - 8 MB "slow" PSRAM  — 512 pages of 16 KB, selected by the MAP_8M_* register pairs.
-///
-/// Writing <c>$FF</c> to a P2/P3 register disables the expansion for that page, so the TVC sees
-/// its own internal RAM again (the Core handler is detached). Power-on defaults map fast pages
-/// 4 and 5, so even a 32 KB machine looks like a 64 KB machine after boot.
+/// The memory of the card, in the pages U2 ($8000-$BFFF) and U3 ($C000-$FFFF) of the TVC:
+/// <list type="bullet">
+/// <item>256 KB of fast RAM, 16 pages of 16 KB, selected by <see cref="Tvc256kRegisters.REG_MEMORY_P2"/>/P3.</item>
+/// <item>8 MB of slow PSRAM, 512 pages of 16 KB, selected by the MAP_8M_* register pairs.</item>
+/// </list>
+/// $FF in a P2/P3 register gives the TVC its own RAM back.
+/// <para>
+/// The TVC cannot reach the PSRAM directly. The card has two more pages of fast RAM, 16 for U2 and 17 for U3. It copies the
+/// selected PSRAM page into them, and back when another PSRAM page is selected. Until then the PSRAM has the old content.
+/// </para>
 /// </summary>
 internal sealed class Tvc256kMemory : IPortableTvcState
 {
-    private const int PageSize = 16 * 1024;          // 0x4000
-    private const int FastRamPageCount = 16;         // 256 KB
-    private const int PsramPageCount = 512;          // 8 MB
+    public const int PageSize = 16 * 1024;
+    public const int FastRamSize = FastRamPageCount * PageSize;
+    public const int PsramSize = PsramPageCount * PageSize;
+
+    private const int FastRamPageCount = 16;
+    private const int PsramPageCount = 512;
     private const int PsramSizeInMb = 8;
+    private const int NoPage = 0xffff;
+    private const byte Disabled = 0xff;
 
-    private const byte DisabledSelector = 0xFF;
-    private const byte PsramReadbackP2 = 0x10;
-    private const byte PsramReadbackP3 = 0x11;
-
-    private enum PageMode
+    /// <summary>What the TVC sees at $8000 or $C000.</summary>
+    private sealed class Window(byte powerOnPage, byte psramWindowPage)
     {
-        FastRam,
-        Psram,
-        Disabled
+        public byte Page;
+        public int PsramPage = NoPage;
+        public int NextPsramPage;
+        public bool IsAttached;
+
+        public byte PowerOnPage => powerOnPage;
+        public byte PsramWindowPage => psramWindowPage;
     }
 
-    private sealed class PageState
-    {
-        public PageMode Mode = PageMode.FastRam;
-        public int FastPage;
-        public int PsramPage;
-        public bool HandlerInstalled;
-    }
-
-    private readonly byte[] _fastRam = new byte[FastRamPageCount * PageSize];
-    private readonly byte[] _psram = new byte[PsramPageCount * PageSize];
-
-    private readonly PageState _u2 = new() { FastPage = 4 };
-    private readonly PageState _u3 = new() { FastPage = 5 };
+    private readonly byte[] _ram = new byte[(FastRamPageCount + 2) * PageSize];
+    private readonly byte[] _psram = new byte[PsramSize];
+    private readonly Window _u2 = new(4, 16);
+    private readonly Window _u3 = new(5, 17);
 
     private PortableTvcMemory? _memory;
 
-    /// <summary>The first 64 KB of fast RAM holds the graphics data consumed by later milestones.</summary>
-    public byte[] FastRam => _fastRam;
+    /// <summary>The fast RAM and after it the two pages for the PSRAM.</summary>
+    public byte[] Ram => _ram;
 
     public byte[] Psram => _psram;
 
     public void RegisterInto(Tvc256kRegisterFile registers)
     {
-        registers.Map(Tvc256kRegisters.REG_MEMORY_P2, ReadP2, WriteP2);
-        registers.Map(Tvc256kRegisters.REG_MEMORY_P3, ReadP3, WriteP3);
-        registers.Map(Tvc256kRegisters.REG_MEMORY_MAP_8M_P2_LOW, ReadP2PsramLow, WriteP2PsramLow);
-        registers.Map(Tvc256kRegisters.REG_MEMORY_MAP_8M_P2_HIGH, ReadP2PsramHigh, WriteP2PsramHigh);
-        registers.Map(Tvc256kRegisters.REG_MEMORY_MAP_8M_P3_LOW, ReadP3PsramLow, WriteP3PsramLow);
-        registers.Map(Tvc256kRegisters.REG_MEMORY_MAP_8M_P3_HIGH, ReadP3PsramHigh, WriteP3PsramHigh);
+        MapWindow(_u2, Tvc256kRegisters.REG_MEMORY_P2, Tvc256kRegisters.REG_MEMORY_MAP_8M_P2_LOW, Tvc256kRegisters.REG_MEMORY_MAP_8M_P2_HIGH);
+        MapWindow(_u3, Tvc256kRegisters.REG_MEMORY_P3, Tvc256kRegisters.REG_MEMORY_MAP_8M_P3_LOW, Tvc256kRegisters.REG_MEMORY_MAP_8M_P3_HIGH);
         registers.MapReadOnly(Tvc256kRegisters.REG_MEMORY_PSRAM_SIZE_IN_MB, static _ => PsramSizeInMb);
+
+        void MapWindow(Window window, byte page, byte psramLow, byte psramHigh)
+        {
+            registers.Map(page, _ => window.Page, (_, value) =>
+            {
+                window.Page = value == Disabled ? Disabled : (byte)(value & 0x0f);
+                UpdateHandlers();
+            });
+            registers.Map(psramLow, _ => (byte)window.PsramPage, (_, value) =>
+            {
+                window.NextPsramPage = (window.NextPsramPage & 0x100) | value;
+                MapPsram(window);
+            });
+            registers.Map(
+                psramHigh, _ => (byte)(window.PsramPage >> 8), (_, value) => window.NextPsramPage = (window.NextPsramPage & 0xff) | ((value & 1) << 8));
+        }
     }
 
     /// <summary>Human-readable description of the current U2 ($8000-$BFFF) mapping.</summary>
@@ -71,80 +80,29 @@ internal sealed class Tvc256kMemory : IPortableTvcState
     /// <summary>Human-readable description of the current U3 ($C000-$FFFF) mapping.</summary>
     public string DescribeU3() => Describe(_u3);
 
-    private static string Describe(PageState state)
-    {
-        return state.Mode switch
-        {
-            PageMode.Disabled => "TVC RAM",
-            PageMode.Psram => $"PSRAM page {state.PsramPage}",
-            _ => $"fast page {state.FastPage}"
-        };
-    }
+    private static string Describe(Window window) =>
+        window.Page == Disabled ? "TVC RAM"
+        : window.Page == window.PsramWindowPage ? $"PSRAM page {window.PsramPage}"
+        : $"fast page {window.Page}";
 
     /// <summary>
-    /// Reads a byte at a TVC address in the U2 ($8000-$BFFF) or U3 ($C000-$FFFF) window, following
-    /// the currently mapped fast/PSRAM page. Used to fetch REG_FUNCTION_EXECUTE parameters that the
-    /// TVC places in mapped card RAM.
+    /// Where the parameters of a function are in <see cref="Ram"/>, or -1 if there is no memory of the card in that window.
+    /// The parameters may go on in the next page of the card, which is not what the TVC sees after the window.
     /// </summary>
-    public byte ReadMappedByte(int tvcAddress)
+    public int GetParameterAddress(byte parameterStart)
     {
-        if (tvcAddress >= 0x8000 && tvcAddress < 0xC000)
-        {
-            return ReadMappedPage(_u2, tvcAddress - 0x8000);
-        }
+        byte page = (parameterStart < 0x80 ? _u2 : _u3).Page;
 
-        if (tvcAddress >= 0xC000 && tvcAddress <= 0xFFFF)
-        {
-            return ReadMappedPage(_u3, tvcAddress - 0xC000);
-        }
-
-        return 0xff;
-    }
-
-    private byte ReadMappedPage(PageState state, int offset)
-    {
-        return state.Mode switch
-        {
-            PageMode.Psram => _psram[(state.PsramPage * PageSize) + offset],
-            PageMode.FastRam => _fastRam[(state.FastPage * PageSize) + offset],
-            _ => 0xff
-        };
-    }
-
-    /// <summary>Writes a byte to the U2/U3-mapped page (symmetric to <see cref="ReadMappedByte"/>).</summary>
-    public void WriteMappedByte(int tvcAddress, byte value)
-    {
-        if (tvcAddress >= 0x8000 && tvcAddress < 0xC000)
-        {
-            WriteMappedPage(_u2, tvcAddress - 0x8000, value);
-        }
-        else if (tvcAddress >= 0xC000 && tvcAddress <= 0xFFFF)
-        {
-            WriteMappedPage(_u3, tvcAddress - 0xC000, value);
-        }
-    }
-
-    private void WriteMappedPage(PageState state, int offset, byte value)
-    {
-        switch (state.Mode)
-        {
-            case PageMode.Psram:
-                _psram[(state.PsramPage * PageSize) + offset] = value;
-                break;
-            case PageMode.FastRam:
-                _fastRam[(state.FastPage * PageSize) + offset] = value;
-                break;
-        }
+        return page == Disabled ? -1 : (page * PageSize) + ((parameterStart & 0x7f) * 128);
     }
 
     /// <summary>Installs the U2/U3 memory handlers into the Core according to the current state.</summary>
     public void Attach(PortableTvcMemory memory)
     {
         _memory = memory;
-        _u2.HandlerInstalled = false;
-        _u3.HandlerInstalled = false;
-        UpdateU2Handler();
-        UpdateU3Handler();
+        _u2.IsAttached = false;
+        _u3.IsAttached = false;
+        UpdateHandlers();
     }
 
     public void Detach()
@@ -152,41 +110,42 @@ internal sealed class Tvc256kMemory : IPortableTvcState
         _memory?.SetU2UserMemoryHandler(null, null);
         _memory?.SetU3UserMemoryHandler(null, null);
         _memory = null;
-        _u2.HandlerInstalled = false;
-        _u3.HandlerInstalled = false;
     }
 
-    /// <summary>
-    /// Restores the power-on paging: U2 = fast page 4, U3 = fast page 5 (so the machine is 64 KB), and
-    /// re-syncs the Core handlers. RAM contents are left intact (the TVC re-initialises its own RAM on
-    /// reset, and PSRAM survives like the real card's).
-    /// </summary>
-    public void Reset()
+    /// <summary>The state after power-on: the pages 4 and 5 are in use, so that even a 32 KB machine has 64 KB.</summary>
+    public void PowerOn()
     {
-        _u2.Mode = PageMode.FastRam;
-        _u2.FastPage = 4;
-        _u2.PsramPage = 0;
-        _u3.Mode = PageMode.FastRam;
-        _u3.FastPage = 5;
-        _u3.PsramPage = 0;
-        UpdateU2Handler();
-        UpdateU3Handler();
+        Array.Clear(_ram);
+        Array.Clear(_psram);
+        foreach (Window window in new[] { _u2, _u3 })
+        {
+            window.Page = window.PowerOnPage;
+            window.PsramPage = NoPage;
+            window.NextPsramPage = 0;
+        }
+
+        UpdateHandlers();
     }
 
     /// <summary>Of the 8 MB of PSRAM, the state holds only the pages in use.</summary>
     public void SyncState(StateArchive archive)
     {
-        foreach (PageState state in new[] { _u2, _u3 })
+        foreach (Window window in new[] { _u2, _u3 })
         {
-            state.Mode = archive.Sync(state.Mode);
-            archive.Sync(ref state.FastPage, 0, FastRamPageCount - 1);
-            archive.Sync(ref state.PsramPage, 0, PsramPageCount - 1);
+            archive.Sync(ref window.Page);
+            archive.Sync(ref window.PsramPage, 0, NoPage);
+            archive.Sync(ref window.NextPsramPage, 0, PsramPageCount - 1);
+            if ((window.Page >= FastRamPageCount && window.Page != window.PsramWindowPage && window.Page != Disabled) ||
+                (window.PsramPage >= PsramPageCount && window.PsramPage != NoPage))
+            {
+                throw new InvalidDataException("The saved state has a memory page that the TVC256k++ does not have.");
+            }
         }
 
-        archive.Sync(_fastRam);
+        archive.Sync(_ram);
         for (int i = 0; i < PsramPageCount; i++)
         {
-            Span<byte> page = _psram.AsSpan(i * PageSize, PageSize);
+            Span<byte> page = GetPsramPage(i);
             if (archive.Sync(!archive.IsLoading && page.ContainsAnyExcept((byte)0)))
             {
                 archive.Sync(page);
@@ -199,143 +158,52 @@ internal sealed class Tvc256kMemory : IPortableTvcState
 
         if (archive.IsLoading)
         {
-            UpdateU2Handler();
-            UpdateU3Handler();
+            UpdateHandlers();
         }
     }
 
-    // --- U2 registers ---
-
-    private byte ReadP2(byte register) => ReadPageSelector(_u2, PsramReadbackP2);
-
-    private void WriteP2(byte register, byte value)
+    private void MapPsram(Window window)
     {
-        WritePageSelector(_u2, value);
-        UpdateU2Handler();
-    }
-
-    private byte ReadP2PsramLow(byte register) => (byte)(_u2.PsramPage & 0xff);
-
-    private void WriteP2PsramLow(byte register, byte value)
-    {
-        _u2.PsramPage = (_u2.PsramPage & 0x100) | value;
-        _u2.Mode = PageMode.Psram;
-        UpdateU2Handler();
-    }
-
-    private byte ReadP2PsramHigh(byte register) => (byte)((_u2.PsramPage >> 8) & 0x01);
-
-    private void WriteP2PsramHigh(byte register, byte value)
-    {
-        // Writing the high byte does not start paging; only the low bit is significant.
-        _u2.PsramPage = (_u2.PsramPage & 0xff) | ((value & 0x01) << 8);
-    }
-
-    // --- U3 registers ---
-
-    private byte ReadP3(byte register) => ReadPageSelector(_u3, PsramReadbackP3);
-
-    private void WriteP3(byte register, byte value)
-    {
-        WritePageSelector(_u3, value);
-        UpdateU3Handler();
-    }
-
-    private byte ReadP3PsramLow(byte register) => (byte)(_u3.PsramPage & 0xff);
-
-    private void WriteP3PsramLow(byte register, byte value)
-    {
-        _u3.PsramPage = (_u3.PsramPage & 0x100) | value;
-        _u3.Mode = PageMode.Psram;
-        UpdateU3Handler();
-    }
-
-    private byte ReadP3PsramHigh(byte register) => (byte)((_u3.PsramPage >> 8) & 0x01);
-
-    private void WriteP3PsramHigh(byte register, byte value)
-    {
-        _u3.PsramPage = (_u3.PsramPage & 0xff) | ((value & 0x01) << 8);
-    }
-
-    // --- shared selector helpers ---
-
-    private static byte ReadPageSelector(PageState state, byte psramReadback)
-    {
-        return state.Mode switch
+        if (window.PsramPage != window.NextPsramPage)
         {
-            PageMode.Disabled => DisabledSelector,
-            PageMode.Psram => psramReadback,
-            _ => (byte)state.FastPage
-        };
-    }
+            Span<byte> copy = _ram.AsSpan(window.PsramWindowPage * PageSize, PageSize);
+            if (window.PsramPage != NoPage)
+            {
+                copy.CopyTo(GetPsramPage(window.PsramPage));
+            }
 
-    private static void WritePageSelector(PageState state, byte value)
-    {
-        if (value == DisabledSelector)
-        {
-            state.Mode = PageMode.Disabled;
+            GetPsramPage(window.NextPsramPage).CopyTo(copy);
+            window.PsramPage = window.NextPsramPage;
         }
-        else
-        {
-            state.Mode = PageMode.FastRam;
-            state.FastPage = value & 0x0f;
-        }
+
+        window.Page = window.PsramWindowPage;
+        UpdateHandlers();
     }
 
-    // --- Core handler installation ---
+    private Span<byte> GetPsramPage(int page) => _psram.AsSpan(page * PageSize, PageSize);
 
-    private void UpdateU2Handler()
+    private void UpdateHandlers()
     {
-        bool shouldInstall = _u2.Mode != PageMode.Disabled;
-        if (shouldInstall == _u2.HandlerInstalled)
+        if (_memory is null)
         {
             return;
         }
 
-        _u2.HandlerInstalled = shouldInstall;
-        _memory?.SetU2UserMemoryHandler(
-            shouldInstall ? ReadU2 : null,
-            shouldInstall ? WriteU2 : null);
-    }
-
-    private void UpdateU3Handler()
-    {
-        bool shouldInstall = _u3.Mode != PageMode.Disabled;
-        if (shouldInstall == _u3.HandlerInstalled)
+        if (_u2.IsAttached != (_u2.Page != Disabled))
         {
-            return;
+            _u2.IsAttached = !_u2.IsAttached;
+            _memory.SetU2UserMemoryHandler(_u2.IsAttached ? ReadU2 : null, _u2.IsAttached ? WriteU2 : null);
         }
 
-        _u3.HandlerInstalled = shouldInstall;
-        _memory?.SetU3UserMemoryHandler(
-            shouldInstall ? ReadU3 : null,
-            shouldInstall ? WriteU3 : null);
-    }
-
-    private byte ReadU2(ushort pageAddress) => ReadPage(_u2, pageAddress);
-
-    private void WriteU2(ushort pageAddress, byte data) => WritePage(_u2, pageAddress, data);
-
-    private byte ReadU3(ushort pageAddress) => ReadPage(_u3, pageAddress);
-
-    private void WriteU3(ushort pageAddress, byte data) => WritePage(_u3, pageAddress, data);
-
-    private byte ReadPage(PageState state, ushort pageAddress)
-    {
-        return state.Mode == PageMode.Psram
-            ? _psram[(state.PsramPage * PageSize) + pageAddress]
-            : _fastRam[(state.FastPage * PageSize) + pageAddress];
-    }
-
-    private void WritePage(PageState state, ushort pageAddress, byte data)
-    {
-        if (state.Mode == PageMode.Psram)
+        if (_u3.IsAttached != (_u3.Page != Disabled))
         {
-            _psram[(state.PsramPage * PageSize) + pageAddress] = data;
-        }
-        else
-        {
-            _fastRam[(state.FastPage * PageSize) + pageAddress] = data;
+            _u3.IsAttached = !_u3.IsAttached;
+            _memory.SetU3UserMemoryHandler(_u3.IsAttached ? ReadU3 : null, _u3.IsAttached ? WriteU3 : null);
         }
     }
+
+    private byte ReadU2(ushort pageAddress) => _ram[(_u2.Page * PageSize) + pageAddress];
+    private void WriteU2(ushort pageAddress, byte data) => _ram[(_u2.Page * PageSize) + pageAddress] = data;
+    private byte ReadU3(ushort pageAddress) => _ram[(_u3.Page * PageSize) + pageAddress];
+    private void WriteU3(ushort pageAddress, byte data) => _ram[(_u3.Page * PageSize) + pageAddress] = data;
 }

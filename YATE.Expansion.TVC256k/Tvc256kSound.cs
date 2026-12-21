@@ -47,8 +47,20 @@ internal sealed class Tvc256kSound : IPortableTvcState
         _core = null;
     }
 
-    /// <summary>Silences the SID and clears all its registers, as at power-on.</summary>
+    /// <summary>Silences the SID: no volume, and all voices are released. The other registers stay.</summary>
     public void Reset()
+    {
+        const int volume = 24;
+        AdvanceAudio(); // render the pre-reset sound up to now
+        _sid.WriteRegister(volume, 0);
+        foreach (int control in (int[])[4, 11, 18])
+        {
+            _sid.WriteRegister(control, (byte)(_sid.ReadRegister(control) & 0xFE));
+        }
+    }
+
+    /// <summary>Clears all registers.</summary>
+    public void PowerOn()
     {
         AdvanceAudio(); // render the pre-reset sound up to now, then clear the chip
         _sid.Reset();

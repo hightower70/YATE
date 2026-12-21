@@ -4,10 +4,11 @@ using YATE.AvaloniaExpansion;
 namespace YATE.Expansion.TVC256k;
 
 /// <summary>
-/// An open file of a drive that is in memory. A file that is being written gets into the drive when it is closed.
+/// An open file of a drive that is in memory. A file that is being written gets into the drive when it is closed or flushed.
 /// </summary>
 internal sealed class Tvc256kMemoryStream : MemoryStream
 {
+    private readonly IExpansionFileSystem? _drive;
     private bool _isClosed;
 
     /// <summary>Opens a file for reading.</summary>
@@ -16,23 +17,26 @@ internal sealed class Tvc256kMemoryStream : MemoryStream
     {
     }
 
-    /// <summary>Creates a file.</summary>
-    /// <param name="drive">Null if the disk image it belongs to is not mounted any more.</param>
-    public Tvc256kMemoryStream(IExpansionFileSystem? drive, string path)
+    /// <summary>Opens a file for writing.</summary>
+    /// <param name="content">What it contains now.</param>
+    public Tvc256kMemoryStream(IExpansionFileSystem drive, string path, ReadOnlySpan<byte> content)
     {
-        Drive = drive;
+        _drive = drive;
         FilePath = path;
+        Write(content);
+        Position = 0;
     }
 
-    public IExpansionFileSystem? Drive { get; }
     public string FilePath { get; } = "";
+
+    public override void Flush() => _drive?.WriteAllBytes(FilePath, ToArray());
 
     protected override void Dispose(bool disposing)
     {
         if (disposing && !_isClosed)
         {
             _isClosed = true;
-            Drive?.WriteAllBytes(FilePath, ToArray());
+            Flush();
         }
 
         base.Dispose(disposing);

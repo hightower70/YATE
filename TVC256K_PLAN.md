@@ -5,6 +5,11 @@ Emulation plan for the **TVC256k++** expansion card (author: Vass Sándor, doc d
 CPU-emulated; it is **functionally re-implemented in C#**, exactly like the NanoSD
 `ArduinoCPU` co-processor. See [[nanosd-avalonia-port]] for the pattern this follows.
 
+**Status 2026-12-21:** the card follows the author's firmware v0.25 (github.com/dikdom/TVC256kplusplus,
+commit `3f3c82ba1`), and the embedded ROM is from the same version. Where this plan differs from it, the
+firmware is right. Not emulated: folders in a mounted `.dsk` image, the content of the RAM drive as seen
+through the slow RAM, and its size limit.
+
 ---
 
 ## 1. Architecture & how it maps onto YATE.Core

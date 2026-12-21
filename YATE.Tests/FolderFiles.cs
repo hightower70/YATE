@@ -42,6 +42,28 @@ internal sealed class FolderFiles : IExpansionFileSystem, IExpansionHostServices
     public string ContentsHash =>
         string.Join(' ', Contents.Select(file => $"{file.Key}:{file.Value.Length}:{TvcTestMachine.Hash<byte>(file.Value)}"));
 
+    /// <summary>A FAT12 disk with 720 KB, no files, and a pattern in the unused sectors.</summary>
+    public static byte[] CreateDisk()
+    {
+        byte[] disk = new byte[737280];
+        new byte[] // the boot sector
+        {
+            0xeb, 0x3c, 0x90, 0x4d, 0x53, 0x44, 0x4f, 0x53, 0x35, 0x2e, 0x30,
+            0x00, 0x02, 0x02, 0x01, 0x00, 0x02, 0x70, 0x00, 0xa0, 0x05, 0xf9, 0x03, 0x00, 0x09, 0x00, 0x02, 0x00
+        }.CopyTo(disk, 0);
+        for (int fat = 0; fat < 2; fat++)
+        {
+            new byte[] { 0xf9, 0xff, 0xff }.CopyTo(disk, 512 * (1 + 3 * fat));
+        }
+
+        for (int i = 14 * 512; i < disk.Length; i++)
+        {
+            disk[i] = (byte)(i * 7 + i / 512);
+        }
+
+        return disk;
+    }
+
     public FolderFiles Copy()
     {
         var copy = new FolderFiles();

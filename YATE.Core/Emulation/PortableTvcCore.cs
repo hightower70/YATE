@@ -106,7 +106,9 @@ public sealed class PortableTvcCore : IPortableTvcState
     public ulong TotalTStates => Cpu.TotalTState;
     public ulong FrameTStates => CpuClock / FramesPerSecond;
 
-    public void Reset()
+    public void Reset() => Reset(isPowerOn: false);
+
+    private void Reset(bool isPowerOn)
     {
         Cpu.Reset();
         Ports.Reset();
@@ -115,7 +117,15 @@ public sealed class PortableTvcCore : IPortableTvcState
         Video.Reset();
         Sound.Reset();
         Tape.Reset();
-        CardSlots.Reset();
+        if (isPowerOn)
+        {
+            CardSlots.ColdReset();
+        }
+        else
+        {
+            CardSlots.Reset();
+        }
+
         Diagnostics.Reset();
         _nextScanlineTargetTState = Cpu.TotalTState;
         _frameActive = false;
@@ -127,7 +137,7 @@ public sealed class PortableTvcCore : IPortableTvcState
     {
         Memory.Clear();
         Memory.ResetPaging();
-        Reset();
+        Reset(isPowerOn: true);
     }
 
     /// <summary>True when the CPU is between two instructions, not after a prefix byte (CB, DD, ED, FD).</summary>

@@ -50,10 +50,9 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory, I
     public int RomBank => _romBank;
 
     /// <summary>
-    /// Invoked on <see cref="Reset"/> so the expansion can restore its subsystems (video, sound,
-    /// memory, graphics, files) to their power-on state. Set by the owning expansion.
+    /// Invoked on a reset, with true for power-on. Set by the owning expansion.
     /// </summary>
-    public Action? OnReset { get; set; }
+    public Action<bool>? OnReset { get; set; }
 
     public ReadOnlySpan<byte> Rom => _rom;
     public int PageCount => _rom.Length / RomBankSize;
@@ -84,12 +83,12 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory, I
 
     public void PortRead(ushort address, ref byte data)
     {
-        data = _registers.PortRead(address & 0x0f);
+        data = _registers.PortRead(address & 0x07);
     }
 
     public void PortWrite(ushort address, byte data)
     {
-        _registers.PortWrite(address & 0x0f, data);
+        _registers.PortWrite(address & 0x07, data);
     }
 
     public void PeriodicCallback(ulong cpuTStates)
@@ -97,13 +96,21 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory, I
         // not needed for the memory milestone
     }
 
-    public void Reset()
+    public void Reset() => Reset(isPowerOn: false);
+
+    public void ColdReset() => Reset(isPowerOn: true);
+
+    private void Reset(bool isPowerOn)
     {
-        // Bring the whole card back to its power-on state: the port register selection, the IO ROM
-        // bank, and (via OnReset) every subsystem's registers and buffers.
+        // The TVC looks for the ROM of the card at start, so it always gets the bank that has the header.
         _registers.ResetContexts();
         _romBank = 0;
-        OnReset?.Invoke();
+        if (isPowerOn)
+        {
+            Array.Clear(_ioRam);
+        }
+
+        OnReset?.Invoke(isPowerOn);
     }
 
     public void SyncState(StateArchive archive)
@@ -123,11 +130,13 @@ internal sealed class Tvc256kCard : IPortableTvcCard, IPortableTvcPagedMemory, I
 
     private void WriteRomPage(byte register, byte value)
     {
-        // Only the low bit selects the bank; the upper 7 bits are zeroed once the (real) paging
-        // completes. On hardware the switch is delayed like PSRAM, but the firmware always writes
+        // On hardware the switch is delayed like PSRAM, but the firmware always writes
         // then polls this register for the new value, and the bank-switch trampoline is byte
         // identical in both banks, so switching instantly here is functionally equivalent.
-        _romBank = value & 0x01;
+        if (value < 2)
+        {
+            _romBank = value;
+        }
     }
 
     private static byte[] LoadRom(string romFileName, IExpansionFileSystem fileSystem)

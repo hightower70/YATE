@@ -14,8 +14,9 @@ namespace YATE.Expansion.TVC256k;
 /// </summary>
 internal sealed class Tvc256kMouse : IPortableTvcState
 {
-    // $D5 layout: bits 7-6 = integer part, bits 4-0 = 1/32 fractional part. Default 0x10 => 0.5x.
+    // $D5 is a multiplier in 1/32 units: $10 => 0.5x, $20 => 1x. Bit 7 is not used.
     public const byte DefaultSpeed = 0x10;
+    private const byte SpeedMask = 0x7F;
 
     private readonly object _sync = new();
     private readonly Tvc256kUsbModeState _usbMode;
@@ -48,7 +49,7 @@ internal sealed class Tvc256kMouse : IPortableTvcState
     {
         lock (_sync)
         {
-            _speed = speed;
+            _speed = (byte)(speed & SpeedMask);
         }
     }
 
@@ -150,6 +151,7 @@ internal sealed class Tvc256kMouse : IPortableTvcState
     private void WriteSpeed(byte value)
     {
         bool changed;
+        value &= SpeedMask;
         lock (_sync)
         {
             changed = _speed != value;
@@ -183,12 +185,7 @@ internal sealed class Tvc256kMouse : IPortableTvcState
         return (byte)(sbyte)whole;
     }
 
-    private static double SpeedMultiplier(byte speed)
-    {
-        int integerPart = (speed >> 6) & 0x03;
-        int fractionPart = speed & 0x1F;
-        return integerPart + (fractionPart / 32.0);
-    }
+    private static double SpeedMultiplier(byte speed) => speed / 32.0;
 
     private static byte MapButtons(PortableTvcDisplayMouseButtons buttons)
     {

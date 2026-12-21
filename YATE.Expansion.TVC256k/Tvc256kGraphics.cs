@@ -4,18 +4,18 @@ using YATE.Core.Emulation.States;
 namespace YATE.Expansion.TVC256k;
 
 /// <summary>
-/// The card's $C0 REG_FUNCTION_EXECUTE 2D drawing primitives (clear, pen/dot, line, rectangle,
-/// fill, multi-line, flood fill, ellipse). Ported from the reference firmware (tvc-routines.c). The
-/// functions read their parameters from the mapped U2/U3 param buffer and plot into the target bitmap
-/// in fast RAM (the displayed bitmap when $C7 = 0xFF, else $C7 * 0x8000). Pixels are 4-bit IRGB, high
-/// nibble = left; colour 8 is transparent.
+/// The card's $C0 REG_FUNCTION_EXECUTE functions for drawing, text, memory and calculations, as in firmware v0.25
+/// (tvc-routines.c by dikdom, MIT licence), including what looks odd there. The functions read their parameters from the
+/// memory of the card and plot into the target bitmap in fast RAM (the displayed bitmap when $C7 = 0xFF, else
+/// $C7 * 0x8000). Pixels are 4-bit IRGB, high nibble = left; colour 8 is transparent.
 /// </summary>
 internal sealed class Tvc256kGraphics : IPortableTvcState
 {
     private const int ScreenWidth = 256;
-    private const int ScreenMaxY = 240;
     private const int RowBytes = ScreenWidth / 2; // 128
     private const byte TransparentPair = 0x88;     // two transparent (colour 8) pixels
+    private const byte TransparentColor = 0x08;
+    private const int TextBaseMask = 0xFFFF;       // most text functions reach only the first 64 KB
 
     private readonly Tvc256kMemory _memory;
     private readonly Tvc256kVideo _video;
@@ -50,11 +50,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     public void RegisterInto(Tvc256kRegisterFile registers)
     {
-        registers.Map(Tvc256kRegisters.REG_FUNCTION_BITMAP_BASE, _ => _functionBitmapBase, (_, value) => _functionBitmapBase = value);
+        registers.Map(Tvc256kRegisters.REG_FUNCTION_BITMAP_BASE, _ => _functionBitmapBase, (_, value) => _functionBitmapBase = value == 0xFF ? value : (byte)(value & 0x03));
     }
 
-    /// <summary>Restores the drawing engine to its power-on state (pen/text cursor, colours, target).</summary>
-    public void Reset()
+    private int ScreenHeight => _video.ScreenHeight;
+
+    public void PowerOn()
     {
         _penColor = 0;
         _functionBitmapBase = 0xFF;
@@ -81,7 +82,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     /// <summary>
     /// Executes a graphics function code if it is one this engine owns. Returns false for codes it
     /// does not handle (so the file-system function path can try them). <paramref name="paramBase"/>
-    /// is the TVC address of the mapped parameter buffer.
+    /// is the address of the parameters in <see cref="Tvc256kMemory.Ram"/>.
     /// </summary>
     public bool TryExecute(byte code, int paramBase, out byte result)
     {
@@ -105,7 +106,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             case 14: result = MemoryMoveToSlow(paramBase); return true;
             case 16: result = ReplacePixelColor(paramBase); return true;
             case 17: result = MemoryMoveChunksFromBlock(paramBase); return true;
-            case 18: result = MemoryMoveChunks(paramBase); return true;
+            case 18: result = MemoryMoveChunks(paramBase, sourceIncrementOffset: 10); return true;
             case 19: result = MirrorSpritePhase(paramBase); return true;
             case 20: Zx7Decompress(paramBase); return true;
             case 21: GetPenColor(paramBase); return true;
@@ -121,7 +122,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             case 31: result = Ellipse(paramBase, fill: true); return true;
             case 32: CopyImageBlock(paramBase); return true;
             case 33: CopySubImage(paramBase); return true;
-            default: return false; // 34-36 (PSRAM drive) are handled by the file system
+            case 37: result = Tvc256kMathExpression.Evaluate(_memory, paramBase); return true;
+            case 38: FillTriangle(paramBase); return true;
+            case 39: FillRectangleTwoColors(paramBase); return true;
+            case 40: result = FloodFillTwoColors(paramBase); return true;
+            case 41: result = MemoryMoveChunks(paramBase, sourceIncrementOffset: 12); return true;
+            default: return false; // 15 and 34-36 (PSRAM drive) are handled by the file system
         }
     }
 
@@ -129,12 +135,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     {
         _targetBase = _functionBitmapBase == 0xFF
             ? _video.DisplayBitmapBaseAddress
-            : (_functionBitmapBase & 0x1F) * 0x8000;
+            : _functionBitmapBase * 0x8000;
     }
 
     // --- Parameter access ---
 
-    private byte Param(int paramBase, int offset) => _memory.ReadMappedByte(paramBase + offset);
+    private byte Param(int paramBase, int offset) => SourceByte(_memory.Ram, paramBase + offset);
 
     private short ParamWord(int paramBase, int offset)
     {
@@ -155,7 +161,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     private (byte[] Array, int Base) ResolveSource(int sourceAddress)
     {
         bool psram = (sourceAddress & 0x800000) != 0;
-        return (psram ? _memory.Psram : _memory.FastRam, sourceAddress & 0x7FFFFF);
+        return (psram ? _memory.Psram : _memory.Ram, sourceAddress & 0x7FFFFF);
     }
 
     private static byte SourceByte(byte[] source, int address)
@@ -165,14 +171,11 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     // --- Pixel plotting (into fast RAM) ---
 
-    private void SetPixel(int x, int y, byte color)
+    private void SetPixel(int x, int y, int color)
     {
-        if ((uint)x >= ScreenWidth)
-        {
-            return;
-        }
-
-        byte[] fastRam = _memory.FastRam;
+        x = (byte)x;
+        y = (byte)y;
+        byte[] fastRam = _memory.Ram;
         int offset = _targetBase + (y * RowBytes) + (x >> 1);
         if ((uint)offset >= (uint)fastRam.Length)
         {
@@ -186,7 +189,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private byte GetPixel(int x, int y)
     {
-        byte[] fastRam = _memory.FastRam;
+        byte[] fastRam = _memory.Ram;
         int offset = _targetBase + (y * RowBytes) + (x >> 1);
         if ((uint)offset >= (uint)fastRam.Length)
         {
@@ -202,23 +205,19 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     private void ClearBitmap()
     {
         RefreshTargetBase();
-        byte[] fastRam = _memory.FastRam;
-        int length = Math.Min(RowBytes * ScreenMaxY, fastRam.Length - _targetBase);
-        if (length > 0)
-        {
-            Array.Fill(fastRam, TransparentPair, _targetBase, length);
-        }
+        byte[] fastRam = _memory.Ram;
+        FillFast(fastRam, _targetBase, RowBytes * ScreenHeight, TransparentPair);
     }
 
     private void SetPenColor(int paramBase) => _penColor = (byte)(Param(paramBase, 0) & 0x0F);
 
-    private void GetPenColor(int paramBase) => _memory.WriteMappedByte(paramBase, _penColor);
+    private void GetPenColor(int paramBase) => WriteFast(_memory.Ram, paramBase, _penColor);
 
     private byte SetDotColor(int paramBase)
     {
         int x = Param(paramBase, 0);
         int y = Param(paramBase, 1);
-        if (y >= ScreenMaxY)
+        if (y >= ScreenHeight)
         {
             return 1;
         }
@@ -232,13 +231,13 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     {
         int x = Param(paramBase, 0);
         int y = Param(paramBase, 1);
-        if (y >= ScreenMaxY)
+        if (y >= ScreenHeight)
         {
             return 1;
         }
 
         RefreshTargetBase();
-        _memory.WriteMappedByte(paramBase, GetPixel(x, y));
+        WriteFast(_memory.Ram, paramBase, GetPixel(x, y));
         return 0;
     }
 
@@ -255,22 +254,149 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int w = Param(paramBase, 4);
         int h = Param(paramBase, 5);
         RefreshTargetBase();
-        DrawLineImpl(x, y, x + w, y);
+        DrawEdge(y);
         DrawLineImpl(x + w, y, x + w, y + h);
-        DrawLineImpl(x + w, y + h, x, y + h);
+        DrawEdge(y + h);
         DrawLineImpl(x, y + h, x, y);
+
+        void DrawEdge(int edgeY)
+        {
+            if (edgeY >= 0 && edgeY < ScreenHeight)
+            {
+                DrawHorizontalLine(Math.Max(0, x), Math.Min(x + w, ScreenWidth - 1), edgeY, BothPixels(_penColor));
+            }
+        }
     }
 
     private void FillRectangle(int paramBase)
     {
+        (int x, int y, int w, int h) = GetClippedRectangle(paramBase);
+        RefreshTargetBase();
+        for (int i = y; i < y + h; i++) // the last line of the screen is never filled
+        {
+            DrawHorizontalLine(x, x + w, i, BothPixels(_penColor));
+        }
+    }
+
+    /// <summary>Function 39: a chequered rectangle with an outline in the pen colour.</summary>
+    private void FillRectangleTwoColors(int paramBase)
+    {
+        (int x, int y, int w, int h) = GetClippedRectangle(paramBase);
+        byte colors = Param(paramBase, 6);
+        RefreshTargetBase();
+        for (int i = y; i <= y + h; i++)
+        {
+            DrawTwoColorLine(x, x + w, i, colors);
+        }
+
+        if (_penColor != TransparentColor)
+        {
+            DrawRectangle(paramBase);
+        }
+    }
+
+    /// <summary>The part of a rectangle on the screen. Width and height are bytes, which overflow when all of it is off the screen.</summary>
+    private (int X, int Y, int W, int H) GetClippedRectangle(int paramBase)
+    {
         int x = ParamWord(paramBase, 0);
         int y = ParamWord(paramBase, 2);
-        int w = Param(paramBase, 4);
-        int h = Param(paramBase, 5);
-        RefreshTargetBase();
-        for (int i = y; i < y + h; i++)
+        byte w = Param(paramBase, 4);
+        byte h = Param(paramBase, 5);
+        if (x is < -255 or > 255 || y < -255 || y >= ScreenHeight || w == 0 || h == 0)
         {
-            DrawLineImpl(x, i, x + w, i);
+            return (0, 0, 0, 0);
+        }
+
+        if (x < 0)
+        {
+            w = (byte)(w + x);
+            x = 0;
+        }
+
+        if (y < 0)
+        {
+            h = (byte)(h + y);
+            y = 0;
+        }
+
+        return (x, y, Math.Min((int)w, ScreenWidth - 1 - x), Math.Min((int)h, ScreenHeight - 1 - y));
+    }
+
+    /// <summary>
+    /// Function 38: a chequered triangle with an outline in the pen colour. If the corners do not go round in the visible
+    /// direction, it is the back of something and is not drawn.
+    /// </summary>
+    private void FillTriangle(int paramBase)
+    {
+        int x1 = ParamWord(paramBase, 0);
+        int y1 = ParamWord(paramBase, 2);
+        int x2 = ParamWord(paramBase, 4);
+        int y2 = ParamWord(paramBase, 6);
+        int x3 = ParamWord(paramBase, 8);
+        int y3 = ParamWord(paramBase, 10);
+        byte colors = Param(paramBase, 12);
+        const int height = Tvc256kVideo.OverlayHeight; // whatever is set in $A9
+        if (((x2 - x1) * (y3 - y1)) - ((y2 - y1) * (x3 - x1)) > 0)
+        {
+            return;
+        }
+
+        RefreshTargetBase();
+        if (y1 > y2)
+        {
+            (x1, y1, x2, y2) = (x2, y2, x1, y1);
+        }
+
+        if (y1 > y3)
+        {
+            (x1, y1, x3, y3) = (x3, y3, x1, y1);
+        }
+
+        if (y2 > y3)
+        {
+            (x2, y2, x3, y3) = (x3, y3, x2, y2);
+        }
+
+        if (y3 < 0 || y1 >= height || y1 == y3)
+        {
+            return;
+        }
+
+        int longStep = ((x3 - x1) << 16) / (y3 - y1); // the edge from the top to the bottom, 16 bits are the fraction
+        if (y2 > y1 && y2 > 0)
+        {
+            Fill(y1, Math.Min(y2, height), x1 << 16, x1 << 16, ((x2 - x1) << 16) / (y2 - y1));
+        }
+
+        if (y3 > y2 && y2 < height && y3 > 0)
+        {
+            Fill(y2, Math.Min(y3, height - 1) + 1, (x1 << 16) + (longStep * (y2 - y1)), x2 << 16, ((x3 - x2) << 16) / (y3 - y2));
+        }
+
+        if (_penColor != TransparentColor)
+        {
+            DrawLineImpl(x1, y1, x2, y2);
+            DrawLineImpl(x2, y2, x3, y3);
+            DrawLineImpl(x3, y3, x1, y1);
+        }
+
+        void Fill(int startY, int endY, int longX, int shortX, int shortStep)
+        {
+            if (startY < 0)
+            {
+                longX -= longStep * startY;
+                shortX -= shortStep * startY;
+                startY = 0;
+            }
+
+            for (int y = startY; y < endY; y++)
+            {
+                int from = Math.Clamp(longX >> 16, 0, ScreenWidth - 1);
+                int to = Math.Clamp(shortX >> 16, 0, ScreenWidth - 1);
+                DrawTwoColorLine(Math.Min(from, to), Math.Max(from, to), y, colors);
+                longX += longStep;
+                shortX += shortStep;
+            }
         }
     }
 
@@ -297,8 +423,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private void DrawLineImpl(int x1, int y1, int x2, int y2)
     {
-        // Bresenham. set_dotc_impl truncates coordinates to a byte, so wrap x/y to 0-255 as the
-        // firmware does.
+        // Bresenham. What is off the screen is left out.
         int dx = Math.Abs(x2 - x1);
         int dy = Math.Abs(y2 - y1);
         int sx = x1 < x2 ? 1 : -1;
@@ -307,7 +432,11 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
         while (true)
         {
-            SetPixel(x1 & 0xFF, y1 & 0xFF, _penColor);
+            if (x1 >= 0 && x1 < ScreenWidth && y1 >= 0 && y1 < ScreenHeight)
+            {
+                SetPixel(x1, y1, _penColor);
+            }
+
             if (x1 == x2 && y1 == y2)
             {
                 break;
@@ -328,29 +457,72 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         }
     }
 
-    private byte FloodFill(int paramBase)
+    private static byte BothPixels(int color) => (byte)((color << 4) | color);
+
+    /// <summary>A line of the pattern of the two-colour functions: the colours change places from line to line.</summary>
+    private void DrawTwoColorLine(int x1, int x2, int y, byte colors) =>
+        DrawHorizontalLine(x1, x2, y, (y & 1) == 0 ? colors : (byte)((colors << 4) | (colors >> 4)));
+
+    /// <param name="colors">The colours of the even (high nibble) and of the odd pixels.</param>
+    private void DrawHorizontalLine(int x1, int x2, int y, byte colors)
+    {
+        if (x1 % 2 != 0)
+        {
+            SetPixel(x1, y, colors & 0x0F);
+            x1++;
+        }
+
+        if (x2 % 2 == 0)
+        {
+            SetPixel(x2, y, colors >> 4);
+            x2--;
+        }
+
+        if (x2 > x1)
+        {
+            FillFast(_memory.Ram, _targetBase + (y * RowBytes) + (x1 >> 1), (x2 - x1 + 1) >> 1, colors);
+        }
+    }
+
+    private byte FloodFill(int paramBase) => FloodFill(paramBase, _penColor, BothPixels(_penColor));
+
+    private byte FloodFillTwoColors(int paramBase)
+    {
+        byte colors = Param(paramBase, 2);
+
+        return FloodFill(paramBase, colors & 0x0F, colors);
+    }
+
+    private byte FloodFill(int paramBase, int fillColor, byte colors)
     {
         int startX = Param(paramBase, 0);
         int startY = Param(paramBase, 1);
-        if (startY >= ScreenMaxY)
+        if (startY >= ScreenHeight)
         {
             return 1;
         }
 
         RefreshTargetBase();
         byte targetColor = GetPixel(startX, startY);
-        if (targetColor == _penColor)
+        if (targetColor == fillColor)
         {
             return 0;
         }
 
-        const int stackCapacity = 4096;
+        // With the colour of the area as the other colour, the card never stops.
+        const int stackCapacity = 1024;
+        const int maxSteps = 1_000_000;
         var stack = new (int X, int Y)[stackCapacity];
         int sp = 0;
         stack[sp++] = (startX, startY);
 
-        while (sp > 0)
+        for (int steps = 0; sp > 0; steps++)
         {
+            if (steps == maxSteps)
+            {
+                return 2;
+            }
+
             (int x, int y) = stack[--sp];
 
             int leftX = x;
@@ -369,17 +541,14 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
             rightX--;
 
-            for (int i = leftX; i <= rightX; i++)
+            if (rightX >= leftX)
             {
-                SetPixel(i, y, _penColor);
+                DrawTwoColorLine(leftX, rightX, y, colors);
             }
 
-            if (!ScanSeed(stack, ref sp, stackCapacity, leftX, rightX, y - 1, targetColor, y > 0))
-            {
-                return 2;
-            }
-
-            if (!ScanSeed(stack, ref sp, stackCapacity, leftX, rightX, y + 1, targetColor, y < ScreenMaxY - 1))
+            // The card goes one line too far down.
+            if ((y > 0 && !ScanSeed(stack, ref sp, leftX, rightX, y - 1, targetColor)) ||
+                (y < ScreenHeight && !ScanSeed(stack, ref sp, leftX, rightX, y + 1, targetColor)))
             {
                 return 2;
             }
@@ -388,13 +557,8 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         return 0;
     }
 
-    private bool ScanSeed((int X, int Y)[] stack, ref int sp, int capacity, int leftX, int rightX, int y, byte targetColor, bool enabled)
+    private bool ScanSeed((int X, int Y)[] stack, ref int sp, int leftX, int rightX, int y, byte targetColor)
     {
-        if (!enabled)
-        {
-            return true;
-        }
-
         bool inSegment = false;
         for (int i = leftX; i <= rightX; i++)
         {
@@ -402,7 +566,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             {
                 if (!inSegment)
                 {
-                    if (sp >= capacity)
+                    if (sp >= stack.Length)
                     {
                         return false;
                     }
@@ -482,7 +646,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
     {
         if (fill)
         {
-            if (xc - x > ScreenWidth || xc + x < 0 || yc - y > ScreenMaxY || yc + y < 0)
+            if (xc - x > ScreenWidth || xc + x < 0 || yc - y > ScreenHeight || yc + y < 0)
             {
                 return;
             }
@@ -490,9 +654,9 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             int leftX = Math.Max(xc - x, 0);
             int rightX = Math.Min(xc + x, ScreenWidth - 1);
             int topY = yc >= y ? yc - y : 0;
-            int bottomY = yc + y < ScreenMaxY ? yc + y : ScreenMaxY - 1;
-            DrawLineImpl(leftX, topY, rightX, topY);
-            DrawLineImpl(leftX, bottomY, rightX, bottomY);
+            int bottomY = yc + y < ScreenHeight ? yc + y : ScreenHeight - 1;
+            DrawHorizontalLine(leftX, rightX, topY, BothPixels(_penColor));
+            DrawHorizontalLine(leftX, rightX, bottomY, BothPixels(_penColor));
             return;
         }
 
@@ -504,7 +668,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private void PlotEllipsePixel(int x, int y)
     {
-        if (x >= 0 && x < ScreenWidth && y >= 0 && y < ScreenMaxY)
+        if (x >= 0 && x < ScreenWidth && y >= 0 && y < ScreenHeight)
         {
             SetPixel(x, y, _penColor);
         }
@@ -521,8 +685,8 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int colorFrom = Param(paramBase, 6) & 0x0F;
         int colorTo = Param(paramBase, 7) & 0x0F;
 
-        byte[] fastRam = _memory.FastRam;
-        if (startAddress + length > fastRam.Length)
+        byte[] fastRam = _memory.Ram;
+        if (startAddress + length > Tvc256kMemory.FastRamSize)
         {
             return 1;
         }
@@ -567,7 +731,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int rowBytes = ((width - 1) >> 1) + 1;
         for (int y = Math.Max(0, -destY); y < height; y++)
         {
-            if (destY + y >= ScreenMaxY)
+            if (destY + y >= ScreenHeight)
             {
                 break;
             }
@@ -625,7 +789,7 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
                 continue;
             }
 
-            if (destY + dy >= ScreenMaxY)
+            if (destY + dy >= ScreenHeight)
             {
                 break;
             }
@@ -665,12 +829,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     // --- Text functions ($C0 fns 0, 2-10) ---
 
-    private int TextRowCount => ScreenMaxY / 8;
+    private int TextRowCount => ScreenHeight / 8;
 
     private void ClearTextScreen()
     {
-        byte[] ram = _memory.FastRam;
-        int count = TextColumns * TextRowCount;
+        byte[] ram = _memory.Ram;
+        int count = TextColumns * ScreenHeight / 8;
         FillFast(ram, _video.ScreenRamBaseAddress, count, 0x20); // space
         FillFast(ram, _video.ColorRamBaseAddress, count, _textColor);
         _textPosX = 0;
@@ -679,10 +843,10 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private void PrintCharScreenCode(byte ch)
     {
-        byte[] ram = _memory.FastRam;
+        byte[] ram = _memory.Ram;
         int cell = (_textPosY * TextColumns) + _textPosX;
-        WriteFast(ram, _video.ScreenRamBaseAddress + cell, ch);
-        WriteFast(ram, _video.ColorRamBaseAddress + cell, _textColor);
+        WriteFast(ram, (_video.ScreenRamBaseAddress & TextBaseMask) + cell, ch);
+        WriteFast(ram, (_video.ColorRamBaseAddress & TextBaseMask) + cell, _textColor);
         _textPosX++;
         if (_textPosX >= TextColumns)
         {
@@ -698,11 +862,11 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private void ScrollTextUp()
     {
-        byte[] ram = _memory.FastRam;
+        byte[] ram = _memory.Ram;
         int rows = TextRowCount;
         int lastRow = (rows - 1) * TextColumns;
-        ScrollRegion(ram, _video.ScreenRamBaseAddress, rows, lastRow, 0x20);
-        ScrollRegion(ram, _video.ColorRamBaseAddress, rows, lastRow, _textColor);
+        ScrollRegion(ram, _video.ScreenRamBaseAddress & TextBaseMask, rows, lastRow, 0x20);
+        ScrollRegion(ram, _video.ColorRamBaseAddress & TextBaseMask, rows, lastRow, _textColor);
     }
 
     private static void ScrollRegion(byte[] ram, int baseAddress, int rows, int lastRow, byte fill)
@@ -748,11 +912,29 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         }
     }
 
-    private void PrintStringAscii(int paramBase)
+    /// <summary>Switches to an empty text screen with white text.</summary>
+    /// <returns>The video mode until now.</returns>
+    public byte ShowTextScreen()
+    {
+        byte videoMode = _video.VideoMode;
+        _textColor = 0x0F;
+        ClearTextScreen();
+        _video.VideoMode = 1;
+
+        return videoMode;
+    }
+
+    public void SetVideoMode(byte value) => _video.VideoMode = value;
+
+    public void PrintAscii(string text) => PrintStringAscii(i => i < text.Length ? (byte)text[i] : (byte)0);
+
+    private void PrintStringAscii(int paramBase) => PrintStringAscii(i => Param(paramBase, i));
+
+    private void PrintStringAscii(Func<int, byte> getCharacter)
     {
         for (int i = 0; ; i++)
         {
-            byte ch = Param(paramBase, i);
+            byte ch = getCharacter(i);
             if (ch == 0)
             {
                 break;
@@ -862,14 +1044,14 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         }
     }
 
-    private void GetTextColor(int paramBase) => _memory.WriteMappedByte(paramBase, _textColor);
+    private void GetTextColor(int paramBase) => WriteFast(_memory.Ram, paramBase, _textColor);
 
     private void SetTextColor(int paramBase) => _textColor = (byte)(Param(paramBase, 0) & 0x0F);
 
     private void GetXy(int paramBase)
     {
-        _memory.WriteMappedByte(paramBase, (byte)_textPosX);
-        _memory.WriteMappedByte(paramBase + 1, (byte)_textPosY);
+        WriteFast(_memory.Ram, paramBase, (byte)_textPosX);
+        WriteFast(_memory.Ram, paramBase + 1, (byte)_textPosY);
     }
 
     private void SetXy(int paramBase)
@@ -905,13 +1087,13 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             return 1;
         }
 
-        if (source + length >= 16384 || destination + length >= 16384)
+        if (source + length > Tvc256kMemory.PageSize || destination + length > Tvc256kMemory.PageSize)
         {
             return 2;
         }
 
-        byte[] ram = _memory.FastRam;
-        SafeCopy(ram, (memoryBlock * 16384) + source, ram, (memoryBlock * 16384) + destination, length);
+        byte[] ram = _memory.Ram;
+        SafeCopy(ram, (memoryBlock * Tvc256kMemory.PageSize) + source, ram, (memoryBlock * Tvc256kMemory.PageSize) + destination, length);
         return 0;
     }
 
@@ -920,12 +1102,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int destination = Param24(paramBase, 0);
         int source = Param24(paramBase, 3);
         int length = Param24(paramBase, 6);
-        if (source + length >= 256 * 1024 || destination + length >= 256 * 1024)
+        if (source + length > Tvc256kMemory.FastRamSize || destination + length > Tvc256kMemory.FastRamSize)
         {
             return 1;
         }
 
-        SafeCopy(_memory.FastRam, source, _memory.FastRam, destination, length);
+        SafeCopy(_memory.Ram, source, _memory.Ram, destination, length);
         return 0;
     }
 
@@ -934,12 +1116,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int destination = Param24(paramBase, 0);
         int source = Param24(paramBase, 3);
         int length = Param24(paramBase, 6);
-        if (source + length >= 8192 * 1024 || destination + length >= 256 * 1024)
+        if (source + length > Tvc256kMemory.PsramSize || destination + length > Tvc256kMemory.FastRamSize)
         {
             return 1;
         }
 
-        SafeCopy(_memory.Psram, source, _memory.FastRam, destination, length);
+        SafeCopy(_memory.Psram, source, _memory.Ram, destination, length);
         return 0;
     }
 
@@ -948,13 +1130,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         int destination = Param24(paramBase, 0);
         int source = Param24(paramBase, 3);
         int length = Param24(paramBase, 6);
-        if (source + length >= 256 * 1024 || destination + length >= 8192 * 1024)
+        if (source + length > Tvc256kMemory.FastRamSize || destination + length > Tvc256kMemory.PsramSize)
         {
             return 1;
         }
 
-        // The doc defines this as fast -> slow (the reference C copies the wrong direction).
-        SafeCopy(_memory.FastRam, source, _memory.Psram, destination, length);
+        SafeCopy(_memory.Ram, source, _memory.Psram, destination, length);
         return 0;
     }
 
@@ -972,21 +1153,21 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
             return 1;
         }
 
-        if (((long)chunkSize * count) + destination > 256 * 1024)
+        if (destination + chunkSize + ((long)(count - 1) * increment) > Tvc256kMemory.FastRamSize)
         {
             return 2;
         }
 
         long sourceEnd = source + ((long)chunkSize * count);
-        if ((sourceInPsram && sourceEnd > 8192 * 1024) || (!sourceInPsram && sourceEnd > 256 * 1024))
+        if ((sourceInPsram && sourceEnd > Tvc256kMemory.PsramSize) || (!sourceInPsram && sourceEnd > Tvc256kMemory.FastRamSize))
         {
             return 3;
         }
 
-        byte[] sourceArray = sourceInPsram ? _memory.Psram : _memory.FastRam;
+        byte[] sourceArray = sourceInPsram ? _memory.Psram : _memory.Ram;
         for (int i = 0; i < count; i++)
         {
-            SafeCopy(sourceArray, source, _memory.FastRam, destination, chunkSize);
+            SafeCopy(sourceArray, source, _memory.Ram, destination, chunkSize);
             destination += increment;
             source += chunkSize;
         }
@@ -994,27 +1175,29 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         return 0;
     }
 
-    private byte MemoryMoveChunks(int paramBase)
+    /// <param name="sourceIncrementOffset">Where the increment of the source is. Function 18 has only one, for both.</param>
+    private byte MemoryMoveChunks(int paramBase, int sourceIncrementOffset)
     {
         int destination = Param24(paramBase, 0);
         int source = Param24(paramBase, 3);
         int chunkSize = ParamWordUnsigned(paramBase, 6);
         int count = ParamWordUnsigned(paramBase, 8);
         int increment = ParamWordUnsigned(paramBase, 10);
+        int sourceIncrement = ParamWordUnsigned(paramBase, sourceIncrementOffset);
         bool sourceInPsram = (source & 0x800000) != 0;
         source &= 0x7FFFFF;
-        if (chunkSize == 0 || increment == 0 || count == 0)
+        if (chunkSize == 0 || (increment == 0 && sourceIncrement == 0) || count == 0)
         {
             return 1;
         }
 
-        if (destination + chunkSize + ((long)(count - 1) * increment) > 256 * 1024)
+        if (destination + chunkSize + ((long)(count - 1) * increment) > Tvc256kMemory.FastRamSize)
         {
             return 2;
         }
 
-        long sourceSpan = source + chunkSize + ((long)(count - 1) * increment);
-        if ((sourceInPsram && sourceSpan > 8192 * 1024) || (!sourceInPsram && sourceSpan > 256 * 1024))
+        long sourceSpan = source + chunkSize + ((long)(count - 1) * sourceIncrement);
+        if ((sourceInPsram && sourceSpan > Tvc256kMemory.PsramSize) || (!sourceInPsram && sourceSpan > Tvc256kMemory.FastRamSize))
         {
             return 3;
         }
@@ -1023,30 +1206,30 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         {
             for (int i = 0; i < count; i++)
             {
-                SafeCopy(_memory.Psram, source, _memory.FastRam, destination, chunkSize);
+                SafeCopy(_memory.Psram, source, _memory.Ram, destination, chunkSize);
                 destination += increment;
-                source += increment;
+                source += sourceIncrement;
             }
         }
-        else if (destination < source + chunkSize + ((count - 1) * increment) && destination > source)
+        else if (destination < sourceSpan && destination > source)
         {
             // Overlap in fast RAM: copy backwards.
             destination += (count - 1) * increment;
-            source += (count - 1) * increment;
+            source += (count - 1) * sourceIncrement;
             for (int i = count - 1; i >= 0; i--)
             {
-                SafeCopy(_memory.FastRam, source, _memory.FastRam, destination, chunkSize);
+                SafeCopy(_memory.Ram, source, _memory.Ram, destination, chunkSize);
                 destination -= increment;
-                source -= increment;
+                source -= sourceIncrement;
             }
         }
         else
         {
             for (int i = 0; i < count; i++)
             {
-                SafeCopy(_memory.FastRam, source, _memory.FastRam, destination, chunkSize);
+                SafeCopy(_memory.Ram, source, _memory.Ram, destination, chunkSize);
                 destination += increment;
-                source += increment;
+                source += sourceIncrement;
             }
         }
 
@@ -1067,12 +1250,12 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
         }
 
         int phaseSize = colorMode != 0 ? 256 : 64;
-        if (phaseAddress + ((phaseCount + 1) * phaseSize) - 1 >= 256 * 1024)
+        if (phaseAddress + (phaseCount * phaseSize) - (colorMode != 0 ? 3 : 0) > Tvc256kMemory.FastRamSize)
         {
             return 1;
         }
 
-        byte[] ram = _memory.FastRam;
+        byte[] ram = _memory.Ram;
         for (int i = 0; i < phaseCount; i++)
         {
             int phaseBase = phaseAddress + (i * phaseSize);
@@ -1135,10 +1318,10 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
         int size = DecompressZx7(source, sourceBase, dest, destBase);
 
-        _memory.WriteMappedByte(paramBase + 9, (byte)(size & 0xFF));
-        _memory.WriteMappedByte(paramBase + 10, (byte)((size >> 8) & 0xFF));
-        _memory.WriteMappedByte(paramBase + 11, (byte)((size >> 16) & 0xFF));
-        _memory.WriteMappedByte(paramBase + 12, (byte)((size >> 24) & 0xFF));
+        WriteFast(_memory.Ram, paramBase + 6, (byte)(size & 0xFF));
+        WriteFast(_memory.Ram, paramBase + 7, (byte)((size >> 8) & 0xFF));
+        WriteFast(_memory.Ram, paramBase + 8, (byte)((size >> 16) & 0xFF));
+        WriteFast(_memory.Ram, paramBase + 9, (byte)((size >> 24) & 0xFF));
     }
 
     private int DecompressZx7(byte[] source, int sourceBase, byte[] dest, int destBase)
@@ -1247,15 +1430,10 @@ internal sealed class Tvc256kGraphics : IPortableTvcState
 
     private static void FillFast(byte[] ram, int address, int count, byte value)
     {
-        if (address < 0)
+        count = Math.Min(count, ram.Length - address);
+        if (address >= 0 && count > 0)
         {
-            return;
-        }
-
-        int end = Math.Min(address + count, ram.Length);
-        for (int i = address; i < end; i++)
-        {
-            ram[i] = value;
+            Array.Fill(ram, value, address, count);
         }
     }
 
