@@ -45,7 +45,7 @@ public sealed class PortableTvcCore : IPortableTvcState
         Joystick1 = new PortableTvcJoystick();
         Joystick2 = new PortableTvcJoystick();
         Cpu = new Z80(Memory, Ports, new UndrivenBus(), true);
-        Video = new PortableTvcVideo(Memory, Ports, Interrupt, GetWriteTime);
+        Video = new PortableTvcVideo(Memory, Ports, Interrupt, GetAccessTime);
         Sound = new PortableTvcSound(Ports, Interrupt, () => Cpu.TotalTState);
         Printer = new PortableTvcPrinter(Ports, () => Cpu.TotalTState, MicrosecToCpuTicks);
         Tape = new PortableTvcTape(Ports, () => Cpu.TotalTState);
@@ -327,8 +327,10 @@ public sealed class PortableTvcCore : IPortableTvcState
         public byte Read(Z80 cpu) => 0xff;
     }
 
-    /// <summary>When the byte that is being written arrives; now, if it does not come from the CPU.</summary>
-    private ulong GetWriteTime()
+    /// <summary>
+    /// When the byte that the CPU is just writing, or reading from a port, is on the bus; now, if the CPU does nothing.
+    /// </summary>
+    internal ulong GetAccessTime()
     {
         if (!Cpu.IsExecuting)
         {

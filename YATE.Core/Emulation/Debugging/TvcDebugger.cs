@@ -68,13 +68,23 @@ public sealed class TvcDebugger
     public IReadOnlyCollection<string> Log => _log;
 
     /// <summary>When false there is nothing to watch, and the machine can run without the debugger at full speed.</summary>
-    public bool IsActive => IsProfiling || _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
+    public bool IsActive => IsProfiling || IsLoggingPorts || _trace.Length > 0 || _goal != GoalKind.None || _nextStep is not null || _breakpoints.Exists(b => b.Enabled);
 
     /// <summary>Where the time goes. It keeps its numbers when <see cref="IsProfiling"/> is switched off.</summary>
     public Profiler Profiler { get; } = new();
 
     /// <summary>Count the time of every instruction in <see cref="Profiler"/>. Going back does not count.</summary>
     public bool IsProfiling { get; set; }
+
+    /// <summary>The accesses to the ports. It keeps them when <see cref="IsLoggingPorts"/> is switched off.</summary>
+    public PortLog PortLog { get; } = new();
+
+    /// <summary>Note every IN and OUT in <see cref="PortLog"/>.</summary>
+    public bool IsLoggingPorts
+    {
+        get => _monitor.PortLogger is not null;
+        set => _monitor.PortLogger = value ? LogPort : null;
+    }
 
     /// <summary>How many executed instructions to remember. 0, the default, switches the trace off.</summary>
     public int TraceCapacity
@@ -460,6 +470,7 @@ public sealed class TvcDebugger
             _core.StepWithoutSnapshots(out _);
         });
         _instructionAddress = pc;
+        PortLog.GoTo(_core.TotalTStates);
     }
 
     internal DebugStop CreateStop(DebugStopReason reason, Breakpoint? breakpoint = null, DebugAccess? access = null)
@@ -741,6 +752,20 @@ public sealed class TvcDebugger
         }
 
         _monitor.WatchesMemory |= watch != Watch.Execute;
+    }
+
+    private void LogPort(bool isWrite, ushort address, byte value)
+    {
+        if (_isReplaying)
+        {
+            return;
+        }
+
+        ulong time = _core.GetAccessTime();
+        (int line, int character) = _core.Video.GetBeam(time);
+        PortLog.Add(new PortAccess(
+            time, _core.Memory.Locate(_instructionAddress), _instructionAddress, isWrite, address, value,
+            _core.Video.M6845RegisterAddress, line, character));
     }
 
     private void AddTrace(ushort pc, Z80Registers registers)

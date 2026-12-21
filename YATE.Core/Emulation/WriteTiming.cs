@@ -3,7 +3,7 @@
 namespace YATE.Core.Emulation;
 
 /// <summary>
-/// When within an instruction the CPU writes. The CPU counts the time of an instruction only as a whole, but the beam goes
+/// When within an instruction the CPU writes, or reads a port. The CPU counts the time of an instruction only as a whole, but the beam goes
 /// on by up to nine characters meanwhile.
 /// </summary>
 internal static class WriteTiming
@@ -36,7 +36,7 @@ internal static class WriteTiming
                     0x43 or 0x53 or 0x63 or 0x73 => 10,  // LD (nn),BC: 4 3 3 3 3
                     0x67 or 0x6f => 11,                  // RRD: 4 3 4 3
                     0xa0 or 0xa8 or 0xb0 or 0xb8 => 7,   // LDI: 4 3 5
-                    0xa2 or 0xaa or 0xb2 or 0xba => 9,   // INI: 5 4 3
+                    0xa2 or 0xaa or 0xb2 or 0xba => 9,   // INI: 5 4 3; it reads the port 4 T-states before
                     0xa3 or 0xab or 0xb3 or 0xbb => 8,   // OUTI: 5 3 4
                     _ => 4                               // OUT (C),r: 4 4
                 };
@@ -52,7 +52,7 @@ internal static class WriteTiming
         {
             0x22 or 0x32 => 10,                      // LD (nn),HL: 4 3 3 3 3
             0x34 or 0x35 => 8,                       // INC (HL): 4 4 3
-            0x36 or 0xd3 => 7,                       // LD (HL),n: 4 3 3, OUT (n),A: 4 3 4
+            0x36 or 0xd3 or 0xdb => 7,               // LD (HL),n: 4 3 3, OUT (n),A and IN A,(n): 4 3 4
             0xcd or 0xe3 => 11,                      // CALL nn, EX (SP),HL: 4 3 4 3 3
             >= 0xc0 when (opcode & 7) == 4 => 11,    // CALL cc,nn
             >= 0xc0 when (opcode & 7) is 5 or 7 => 5, // PUSH, RST: 5 3 3

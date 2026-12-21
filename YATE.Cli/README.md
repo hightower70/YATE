@@ -45,6 +45,7 @@ To watch a model work, or to use the machine together, let it use the emulator w
 | `screenshot`, `screen_text`, `audio` | What a person would see and hear; notes and a spectrogram for models that cannot listen |
 | `go_back`, `state` | Undo instructions or time, find the last write to an address; save and load the whole machine |
 | `profile` | Where the time goes, by routine, source line or instruction |
+| `port_log` | Every IN and OUT with its time, raster position and meaning |
 | `tape` | The tape recorder with the real signal, from CAS, TTP and WAV files |
 | `type_text`, `press_keys`, `joystick` | Input, timed in emulated frames |
 | `machine`, `guide` | Power, ROM, model; the programming guide `TVCskill.md` |

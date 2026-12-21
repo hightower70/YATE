@@ -194,6 +194,27 @@ public sealed class ProgramDebugger
         return text.ToString();
     }
 
+    public string DescribePorts(PortFilter filter, int maxCount)
+    {
+        IReadOnlyList<PortAccess> accesses = _session.Debugger.PortLog.GetNewest(maxCount, filter);
+        if (accesses.Count == 0)
+        {
+            return "No access to these ports was logged.";
+        }
+
+        Func<TvcAddress, string?> getRoutine = _session.Debugger.Symbols.CreateRoutineLookup();
+        var text = new StringBuilder("  T-states  Line.character  Instruction, access, port");
+        foreach (PortAccess access in accesses)
+        {
+            string count = access.Count > 1 ? $", {access.Count} times" : string.Empty;
+            string routine = getRoutine(access.Location) is { } name ? $" ({name})" : string.Empty;
+            text.Append(CultureInfo.InvariantCulture, $"\n{access.TStates,10} {access.Line,4}.{access.Character:00}  {access.Location}{routine} ");
+            text.Append(CultureInfo.InvariantCulture, $"{(access.IsWrite ? "OUT" : "IN")} {access.Port:X2} = {access.Value:X2}  {access.Description}{count}");
+        }
+
+        return text.ToString();
+    }
+
     /// <summary>The first code at or after a source line.</summary>
     public (ushort Address, int Line)? FindCode(string file, int line)
     {

@@ -38,6 +38,9 @@ internal sealed class AccessMonitor
     public bool WatchesMemory { get; set; }
     public bool WatchesPorts { get; set; }
 
+    /// <summary>Told of every access to a port: whether it writes, the address and the value.</summary>
+    public Action<bool, ushort, byte>? PortLogger { get; set; }
+
     /// <summary>The watched accesses of the current instruction.</summary>
     public List<DebugAccess> Accesses { get; } = new();
 
@@ -49,7 +52,7 @@ internal sealed class AccessMonitor
             _cpu.m_memory = _memoryProxy;
         }
 
-        if (WatchesPorts)
+        if (WatchesPorts || PortLogger is not null)
         {
             _ports = _cpu.m_ports;
             _cpu.m_ports = _portProxy;
@@ -112,6 +115,7 @@ internal sealed class AccessMonitor
         public byte Read(ushort address)
         {
             byte value = owner._ports!.Read(address);
+            owner.PortLogger?.Invoke(false, address, value);
             if ((owner.PortWatches[address & 0xff] & Watch.Read) != 0)
             {
                 owner.Accesses.Add(new DebugAccess(BreakpointKind.PortRead, address, value));
@@ -122,6 +126,7 @@ internal sealed class AccessMonitor
 
         public void Write(ushort address, byte value)
         {
+            owner.PortLogger?.Invoke(true, address, value);
             if ((owner.PortWatches[address & 0xff] & Watch.Write) != 0)
             {
                 owner.Accesses.Add(new DebugAccess(BreakpointKind.PortWrite, address, value));

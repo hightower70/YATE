@@ -703,6 +703,17 @@ public sealed class PortableTvcVideo : IPortableTvcState
     /// <summary>Character n is fetched at T-state 2n + 1 of its line: the CPU and the picture use the video memory in turns.</summary>
     private int GetCharactersAt(ulong time) => (int)Math.Min((time - _lineStart + 1) / 2, LineCharacters);
 
+    /// <summary>
+    /// Where the beam is at a time in the current instruction, which may end in the next line: the line as in
+    /// <see cref="RasterLine"/> and the character, 0 to 99.
+    /// </summary>
+    internal (int Line, int Character) GetBeam(ulong time)
+    {
+        int characters = _isLineActive ? (int)((time - _lineStart + 1) / 2) : 0;
+
+        return ((RasterLine + characters / LineCharacters) % _cachedTotalVerticalLines, characters % LineCharacters);
+    }
+
     private bool HasPicture(int scanlineIndex)
     {
         int first = _cachedTotalVerticalLines - _cachedVsyncLinePosition;

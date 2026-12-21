@@ -50,7 +50,7 @@ public sealed partial class McpTests : IAsyncLifetime
         Assert.Equal(
             [
                 "audio", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
-                "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
+                "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text"
             ],
             tools.Select(tool => tool.Name).Order());
         Assert.All(tools, tool => Assert.NotEmpty(tool.Description));
@@ -105,6 +105,25 @@ public sealed partial class McpTests : IAsyncLifetime
 
         Assert.Equal(4, report.Length);
         Assert.Matches(@"^\s+99\.\d%.*U1:2003", report[2]);
+    }
+
+    [Fact]
+    public async Task PortLog_ShowsWhatTheProgramWrites()
+    {
+        // 6000: DI / LD A,0Ch / OUT (70h),A / LD A,3 / OUT (71h),A / IN A,(58h) / JR $
+        await Text("memory", ("action", "write"), ("address", "6000"), ("data", "F3 3E 0C D3 70 3E 03 D3 71 DB 58 18 FE"));
+        await Text("registers", ("set", "PC=6000"));
+        await Text("port_log", ("action", "start"));
+        await Text("run", ("frames", 2));
+        await Text("port_log", ("action", "stop"));
+
+        string[] report = (await Text("port_log")).Split('\n');
+        Assert.Equal(4, report.Length);
+        Assert.Matches(@"U1:2003.* OUT 70 = 0C  6845: select R12, start address high$", report[1]);
+        Assert.Matches(@"U1:2007.* OUT 71 = 03  6845: R12, start address high$", report[2]);
+        Assert.Matches(@"U1:2009.* IN 58 = FF  keyboard columns$", report[3]);
+        Assert.Equal(2, (await Text("port_log", ("access", "read"))).Split('\n').Length);
+        Assert.Contains("No access", await Text("port_log", ("ports", "!58 !70-71")));
     }
 
     [Fact]

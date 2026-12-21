@@ -9,7 +9,7 @@ using YATE.Core.Emulation.States;
 
 namespace YATE.Automation.Mcp;
 
-/// <summary>The tools for going back in time, saved states, the profiler and the tape.</summary>
+/// <summary>The tools for going back in time, saved states, the profiler, the port log and the tape.</summary>
 public sealed partial class TvcTools
 {
     [McpServerTool(Name = "go_back", Destructive = true)]
@@ -126,6 +126,42 @@ public sealed partial class TvcTools
                 }
 
                 return _machine.Program.DescribeProfile(grouping, count);
+            default:
+                throw new ArgumentException($"Unknown action '{action}'.");
+        }
+    }, cancellationToken);
+
+    [McpServerTool(Name = "port_log")]
+    [Description("Records every IN and OUT with its time, raster position, instruction and meaning. Call it with start, then run, then with report. An access that an instruction repeats without change is one entry.")]
+    public Task<string> PortLog(
+        [Description("start (from empty), stop or report")] string action = "report",
+        [Description("For report: hexadecimal ports, such as \"60-63 70\", or \"!58\" for all but one. Default: all")] string? ports = null,
+        [Description("For report: all, read or write")] string access = "all",
+        [Description("For report: number of entries, the newest ones, oldest first")] int count = 50,
+        CancellationToken cancellationToken = default) => Do(() =>
+    {
+        switch (action)
+        {
+            case "start":
+                Debugger.PortLog.Clear();
+                Debugger.IsLoggingPorts = true;
+
+                return "Recording. Use run, then report.";
+            case "stop":
+                Debugger.IsLoggingPorts = false;
+
+                return "Stopped. The entries stay for report.";
+            case "report":
+                CheckRange(count, 1, MaxListedItems, nameof(count));
+                bool? isWrite = access switch
+                {
+                    "all" => null,
+                    "read" => false,
+                    "write" => true,
+                    _ => throw new ArgumentException($"Unknown value '{access}'.")
+                };
+
+                return _machine.Program.DescribePorts(new PortFilter(ports, isWrite), count);
             default:
                 throw new ArgumentException($"Unknown action '{action}'.");
         }
