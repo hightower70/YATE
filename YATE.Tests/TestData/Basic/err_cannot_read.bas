@@ -1,0 +1,2 @@
+10 READ A$,A
+20 DATA X1,X1

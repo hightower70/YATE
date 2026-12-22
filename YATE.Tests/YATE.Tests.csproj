@@ -11,7 +11,9 @@
   <ItemGroup>
     <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
     <ProjectReference Include="..\YATE.Automation\YATE.Automation.csproj" />
+    <ProjectReference Include="..\YATE.Basic\YATE.Basic.csproj" />
     <ProjectReference Include="..\YATE.Ide.Plugin.Sjasmplus\YATE.Ide.Plugin.Sjasmplus.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Plugin.TvcBasic\YATE.Ide.Plugin.TvcBasic.csproj" />
     <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
     <ProjectReference Include="..\YATE.Expansion.GameCard\YATE.Expansion.GameCard.csproj" />
     <ProjectReference Include="..\YATE.Expansion.HBE\YATE.Expansion.HBE.csproj" />
@@ -41,6 +43,7 @@
 
   <ItemGroup>
     <None Include="TestData\*.bin" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestData\Basic\*.bas;TestData\Basic\*.in" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

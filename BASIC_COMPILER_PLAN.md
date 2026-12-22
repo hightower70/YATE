@@ -38,7 +38,8 @@ The ROM addresses in this plan come from these places. Every table row names its
 | [SYM] | `YATE.Core/Resources/RomSymbols/tvc-sys12.sym` and `tvc-ram.sym` (copied from FreeTVC). |
 | [BIN] | Checked during this planning in `Resources/rom_1_2.bin` (the 16 KB SYS ROM, C000h–FFFFh), by reading the dispatch tables and the first bytes of routines. |
 
-Status marks: ✅ confirmed by two sources or by [BIN]; ❓ not confirmed, to be checked in Phase 0.
+Status marks: ✅ confirmed by two sources, by [BIN], or by a Phase 0 test. [TEST] marks a fact checked by
+`YATE.Tests/BasicRomContractTests.cs` against the real ROM 1.2 in the emulator (Phase 0, section 10).
 
 A warning about [ROM]: the code listings in the PDF are pictures, so only the comments came out as text. In the routine
 list of section 4.2 the text extraction also shifts some descriptions by one row (editor, keyboard, sound, cassette).
@@ -69,14 +70,28 @@ compiler must reject these tokens with "not in BASIC 1.2".
 - **Numbers**: one type, BCD floating point, range about 1E-63 to 0.9999999999E+63. On the BASIC stack a number is 9
   bytes: identifier 09h, 6 mantissa bytes (lowest digit pair first), one 00h guard byte for overflow, then the exponent
   byte (offset 40h, sign in bit 7) [ROM p.55, p.290]. The ROM's constants are 7 bytes (no guard byte) [ROM p.58].
-  The segédlet says a numeric variable has 6 data bytes [SEG p.51]; the ROM book's 7-byte copy routines suggest 7.
-  ❓ The variable layout is checked in Phase 0 by dumping a variable after `LET`.
+  A numeric variable has 6 data bytes [SEG p.51] [TEST]: the upper 5 mantissa bytes (10 digits) and the exponent.
+  FA63h pushes one with 00h as the lowest digit pair; storing one (op `VAR`, FB28h) rounds to 10 digits first, up when
+  the lowest pair is 50 or more (F767h) [BIN] [TEST]. Zero is all zero bytes. Exponent bytes 00h–7Eh are valid
+  (1E-64 is a number, 7Fh is "Overflow").
+  Number literals: F914h keeps only the first **10** significant digits and cuts the rest (no rounding); 1E63 and
+  even 0E64 are "Overflow" (the power is checked before the digits); below 1E-64 a literal is 0 [TEST].
+  `TvcBasicNumber` (`YATE.Core/Emulation/Basic/`) encodes and decodes all three layouts and parses literals exactly
+  as F914h does.
   [BIN] agrees with the stack layout: `SQR` tests `BIT 7,(IY+8)` for the sign, `INT` reads `(IY+8)` as the exponent.
 - **Strings**: at most 254 characters. A string variable has a fixed maximum length, 18 by default; a longer one must be
   declared with `DIM` [SEG p.10]. Data bytes: maximum length, current length, characters [SEG p.51]. Because every
   string variable has a fixed size, **no garbage collection is needed** — a big simplification for the compiler.
 - **Arrays**: numeric or string, any number of dimensions, first index 0, must be declared with `DIM` before use
-  [SEG p.16, p.26]. Data: number of dimensions, a 16-bit maximum index per dimension, then the elements [SEG p.51].
+  [SEG p.16, p.26]. Data: number of dimensions, then a 16-bit **size** per dimension (largest index + 1; [SEG p.51]
+  says maximum index, the dump shows the size), then the elements with the **last index fastest** (`T(i,j)` of
+  `DIM T(2,3)` is element `i*4+j`). A numeric element is 6 bytes, a string element is maximum length + 2 bytes
+  (maximum length, length, characters) [TEST].
+- **Symbol-table entries** [SEG p.50] [TEST]: link to the previous entry (16 bits), name length, name, type byte, data.
+  `CHAIN` (1724h) points at the newest entry; the oldest links to F094h, the ROM's own function names. `TOP` (1726h)
+  is just past the last entry. Type bytes: numeric 82h, string 80h, numeric array 03h, string array 01h, string
+  declared with `DIM` 00h (bit 7: created by use, without `DIM`). A string variable's maximum length is 18 (12h) unless
+  declared.
 - **Substrings**: `A$(m:n)` reads a slice; `LET A$(m:n)=…` replaces one, with the rules in the table of [SEG p.17]
   (the slice code is in the string evaluator, [ROM p.327]).
 - **Truth values**: -1 and 0 [SEG p.11]. `AND`, `OR`, `XOR`, `NOT` work on 16-bit integers.
@@ -85,8 +100,9 @@ compiler must reject these tokens with "not in BASIC 1.2".
 ### A ROM quirk the compiler must copy
 
 The interpreter's `XOR` only works on the low byte: the ROM book says so in a comment ("Sajnos, így csak az alsó byte
-lett XOR szerinti!", [ROM p.318]). The compiler reproduces this by default, so compiled and interpreted programs agree;
-a setting gives the correct 16-bit `XOR`.
+lett XOR szerinti!", [ROM p.318]). More exactly, the high bytes are ORed and the low bytes XORed: `257 XOR 257` is 256,
+`-1 XOR -1` is −256 [TEST]. `XOR` has the priority of `OR` and goes left to right (`1 OR 2 XOR 3` is 0). The compiler
+reproduces this, so compiled and interpreted programs agree; a setting for the correct 16-bit `XOR` is not done yet.
 
 ## 4. What the compiler supports
 
@@ -95,7 +111,7 @@ a setting gives the correct 16-bit `XOR`.
 | Group | Statements and functions | Notes |
 |-------|--------------------------|-------|
 | Assignment | `LET`, implied `LET`, string slices on the left | |
-| Flow | `GOTO`, `GOSUB`, `RETURN`, `ON … GOTO/GOSUB`, `IF … THEN … ELSE`, `FOR … TO … STEP`, `NEXT`, `END`, `STOP`, `RUN` inside a program (restart) | `GOTO` with a number expression, if 1.2 allows it ❓, uses a run-time line table |
+| Flow | `GOTO`, `GOSUB`, `RETURN`, `ON … GOTO/GOSUB`, `IF … THEN … ELSE`, `FOR … TO … STEP`, `NEXT`, `END`, `STOP`, `RUN` inside a program (restart) | `GOTO X` is "Not understood" in 1.2 [TEST], so jump targets are constants and need no run-time line table |
 | Data | `DIM`, `DATA`, `READ`, `RESTORE [n]` | |
 | Text | `PRINT`, `LPRINT`, `;` `,` `TAB` `AT`, `INPUT [PROMPT]`, `GET`, `CLS` | `PRINT USING` in Phase 5 |
 | Functions | `ABS ATN CHR$ COS EXP FREE IN INT LEN LOG ORD PEEK PI RND SGN SIN SQR STR$ STRING$ TAN USR VAL VARPTR VERNUM INKEY$`, `^`, `DEF FN` | the 23 chained functions found at EAE2h–F094h [BIN] plus `ATN`, `ORD`, `INKEY$`, which the expression evaluator handles as tokens |
@@ -133,7 +149,9 @@ a setting gives the correct 16-bit `XOR`.
    `PortableTvcProgramFileLoader`) skips step 1; diagnostics then use BASIC line numbers.
 4. A **token reader** walks a line the way the ROM's fetch routine FC43h does [ROM p.224]: keyword tokens, `:` as
    statement end, quoted strings, numbers, names (letters, digits and a few signs, first character a letter, `$` for
-   strings [SEG p.10]). ❓ Whether names are case-sensitive, and how many characters count, is checked in Phase 0.
+   strings [SEG p.10]). Names are not case-sensitive (`ab` and `AB` are one variable) [TEST]; the whole name is stored
+   with its length, and a keyword inside a name stays a token byte (`LONGNAME` is stored as `L`, E3h, `GNAME`), so the
+   token reader must treat such names as the ROM does.
 5. A **parser** builds a syntax tree per statement with the ROM's operator priorities. The semantic pass fixes types
    (from `$` and function types), collects variables, `DIM`s, `DATA`, line numbers and jump targets, and reports
    "Type mismatch", "Line missing" (unknown jump target) and unsupported statements at compile time.
@@ -168,28 +186,30 @@ Expressions compile to stack code on the BASIC stack:
 | F5FBh | op 01h `/` | [ROM p.342] [BIN] | ✅ |
 | F512h | op 02h `*` | [ROM p.337] [BIN] | ✅ |
 | F48Eh | op 03h `-` | [ROM p.335] [BIN] | ✅ |
-| F726h | op 04h `NEG` | [BIN] | ✅ address, ❓ that it is NEG (by the book's order) |
+| F726h | op 04h `NEG` | [BIN] [TEST] | ✅ |
 | EA82h | op 05h `Di`: push ROM constant i (index in the next byte; 7-byte constants from C111h) | [ROM p.58, p.289] [SYM] [BIN] | ✅ |
-| EA9Fh / EA9Ah | ops 06h, 07h: push X / Y | [BIN] | ❓ which is which |
-| EAD2h, EACDh, EAC3h, EABEh | ops 08h–0Bh: SX, SY, SXD, SYD (copy or move the top number into X or Y) | [BIN], names by the book's order | ❓ order |
-| FA92h | op 0Ch `DUP` | [BIN] | ❓ by order |
-| FB28h | op 0Dh `VAR`: store the top number into a variable | [BIN] | ❓ by order |
+| EA9Fh / EA9Ah | ops 06h, 07h: push X / push Y | [BIN] [TEST] | ✅ |
+| EAD2h, EACDh, EAC3h, EABEh | ops 08h, 09h: copy the top into X, Y (it stays); 0Ah, 0Bh: pop it into X, Y | [BIN] [TEST] | ✅ |
+| FA92h | op 0Ch `DUP` | [BIN] [TEST] | ✅ |
+| FB28h | op 0Dh `VAR`: pop the top number, rounded to 10 digits, into the 6 variable bytes at **HL** (`RST 18h` keeps HL across ops; DE does not survive the ops before it) | [BIN] [TEST] | ✅ |
 | EA68h | op 0Eh `NUM`: evaluate a parenthesised numeric expression from the program text | [ROM p.289] [BIN] | ✅ (not used by compiled code) |
 | 19C0h, 19C7h | floating point registers X and Y | [ROM p.45] [SYM] | ✅ |
 | C111h–C228h | 40 BCD constants (D0 = 0.5 is `00 00 00 00 00 50 3F`, D1 = 1.0) | [ROM p.58] [BIN] | ✅ |
-| F693h | compare two numbers on the stack | [ROM p.344] | ❓ result convention |
-| F6D7h | compare two strings on the stack | [ROM p.346] | ❓ result convention |
-| EF17h | power `^` | [ROM p.310] | ❓ entry conditions |
-| ED8Bh | division remainder (used by SIN/COS) | [ROM p.303] | ❓ |
-| F80Eh | number on the stack to ASCII | [ROM p.352] | ❓ buffer and format |
-| F8A1h | text to the stack (string) | [ROM p.354] | ❓ |
-| F914h | ASCII digits to a number on the stack | [ROM p.356] | ❓ pointer in HL or HL' |
-| FA1Bh / FA21h | drop a number / a string from the stack | [ROM p.360] | ❓ |
-| FA2Bh | HL to a number on the stack | [ROM p.361] [BIN: VERNUM is `LD HL,000Ch / JP FA2Bh`] | ✅ |
-| FAC3h | number on the stack to HL | [ROM p.363] | ❓ |
-| FB16h | number on the stack to A (`CHR$`, `IN`, `IO` call FB1Ah, just after it) | [ROM p.365] [BIN] | ❓ which entry |
-| FEBAh | print the number on the stack | [ROM p.381] | ❓ |
-| FF19h | print the number in HL | [ROM p.383] | ❓ |
+| F693h | compare two numbers; pops both. Z: equal; CY and M: the first pushed is smaller; NZ NC P: larger | [ROM p.344] [TEST] | ✅ |
+| F6D7h | compare two strings; pops both; the same flags as F693h (a shorter prefix is smaller) | [ROM p.346] [TEST] | ✅ |
+| EF17h | power `^`: n1 ^ n2 from the stack, result pushed | [ROM p.310] [TEST] | ✅ |
+| ED8Bh | remainder of n1 / n2 (used by SIN/COS) | [ROM p.303] [TEST] | ✅ |
+| F80Eh | number on the stack to text: length at 1930h, characters from 1931h (`BAS_BUFFER`); the number stays. No leading space, `-` if negative, no leading 0 (`.5`), plain up to 10 digits (`1234567890`, `.0000000001`), else `1E+10`, `1.23456789E+10` | [ROM p.352] [TEST] | ✅ |
+| F8A1h | read one `DATA`/`INPUT` item from text at HL (spaces skipped, quoted or up to a comma) and push it as a string; HL after the item | [ROM p.354] [TEST] | ✅ |
+| F914h | text at **HL** (not HL') to a number on the stack; CY when a number was read, bit 7 of A on overflow | [ROM p.356] [TEST] | ✅ |
+| FA1Bh / FA21h | drop a number / a string from the stack | [ROM p.360] [TEST] | ✅ |
+| F9F1h / FA08h | push 0 (with the memory check) / set the top number to 1 (does not push) | [BIN] [TEST] | ✅ |
+| EAA2h / FA63h / FA7Ch | push a 7-byte constant / a 6-byte variable / a string variable (HL at its maximum-length byte) | [BIN] [TEST] | ✅ |
+| FA2Bh | HL, **signed**, to a number on the stack (65535 is -1) | [ROM p.361] [BIN] [TEST] | ✅ |
+| FAC3h | pop a number into HL, cut toward 0; -32768…32767, else error 4 "Bad argument" | [ROM p.363] [TEST] | ✅ |
+| FB1Ah | pop a number into A, 0…255, else error 4 (FB16h first evaluates an expression from the text) | [ROM p.365] [BIN] [TEST] | ✅ |
+| FEBAh | print the top number as `PRINT` does (leading space or `-`, trailing space); the number stays | [ROM p.381] [TEST] | ✅ |
+| FF19h | print HL as a number | [ROM p.383] [TEST] | ✅ |
 | FE79h | print the length-prefixed text after the `CALL` | [ROM p.380] [SYM] | ✅ |
 
 `AND`, `OR`, `XOR` and `NOT` are done in the compiled code: number to HL (FAC3h), bit operation, HL back to the stack
@@ -208,13 +228,13 @@ walked in [BIN]; it starts at F094h and ends at EAE2h, as [ROM p.287] says.
 | Function | Code | Compiled entry | Status |
 |----------|------|----------------|--------|
 | ABS | EAE9h | EAECh | ✅ (`CALL EA68h` first) |
-| ATN | EAF1h (not chained, a token) | EAF7h (after `CALL FC43h`, `CALL EA68h`) | ✅ bytes, ❓ behaviour |
+| ATN | EAF1h (not chained, a token) | EAF7h (after `CALL FC43h`, `CALL EA68h`) | ✅ [TEST] |
 | CHR$ | EB88h | EB8Bh | ✅ |
 | COS | EBA4h | EBA7h | ✅ |
 | EXP | EBB5h | EBB8h | ✅ |
 | INT | ECACh | ECAFh | ✅ |
 | IN | EC71h | EC74h | ✅ |
-| IO | ECEBh | ECEEh | ✅ (not in [SEG]'s list ❓ what it does) |
+| IO | ECEBh | ECEEh | ✅ (not in [SEG]'s list; returns a 16-bit word from a table at 1941h [BIN]) |
 | LEN | ED07h | ED0Ah (`CALL EA75h` first) | ✅ |
 | LOG | ED1Eh | ED21h | ✅ |
 | PEEK | EDC6h | EDC9h | ✅ |
@@ -226,16 +246,18 @@ walked in [BIN]; it starts at F094h and ends at EAE2h, as [ROM p.287] says.
 | VAL | F03Dh | F040h (`CALL EA75h` first) | ✅ |
 | PI | EDE3h | the same: `RST 18h / DB 85h, 22h` pushes constant 22h | ✅ |
 | VERNUM | F09Eh | the same: `LD HL,000Ch / JP FA2Bh` | ✅ |
-| RND | EDEEh | core E6D8h, then FA2Bh | ❓ argument handling |
+| RND | EDEEh | without argument EDF2h (0…1); `RND(n)` EE05h with n on the stack (a whole number 0…n−1; n ≤ 0 is "Bad argument") [TEST] | ✅ [TEST] |
 | FREE | EC4Ch | compiled: free space between the heap end and IY | — |
 | USR | F013h | compiled: argument to HL, `CALL`, HL to the stack | — |
 | VARPTR | F073h | compiled: the address of the variable's data, known at compile time | — |
-| STRING$ | EFABh | ❓ two arguments; Phase 0 finds an inner entry, or the runtime does it | ❓ |
-| ORD, INKEY$ | tokens; INKEY$ at EC89h | ❓ inner entries; `INKEY$` can also be `KBD_STATUS` + `KBD_CHIN` | ❓ |
+| STRING$ | EFABh | jump to EFD7h with the CPU stack holding (top first) AF with the character in A, AF with the count in A, then the return address | ✅ [TEST] |
+| ORD | token | EDAFh, string on the stack (error 4 if empty) | ✅ [TEST] |
+| INKEY$ | EC89h | EC8Ch, pushes the key or an empty string (uses `KBD_STATUS` 93h, `KBD_CHIN` 91h) | ✅ [TEST] |
 
 The ROM functions work the same in 1.2 whether they are called by the interpreter or by compiled code, so `SIN`, `RND`
-and so on give bit-identical results. `RND` keeps its seed at 1709h–170Bh [ROM p.45]; `RANDOMIZE` (E6C7h) is compiled to
-the same seed update ❓.
+and so on give bit-identical results. `RND` keeps its seed at 1709h–170Bh [ROM p.45]; `RANDOMIZE` (E6C7h) ends with
+`JP DBB1h` into the interpreter, so it is compiled as a copy of its body: `LD A,R` into 1709h, `INTINC` (0B1Dh) into
+170Ah, `CALL E6D8h` [BIN].
 
 ### Strings
 
@@ -257,7 +279,8 @@ reaches it by address. That costs a few bytes per variable and gives:
 - after the program ends, `CHAIN` (1724h) and `TOP` (1726h) are restored, so BASIC is not confused.
 
 Arrays declared with constant bounds are laid out at compile time. `DIM` with expressions takes memory from a heap above
-the variables at run time; "No memory" (error 6) if it meets the BASIC stack.
+the variables at run time; "No memory" (error 6) if it meets the BASIC stack. **As built in Phase 2:** every array is
+made by `DIM` when it runs, at `TOP`, whatever its bounds; see Phase 2.
 
 ### FOR / NEXT and GOSUB / RETURN
 
@@ -271,6 +294,17 @@ unwind everything at once.
 When the compiler can prove that a FOR loop is entered and left only through its `FOR` and `NEXT`, it compiles it as a
 plain loop with the limit and step in fixed slots and no frame.
 
+**As built in Phase 2:** the frames live on the BASIC (IY) stack itself, as the interpreter's do, and their first byte
+is their size, so the ROM's own frame search (FCE7h: A = the size byte looked for; it walks numbers, strings and frames
+and drops what is above the frame; CY at the 0 byte that the start-up puts at the bottom) finds them. A GOSUB frame is
+3 bytes (03h, return address); a FOR frame is 23 bytes (17h, the variable's address, the loop address, the step, the
+limit). The interpreter's rules, all pinned by the corpus [TEST]: the body runs at least once; the variable is assigned
+before the limit is worked out (`FOR I=1 TO I+5` runs 1…6); the step is worked out once; a new `FOR` never removes an
+older frame of the same variable (a `GOTO` back to a `FOR` leaks frames until "No memory"); `NEXT` drops everything
+above its frame, GOSUB frames too, and `RETURN` drops FOR frames; `NEXT` adds the step, stores the rounded sum and
+compares the sum *before* rounding with the limit (step ≥ 0: go on while sum ≤ limit; step < 0: while sum ≥ limit;
+`STEP 0` counts as positive). The CPU stack stays flat between statements.
+
 `ON n GOTO/GOSUB` compiles to a jump table.
 
 ### DATA / READ / RESTORE
@@ -283,8 +317,9 @@ up in the table; error 7 "No DATA" when the items run out.
 ### INPUT and keyboard
 
 `INPUT` reads a line through the screen editor (`ED_BKIN`, RST 30h function A2h) into the BASIC input buffer (1831h
-[ROM p.45]), splits it at commas and converts each item as `READ` does, repeating the question on a bad item ❓ (the
-interpreter's exact behaviour is checked at E1CBh [ROM p.252]). `GET` and `INKEY$` use `KBD_STATUS` (93h) and
+[ROM p.45]), splits it at commas and converts each item as `READ` does (as built: numbers as `VAL` reads them, never asking again; see Phase 2) (the
+interpreter's code is at E1CBh [ROM p.252]; the differential tests of section 9 pin the exact behaviour). F8A1h reads
+one item [TEST]. `GET` and `INKEY$` use `KBD_STATUS` (93h) and
 `KBD_CHIN` (91h).
 
 ### Screen, graphics and sound
@@ -317,7 +352,7 @@ reference and were read from the dispatch tables in [BIN].
 
 The register conventions are in `TVCskill.md` §6 (written for 2.x, same function numbers). The statements set the same
 system variables as the ROM's statement handlers: `INK` 0B4Dh, `PAPER` 0B4Eh, `BORDER` 0B4Fh, `L_STYLE` 0B4Ch, `L_MODE`
-0B4Bh, `DELAY_KEY` 0B65h, `RATE_KEY` 0B67h [SYM], `PITCH` 172Ah [ROM p.45]. Phase 3 reads each handler — `GRAPHICS`
+0B4Bh, `DELAY_KEY` 0B65h, `RATE_KEY` 0B67h [SYM], `PITCH` 172Ah [ROM p.45]. Phase 3 read each handler — `GRAPHICS`
 E733h, `PLOT` E754h, `SET` E790h, `SOUND` E833h, `PRINT` E573h, `CLS` DFFCh [ROM p.244–281] [BIN, statement table] — to
 copy what it does exactly, for example how `PLOT` scales logical coordinates and how a colour number becomes a palette
 value.
@@ -326,22 +361,35 @@ value.
 
 BASIC errors go through `RST 08h` (error number in the next byte), `RST 10h` (error in A unless Z) or FD5Ch (error in A)
 [ROM p.376–377] [SYM]. The vectors at 0008h–0012h are in RAM, copied from FB5Bh by BASIC's start-up [SYM] [BIN], so the
-compiled program can **redirect them** to its own handler while it runs and put them back afterwards. The handler:
+compiled program can **redirect them** to its own handler while it runs and put them back afterwards: a handler set
+by writing its address to 0013h receives the error number in A from the ROM's own routines [TEST]. FD5Ch itself
+resets IY from 171Ah, prints the message and the line at 170Ch, and ends the program (E10Eh) [BIN]. The handler:
 
 1. prints `*** ` and the ROM's message for the number, from the message table at FDC6h (number, length, text, FFh;
-   texts use the fragment tokens 90h–94h) [ROM p.378–379] [SYM];
+   texts use the fragment tokens 8Fh "Cannot ", 90h "No ", 91h "Bad ", 92h "rgument", 93h " missing") [ROM p.378–379]
+   [SYM] [BIN];
 2. adds the BASIC line number, which the compiled code keeps in a runtime variable updated at the start of each BASIC
    line (an option can switch this off for size, using the debug map instead);
 3. resets IY, the control stack and the CPU stack, closes open files, restores the vectors and the symbol-table pointers,
    and returns to BASIC.
 
-Error numbers of 1.2 [ROM p.379], to be matched against the table bytes ❓: 1 Not understood, 2 Line missing,
+Error numbers of 1.2 [ROM p.379] [TEST], through FD5Ch: 1 Not understood, 2 Line missing,
 3 Argument missing, 4 Bad argument, 5 Bad subscript, 6 No memory, 7 No DATA, 8 No FOR, 9 No GOSUB, 10 Cannot
 CONTINUE, 11 Cannot divide by 0, 12 Cannot READ, 13 Overflow, 14 Type mismatch, 15 Variable declared twice, 16 Bad
-file, 17 BASIC corrupted. Errors from system calls have bit 7 set and print as "System error n" [ROM p.378].
+file, 17 BASIC corrupted (18 and above also print "BASIC corrupted"). Errors from system calls have bit 7 set and print
+as "System error n" (85h prints "System error 133") [ROM p.378] [TEST].
 
 `STOP` and CTRL+ESC: the IRQ handler sets `STOP_FLAG` (0B16h) [SYM]. The compiled code tests it at each line start and
 each backward jump (an option, on by default), so a running program can be stopped as in the interpreter.
+
+**As built in Phase 1:** the redirect above is not needed. The compiled code keeps `BAS_START` (170Ch) pointing at a
+copy of the current tokenized line (length, line number, text, FFh), stored in the data section; one
+`LD HL,line : LD (170Ch),HL` at each line start (6 bytes). The ROM's own FD5Ch then prints `*** message`, lists the line
+and ends the program exactly as the interpreter does, and `STOP` is `LD A,F5h : JP FD5Ch`. CTRL+ESC is `CALL FF9Dh` at
+each line start: it clears `STOP_FLAG` and prints `STOP at line n` from 170Ch when the flag is set (bit 2 of 1700h, which
+the start-up sets). Both are options (`TrackLines`, `StopKey`, on by default). `END` and the end of the program jump to
+E10Eh as the interpreter's `END` does; it resets the stack and prints `ok`, so the program never returns to `USR`, and
+starting it with `PRINT USR(n)` (the debugger's start) prints no number. The differential tests compare these screens.
 
 ### Runtime library
 
@@ -368,8 +416,12 @@ Code and the data passed to system calls must stay below 8000h: video memory is 
 clearly if code would cross 8000h. Variables and arrays may go above.
 
 The loader line follows the existing convention (`TVCskill.md`: `PRINT USR(6656)`, entry 1A00h; an example is in
-`FlashFolder/tvc256k++/setmousespd/basic-header.asm`). ❓ `PRINT USR` prints the returned number when the program ends;
-Phase 1 picks a loader line that prints nothing, for example `X=USR(6656)`, or a quiet return path into BASIC.
+`FlashFolder/tvc256k++/setmousespd/basic-header.asm`). `PRINT USR` prints the returned number, so the compiler uses
+**`1 IF USR(n) THEN END`** instead: `RUN` then prints nothing and makes no variable, whatever HL holds [TEST]
+(`X=USR(n)` is quiet too, but leaves `X`). `RUN` sets `TOP` (1726h) to the end of the BASIC text, below the compiled
+code, and the ROM's memory check (FC8Eh) only keeps 256 bytes between `TOP` and IY, so the runtime's start-up moves
+`TOP` past its own code and data; variables typed after the program ends then go above it [TEST]. At the USR entry
+IX = 1700h and IY = (171Ah) = `HI_MEM` [TEST].
 
 ### Output
 
@@ -415,8 +467,8 @@ Additions:
 
 - a decoder for the ROM's BCD numbers in `YATE.Core` (also used by the tests), and a "BASIC number" display format in
   the Watches and Memory panes;
-- the debug map is also written next to the output (sjasmplus SLD layout, so `SjasmplusSldParser` can reload it ❓ that
-  the subset is enough; else a small JSON file).
+- the debug map is also written next to the output (sjasmplus SLD layout, so `SjasmplusSldParser` can reload it, if
+  the subset turns out to be enough in Phase 2; else a small JSON file).
 
 ### MCP and command line
 
@@ -469,6 +521,12 @@ frames, so runs are repeatable.
 
 *Done when:* every address the plan relies on is ✅ with a test, and the layout questions are answered in this file.
 
+*Done* (December 2026): `YATE.Tests/BasicRomContractTests.cs` checks every ROM entry above, the variable layouts, the
+quiet loader, error redirection and F914h against `TvcBasicNumber` for about 400 literals (random and edge cases);
+`YATE.Tests/TvcBasicNumberTests.cs` tests the encoder alone; `YATE.Tests/BasicRom12.cs` is the harness (a small Z80
+code builder, run through `PRINT USR` on ROM 1.2). Found on the way: YATE's `PortableTvcBasicProgram.TokenMap` names
+the error-text fragments 90h–94h one place off (8Fh is "Cannot ").
+
 ### Phase 1: First program end to end
 
 - `YATE.Basic` and `YATE.Ide.Plugin.TvcBasic` projects; tokeniser addition with source-line map; token reader, parser;
@@ -482,6 +540,33 @@ frames, so runs are repeatable.
 *Done when:* a counting loop written with `IF`/`GOTO` compiles in the BASIC editor, runs, prints the same screen as the
 interpreter, stops on a breakpoint set on a BASIC line, and its `.cas` loads in a freshly powered-on emulator.
 
+*Done* (December 2026), uncommitted:
+
+- `YATE.Basic`: `BasicLexer` (reads the tokenized line), `BasicParser` (syntax tree in `Syntax.cs`), `CodeGenerator`,
+  `Z80Emitter` (labels, fix-ups, sjasmplus-style listing that `ListingFile` reads), `Rom12` (addresses), `BasicCompiler`
+  (loader line, image, `.cas`, size check below 8000h), `BasicDebugInfo` (line ↔ address, L*n* labels, variables by
+  name). `PortableTvcBasicProgram.Tokenize(text, sourceLines)` gives the text line of each BASIC line.
+- `YATE.Ide.Plugin.TvcBasic`: `.bas` language (the editor's TVCBasic.xshd, embedded), project type
+  "TVC BASIC program (compiled)" (`tvcbasic-tvc`, main.bas) and an in-process toolchain that also writes
+  `build/main.cas` (starts itself after `LOAD`) and `build/main.lst`; settings `tvcbasic.trackLines`, `tvcbasic.stopKey`.
+- IDE: *New BASIC Project…* in the Assembly IDE menu; a *Compile and run* button in the BASIC editor (errors go to the
+  Error List; the code is started through the debugger, as *Build and run* does). The segments start at the code entry,
+  so the debugger's `PRINT USR` start runs it; the loader line is only in the `.cas`.
+- `YATE.Tests/BasicCompilerTests.cs`: differential tests over `TestData/Basic/*.bas` (counting loop, arithmetic,
+  branches, a ROM error, `STOP`), CTRL+ESC, variables left for BASIC, a second `RUN`, the `.cas` in a fresh machine, a
+  breakpoint on a BASIC line, the toolchain, diagnostics with text lines, the listing.
+
+Found on the way, now in the tests:
+
+- ROM 1.2 allows a sign only at the start of an expression or after `(`: `2*-3`, `2+-3`, `--4` and `2^-1` are
+  "Not understood". `-2^2` is −4 and `^` goes left to right (`2^3^2` = 64). Only one relation per expression:
+  `1<2<3` is "Not understood". The compiler follows this.
+- YATE's tokeniser writes `=<`, `><` and `=>` as one token (A3h, A5h, A6h), which ROM 1.2 rejects in a program line
+  ("Not understood") although it accepts them typed in direct mode. The compiler reports them and names `<=`, `<>`,
+  `>=` instead. Follow-up: check what the real tokeniser of ROM 1.2 stores for them.
+- `AND`/`OR` need values in −32768…32767 (else "Bad argument") and cut fractions toward 0.
+- After an error the interpreter prints no `ok`; the test harness waits for the screen to settle instead.
+
 ### Phase 2: The core language
 
 - Strings (variables, `DIM` lengths, concatenation, slices, slice assignment, comparison), arrays, `FOR`/`NEXT` with the
@@ -491,6 +576,74 @@ interpreter, stops on a breakpoint set on a BASIC line, and its `.cas` loads in 
 
 *Done when:* the differential corpus for the core language (about 60 programs) passes, including every error message.
 
+**Done (Phase 2).** All of the above is compiled except `FREE`'s value, which is the ROM's (IY − TOP − 256) and so
+differs from the interpreter's because the layout differs. The corpus has 63 programs (`TestData/Basic/*.bas`, typed
+input in `name.in`), each run in the interpreter and compiled with the screens compared; all pass, with every run-time
+error of the core language: Bad argument, Bad subscript, No memory, No DATA, No FOR, No GOSUB, Cannot divide by 0,
+Cannot READ, Overflow, Variable declared twice. A further test stops a program waiting in `INPUT` with CTRL+ESC.
+
+How it is built:
+
+- `YATE.Basic/CodeGenerator.cs` (lines and statements), `CodeGenerator.Expressions.cs`, `CodeGenerator.Runtime.cs`
+  (the runtime routines, written only when used) and `CodeGenerator.Data.cs` (layout). `Z80Assembler.cs` turns one
+  line of Z80 text into bytes, so the runtime routines are written as assembler text (`_code.A("LD A,(IY+1)", …)`),
+  with labels and `label+n` operands.
+- **Parsing.** The parser first finds the array names (from `DIM`) and the `DEF` functions of the whole program
+  (`ProgramNames`), because they decide how a line reads. Statements are a flat list per line; `IF` and `ON` jump, when
+  false, past the first `ELSE` later in the line, whatever `IF` it belongs to, as the ROM does; an `ELSE` reached by
+  running jumps to the end of the line. `ELSE` is accepted only at the start of a statement on a line with an `IF` or
+  `ON`, and `ELSE n` is `GOTO n`.
+- **Strings.** Literals are pushed with FA7Ch; string variables are symbol-table entries (type 80h, then maximum length,
+  length, characters) with the maximum 18 or the constant of `DIM A$*n` (0…254). Concatenation, slices and slice
+  assignment are runtime routines; comparison is F6D7h, assignment FB41h ("Overflow" when too long).
+- **Arrays.** `DIM` makes every array at `TOP` when it runs (bounds may be expressions), with a header of the number of
+  dimensions, the element size and the sizes; a 2-byte pointer per array (0 until `DIM`) is in the runtime state.
+  Arrays are not linked into `CHAIN`, so BASIC does not see them after the program.
+- **Runtime state.** After the variables' entries, the template also holds the array pointers, the flags of `DIM A$*n`
+  and `DEF` ("Variable declared twice" the second time), the `DEF` parameters (local, 6 bytes or a string of 18), and the
+  `DATA` pointer. Start-up and `RUN` copy it, reset `TOP` and the BASIC stack, and jump to the line.
+- **DATA.** One table of the `DATA` texts as written, each ending with FFh (cut at an unquoted `!`), the last with 00h;
+  `READ` reads an item with F914h (numbers) or F8A1h (strings), then skips spaces and needs `,` or the end ("Cannot
+  READ" otherwise). `RESTORE n` starts at the first `DATA` at line n or after it.
+- **INPUT** prints the prompt (the ROM's "? " at E2EBh, or `PROMPT` text), reads a line with FF4Fh, and reads each item
+  as the interpreter does: numbers with F914h and EC7Fh, as `VAL` reads them ("12X" is 12, "X" is 0, 1E70 is the largest
+  number), strings with F8A1h; missing items are 0 or empty, extra ones are ignored, and nothing is asked again.
+- **DEF FN** bodies are subroutines; the argument goes into the parameter's slot. While the body runs, the `DEF`'s line
+  is the current line, because the interpreter names that line in an error inside the body. A function that calls
+  itself, at any depth, compiles to "No memory", as the interpreter ends.
+- Line tracking: `GOSUB` returns and `FOR` loop starts set the current line again, so an error after them names the
+  right line.
+
+Found on the way, now in the tests or the notes above:
+
+- `RND(n)` gives 0…n−1, not 1…n. `XOR` ORs the high bytes (section 3).
+- Slices: indexes are cut toward 0 (`A$(1.9:2.9)` is `A$(1:2)`); a first index below 1 counts as 1; a last index past
+  the end is the end; an empty result when the first is past the last or past the end. They work on any string
+  (`"HELLO"(2:3)`, `CHR$(65)(1)`, `A$(2:3)(2)`). Slice assignment: left(s, m′−1) & x & the rest after max(n, m′−1),
+  m′ = min(max(m, 1), len+1): `A$(2:3)="XYZ"` on HELLO gives HXYZLO, `A$(7:8)="X"` gives HELLOX, `A$(3:1)="X"` gives
+  HEXLLO; "Overflow" if the result is longer than the maximum.
+- `&` joins strings; `+` on strings is "Type mismatch". A comparison of strings is allowed in `IF`, in a number
+  expression and in parentheses, but not right after a string in `PRINT` (`PRINT "A"="A"` is "Not understood").
+  Strings compare by length first (F6D7h compares the length bytes before the characters).
+- Arrays: subscripts are cut toward 0; out of range is "Bad subscript"; `DIM` of a negative bound or of a string length
+  over 254 is "Bad argument"; `DIM A(20000)` is "No memory".
+- `ON n`: n is cut toward 0; 0, negative or past the list is "Bad argument", unless an `ELSE` follows on the line.
+- Interpreter bugs that the compiler does not copy, kept out of the corpus: after a call of a string `DEF` function or
+  of a `DEF` function without a parameter, the interpreter goes on reading the line at the wrong place, so anything
+  after the call on the same line (`;`, `:`) gives "Bad argument". Using an array before its `DIM` reads `A(1)` as `A`
+  and `(1)`; compiled, it is "Bad subscript". A string variable used before its `DIM A$*n` makes that `DIM` "Variable
+  declared twice" in the interpreter; compiled, the length is fixed when compiling.
+
+Follow-ups:
+
+- `DIM A$*n` needs a constant n; a different n in two `DIM`s of one string is a compile error.
+- Two `DIM`s of one array with different numbers of dimensions are checked only when the program runs ("Not
+  understood" from the element routine); otherwise the number of subscripts is checked when compiling.
+- The debugger's Symbols and Watches read every variable as 6 number bytes; string variables need their own view
+  (Phase 4).
+- `OUT` and `EXT` with a function in `USRTAB` have no differential test (they act on hardware or need machine code);
+  `EXT 7` ("Bad argument") has.
+
 ### Phase 3: Screen, graphics and sound
 
 - `CLS`, `GRAPHICS`, `SET …`, `PLOT`, `PAINT`, `SOUND`, `PRINT AT`, `TAB`, `LPRINT`, `INKEY$`, copied from the ROM
@@ -498,6 +651,46 @@ interpreter, stops on a breakpoint set on a BASIC line, and its `.cas` loads in 
 
 *Done when:* graphics and sound programs (for example the circle, spiral and piano examples of [BK p.47–70]) give the
 same picture and the same notes compiled and interpreted.
+
+**Done (Phase 3).** All of the above is compiled (`INKEY$` already was). The scanned BASIC book has no text layer, so
+the corpus has programs of the same kind written for the tests: `gfx_plot`, `gfx_paint`, `gfx_set`, `gfx_modes`,
+`gfx_character`, `gfx_circle`, `gfx_spiral`, `snd`, `snd_scale`, `print_at`, `err_graphics`, `err_sound`, `err_set`.
+The corpus test now also compares, for every program without typed input, the rendered picture (a hash; on a
+difference both pictures are written as `.ppm` files to `%TEMP%\yate-basic-pictures`) and the sound register writes,
+taken when the program comes back to the prompt's code (DADAh, reached after END, an error message or STOP, before the
+cursor blinks). A further test logs the printer in both runs and compares what `LPRINT` sent. Breaking `BON` or the
+pitch on purpose makes these tests fail.
+
+What the ROM handlers do, as copied (`CodeGenerator.cs`, `Graphics`, `Plot`, `Set`, `SetBytes`, `Sound`):
+
+- **CLS** is `RST 30h` CLS, then `RST 10h` (error if the call failed). **GRAPHICS n** pops a byte; 2, 4, 16 give VMODE
+  0, 1, 2, anything else "Bad argument".
+- **PLOT** is a list of system calls. `x,y` (each −32768…32767) is BABS with BC = x, DE = y, the pen as it is; `;`
+  puts the pen down (BON) and `,` lifts it (BOFF), alone or after a point; a point followed by neither is drawn as a dot
+  (BON, BOFF); `PAINT` is FILL, then a dot. `PLOT` alone is a dot. The pen stays as the statement leaves it, so
+  `PLOT 10,10;` then `PLOT 20,20` draws a line. After a point only `;`, `,` or the end may follow (the ROM skips the next
+  token otherwise; compiled, it is an error).
+- **SET** takes settings separated by `;`. `MODE`, `STYLE`, `INK`, `PAPER`, `DELAY`, `RATE` store a byte at 0B4Bh,
+  0B4Ch, 0B4Dh, 0B4Eh, 0B65h, 0B67h; `BORDER n` stores 2n at 0B4Fh. `PALETTE` and `CHARACTER code` read up to 127
+  bytes into 1941h, zero the rest of the 127 (after all 127 the ROM writes one zero more), and call PAL (0Ch) or DEFC
+  (0Bh) through `SYSCALL_AGAIN` (001Eh, the function at 001Fh), DE = 1941h, C = the code. `SET n,…` (a raw system
+  call) is not compiled.
+- **SOUND** starts each statement from pitch 0D15h (172Ah), volume 7 and duration 50 (002Ch, 002Dh) and sets `SND_IRQ`
+  (0B15h) to FFh. `PITCH` is stored, then a negative one is "Bad argument"; `DURATION` and `VOLUME` are bytes. Settings
+  are separated by `,`; the tone (TONE_SET with DE = pitch, BC = (002Ch)) starts at a `;` or the end, and `SND_IRQ` is
+  cleared after it and at each `;`. `SOUND` alone plays the default tone; `SOUND;` plays none.
+- **PRINT / LPRINT** set the channel at 1705h (`IX+5`) to 20h (screen) or 40h (printer). `AT row,col` must come first,
+  followed by `,` or `:` (the colon belongs to the PRINT: `PRINT AT 5,10:"HELLO"`), or end the statement; after it a
+  new line is printed at the end unless a `;` or `,` ends the items. `TAB(n)` may stand among the items. Both pop their
+  bytes and call E68Bh (C = row, 0 for TAB; B = column), which calls CPOS only when the channel is 00h or 20h, so they
+  do nothing in `LPRINT`. `AT` after an item is "Not understood" in the interpreter and an error when compiling.
+
+Found on the way:
+
+- `SET CHARACTER code,"text"` fails in the interpreter ("System error 248"): the string routine changes C, the code.
+  Strings in `SET PALETTE` and `SET CHARACTER` are therefore not compiled; the bytes must be given.
+- `Type()` of the test machine runs frames itself, so a short compiled program can end while RUN is being typed; the
+  breakpoint for the picture is set before typing, and `Type`'s own stop is looked at.
 
 ### Phase 4: Debugger and LLM tools
 
@@ -538,7 +731,9 @@ Phase 1 measurements) and the whole corpus still passes.
 - **The two interpreters in one machine.** While the compiled program runs, BASIC's own state (its program = the loader
   line) must stay consistent, or returning to BASIC will fail. Covered by tests that type a command after the program
   ends.
-- **Russian 1.2 ROM** (`Resources/rom_1_2_ru.bin`): not checked. The ROM check refuses it until it is tested.
+- **Russian 1.2 ROM** (`Resources/rom_1_2_ru.bin`): it differs from the Hungarian 1.2 ROM in 323 bytes, all from C5DDh on
+  (keyboard and character set); the BASIC routines are identical, so it passes the ROM check (the 6 bytes at F09Eh) and
+  compiled programs run on it.
 - **2.x ROMs** are out of scope. Most of the design carries over (same system calls, the same kind of RST 18h
   interpreter), but every BASIC-internal address differs; a later port would add a second address table.
 - **Large programs** may not fit below 8000h. The size report will show whether moving data above 8000h is enough.

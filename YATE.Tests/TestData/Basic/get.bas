@@ -1,0 +1,2 @@
+10 GET A$:PRINT ORD(A$);A$
+20 GET B$:PRINT B$&B$

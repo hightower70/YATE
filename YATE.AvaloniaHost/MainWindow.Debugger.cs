@@ -30,7 +30,7 @@ public partial class MainWindow : IDebuggerHost
     private ToolDock? _debugDock;
 
     /// <summary>All windows in the dock of the debugger.</summary>
-    private IEnumerable<DebugPaneViewModel> DebugPanes => _debugger.Panes.Append(_languageModel).Append(_remoteDebug).Append(TapeFilesPane);
+    private IEnumerable<DebugPaneViewModel> DebugPanes => _debugger.Panes.Append(_languageModel).Append(_remoteDebug).Append(TapeFilesPane).Append(BasicLineDebugger.VariablesPane);
 
     bool IDebuggerHost.IsRunning => _isRunning;
 

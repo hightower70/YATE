@@ -1,0 +1,1 @@
+10 PRINT "A":PRINT CHR$(256)

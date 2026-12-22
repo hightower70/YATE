@@ -86,6 +86,15 @@ public sealed class DebuggerController
     public IReadOnlyList<DebugPaneViewModel> Panes { get; }
     public bool IsRunning => _host.IsRunning;
 
+    /// <summary>The panes were refreshed: the machine has stopped or started, or breakpoints, names or the memory have changed.</summary>
+    public event Action? Refreshed;
+
+    /// <summary>
+    /// Knows some stops better, such as those at a BASIC line: returns the status text for one, and then the code is not
+    /// shown; or null.
+    /// </summary>
+    public Func<DebugStop, string?>? ExplainStop { get; set; }
+
     // --- Running ------------------------------------------------------------------------------------
 
     /// <summary>Goes on. If a project is open and its program is not in the machine, builds and runs that.</summary>
@@ -117,11 +126,20 @@ public sealed class DebuggerController
             return;
         }
 
+        RunProgram(build.Segments, build.DebugInfo);
+    }
+
+    /// <summary>
+    /// Switches the TVC off and on, loads machine code and starts it from BASIC, as after a build. It stops at breakpoints,
+    /// also at one on the first instruction.
+    /// </summary>
+    public void RunProgram(IReadOnlyList<LoadSegment> segments, IDebugInfo? debugInfo)
+    {
         _host.Pause();
         DebugStop stop;
         try
         {
-            stop = Program.Restart(build.Segments, build.DebugInfo);
+            stop = Program.Restart(segments, debugInfo);
         }
         catch (InvalidOperationException ex)
         {
@@ -191,6 +209,15 @@ public sealed class DebuggerController
         OnStopped(move(), showCode);
     }
 
+    /// <summary>Goes on as it is, with the breakpoints it has.</summary>
+    public void Resume(string status)
+    {
+        if (!_host.IsRunning)
+        {
+            _host.Run(Session.Start, status);
+        }
+    }
+
     public void RunTo(TvcAddress address)
     {
         _host.Pause();
@@ -218,9 +245,10 @@ public sealed class DebuggerController
     /// <param name="showCode">Bring the source to the front, or the disassembly if there is none.</param>
     public void OnStopped(DebugStop stop, bool showCode = true)
     {
-        _host.ShowStopped(Describe(stop));
+        string? explained = ExplainStop?.Invoke(stop);
+        _host.ShowStopped(explained ?? Describe(stop));
         OnPaused();
-        if (!showCode)
+        if (!showCode || explained is not null)
         {
             return;
         }
@@ -431,6 +459,7 @@ public sealed class DebuggerController
         }
 
         UpdateEditorMarks();
+        Refreshed?.Invoke();
     }
 
     private void RefreshLivePanes()

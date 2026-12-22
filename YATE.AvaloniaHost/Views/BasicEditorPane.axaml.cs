@@ -26,12 +26,14 @@ public partial class BasicEditorPane : UserControl
     // driven by this window's activation, because the docking FocusedDockableChanged signal (used while
     // docked, handled in MainWindow) does not fire for a separate floating window.
     private HostWindow? _hostWindow;
+    private readonly Debugging.BasicEditorDebugMarks _debugMarks;
 
     public BasicEditorPane()
     {
         InitializeComponent();
         LoadHighlighting();
         Editor.TextChanged += OnEditorTextChanged;
+        _debugMarks = new Debugging.BasicEditorDebugMarks(Editor);
     }
 
     private void OnEditorTextChanged(object? sender, EventArgs e)
@@ -118,6 +120,7 @@ public partial class BasicEditorPane : UserControl
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
+        _debugMarks.Attach(ViewModel?.Debug);
 
         if (DataContext is BasicEditorPaneViewModel viewModel)
         {
@@ -320,4 +323,13 @@ public partial class BasicEditorPane : UserControl
     {
         ViewModel?.RequestSendToTvc();
     }
+
+    private void OnCompileAndRunClick(object? sender, RoutedEventArgs e)
+    {
+        ViewModel?.RequestCompileAndRun();
+    }
+
+    private void OnStepLineClick(object? sender, RoutedEventArgs e) => ViewModel?.Debug.RequestStep(byLine: true);
+
+    private void OnStepStatementClick(object? sender, RoutedEventArgs e) => ViewModel?.Debug.RequestStep(byLine: false);
 }

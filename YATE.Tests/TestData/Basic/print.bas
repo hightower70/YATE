@@ -1,0 +1,5 @@
+10 PRINT "A","B";"C";
+20 PRINT 1,2
+30 A$="X":PRINT A$;1;A$,2
+40 PRINT
+50 PRINT -1;"|";1.5E10;"|";1E-5

@@ -141,6 +141,36 @@
                             </Canvas>
                         </Viewbox>
                     </Button>
+                    <Button Classes="emulator-command"
+                            Width="34"
+                            Height="30"
+                            Padding="4"
+                            ToolTip.Tip="Compile the editor text to machine code (BASIC 1.2) and run it"
+                            Click="OnCompileAndRunClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M8,6 L20,13 8,20 Z"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M3,8 L5,8 M3,13 L5,13 M3,18 L5,18"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Border Width="10" />
+                    <Button Classes="emulator-command"
+                            Height="30"
+                            Padding="6,4"
+                            Content="Step line"
+                            ToolTip.Tip="Run the interpreted program until another BASIC line starts. Stop it on a line breakpoint first: click the margin left of a line to set one"
+                            Click="OnStepLineClick" />
+                    <Button Classes="emulator-command"
+                            Height="30"
+                            Padding="6,4"
+                            Content="Step statement"
+                            ToolTip.Tip="Run the interpreted program until its next statement"
+                            Click="OnStepStatementClick" />
                 </StackPanel>
                 <TextBlock Grid.Column="1"
                            Text="{Binding FileName}"

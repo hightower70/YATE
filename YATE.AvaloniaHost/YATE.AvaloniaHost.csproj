@@ -56,6 +56,8 @@
     <ProjectReference Include="..\_external\MdbReader\src\MdbReader\MdbReader.csproj" />
     <ProjectReference Include="..\YATE.Ide.Contracts\YATE.Ide.Contracts.csproj" />
     <ProjectReference Include="..\YATE.Ide.Plugin.Sjasmplus\YATE.Ide.Plugin.Sjasmplus.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Plugin.TvcBasic\YATE.Ide.Plugin.TvcBasic.csproj" />
+    <ProjectReference Include="..\YATE.Basic\YATE.Basic.csproj" />
   </ItemGroup>
 
   <Target Name="CopyAvaloniaExpansionPlugins" AfterTargets="Build">

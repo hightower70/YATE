@@ -349,15 +349,29 @@ public static class PortableTvcBasicProgram
     /// Converts Unicode BASIC source text into a tokenized program ready to be written into TVC
     /// memory. Handles the BYTES/BYTESOFFSET/AUTOSTART trailing binary section.
     /// </summary>
-    public static PortableProgramStorage Tokenize(string sourceText)
+    public static PortableProgramStorage Tokenize(string sourceText) => Tokenize(sourceText, null);
+
+    /// <summary>
+    /// Like <see cref="Tokenize(string)"/>, and also lists, for each BASIC line of the result in order, the line of the
+    /// text it came from (from 1), so a compiler can point diagnostics at text lines.
+    /// </summary>
+    public static PortableProgramStorage Tokenize(string sourceText, IList<int> sourceLines)
     {
         var buffer = new List<byte>();
         var state = ParserState.Tokenizing;
         bool autoStart = false;
 
+        int textLine = 0;
         foreach (string line in SplitLines(sourceText ?? string.Empty))
         {
+            textLine++;
+            int before = buffer.Count;
+            bool wasBasic = state == ParserState.Tokenizing;
             ParseLine(line, buffer, ref state, ref autoStart);
+            if (sourceLines != null && wasBasic && state == ParserState.Tokenizing && buffer.Count > before)
+            {
+                sourceLines.Add(textLine);
+            }
         }
 
         // Terminate the program if there was no explicit non-basic section.

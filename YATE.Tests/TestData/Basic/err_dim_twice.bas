@@ -1,0 +1,1 @@
+10 DIM A(2):PRINT "ONE":DIM A(3)

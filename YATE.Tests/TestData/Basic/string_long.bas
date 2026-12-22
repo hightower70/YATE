@@ -1,0 +1,5 @@
+10 DIM A$*254
+20 A$=STRING$(200,"X")
+30 B$=A$(1:10):PRINT B$
+40 A$=A$&STRING$(54,"Y"):PRINT LEN(A$);A$(250:)
+50 A$=A$&"Z"

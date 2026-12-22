@@ -22,6 +22,7 @@ namespace YATE.AvaloniaHost.Ide;
 public sealed class IdeController
 {
     private const string NewFileTemplate = "; New TVC assembly program\r\n\r\n    org $1a00\r\n\r\nstart:\r\n    ret\r\n";
+    private const string NewBasicFileTemplate = "10 PRINT \"HELLO\"\r\n";
 
     private AsmProject? _project;
 
@@ -31,7 +32,8 @@ public sealed class IdeController
         EditorViewModel = new AsmEditorPaneViewModel();
         ErrorsViewModel = new ErrorListPaneViewModel();
 
-        NewProjectCommand = new RelayCommand(_ => _ = NewProjectAsync());
+        NewProjectCommand = new RelayCommand(_ => _ = NewProjectAsync(basic: false));
+        NewBasicProjectCommand = new RelayCommand(_ => _ = NewProjectAsync(basic: true));
         OpenProjectCommand = new RelayCommand(_ => _ = OpenProjectAsync());
         SaveProjectCommand = new RelayCommand(_ => SaveProject(), _ => _project is not null);
         BuildCommand = new RelayCommand(_ => _ = BuildAsync(), _ => _project is not null);
@@ -51,6 +53,7 @@ public sealed class IdeController
     public Func<TopLevel?>? TopLevelProvider { get; set; }
 
     public ICommand NewProjectCommand { get; }
+    public ICommand NewBasicProjectCommand { get; }
     public ICommand OpenProjectCommand { get; }
     public ICommand SaveProjectCommand { get; }
     public ICommand BuildCommand { get; }
@@ -97,7 +100,8 @@ public sealed class IdeController
 
     // --- File / Project commands --------------------------------------------------------------------
 
-    private async Task NewProjectAsync()
+    /// <param name="basic">A compiled TVC BASIC project (main.bas) instead of an assembly project.</param>
+    private async Task NewProjectAsync(bool basic)
     {
         IStorageProvider? storage = StorageProvider;
         if (storage is null)
@@ -107,7 +111,7 @@ public sealed class IdeController
 
         IStorageFile? file = await storage.SaveFilePickerAsync(new FilePickerSaveOptions
         {
-            Title = "New assembly project",
+            Title = basic ? "New TVC BASIC project" : "New assembly project",
             DefaultExtension = AsmProject.FileExtension.TrimStart('.'),
             SuggestedFileName = "project" + AsmProject.FileExtension,
             FileTypeChoices = [new FilePickerFileType("YATE project") { Patterns = ["*" + AsmProject.FileExtension] }],
@@ -121,13 +125,19 @@ public sealed class IdeController
 
         try
         {
-            var project = new AsmProject { ProjectFilePath = projectPath, MainFile = "main.asm" };
-            project.AddFile("main.asm");
+            string mainFile = basic ? "main.bas" : "main.asm";
+            var project = new AsmProject { ProjectFilePath = projectPath, MainFile = mainFile };
+            if (basic)
+            {
+                project.ProjectTypeId = YATE.Ide.Plugin.TvcBasic.TvcBasicProjectType.ProjectTypeId;
+            }
 
-            string mainPath = project.ResolveAbsolute("main.asm");
+            project.AddFile(mainFile);
+
+            string mainPath = project.ResolveAbsolute(mainFile);
             if (!File.Exists(mainPath))
             {
-                await File.WriteAllTextAsync(mainPath, NewFileTemplate, new UTF8Encoding(false));
+                await File.WriteAllTextAsync(mainPath, basic ? NewBasicFileTemplate : NewFileTemplate, new UTF8Encoding(false));
             }
 
             project.Save();

@@ -1,0 +1,5 @@
+10 PRINT CHR$(72);STR$(12.5);LEN("ABC");VAL("12.5E1");VAL("");ORD("A")
+20 PRINT STRING$(3,"AB");STRING$(4,42);"[";STRING$(0,"X");"]"
+30 A$=STR$(-3):PRINT "[";A$;"]";LEN(A$)
+40 PRINT VAL("  7X");VAL("-1E3")
+50 PRINT CHR$(48+5)&"!";LEN(STR$(1/3))

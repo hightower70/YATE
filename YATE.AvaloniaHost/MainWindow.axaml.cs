@@ -150,6 +150,7 @@ public partial class MainWindow : Window
         _basicEditorPane.IsAutoSyncEnabled = basicEditorSettings.AutoSync;
         _basicEditorPane.ReadFromTvcRequested += OnBasicEditorReadFromTvc;
         _basicEditorPane.SendToTvcRequested += OnBasicEditorSendToTvc;
+        _basicEditorPane.CompileAndRunRequested += OnBasicEditorCompileAndRun;
         _basicEditorPane.AutoSyncReadRequested += OnBasicEditorAutoSyncRead;
         _basicEditorPane.AutoSyncSendRequested += OnBasicEditorAutoSyncSend;
         _ideController.TopLevelProvider = () => this;
@@ -1844,6 +1845,12 @@ public partial class MainWindow : Window
         _ideController.NewProjectCommand.Execute(null);
     }
 
+    private void OnIdeNewBasicProjectClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
+    {
+        ActivateDockable(_projectManagerTool);
+        _ideController.NewBasicProjectCommand.Execute(null);
+    }
+
     private void OnIdeOpenProjectClick(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
         ActivateDockable(_projectManagerTool);
@@ -1928,6 +1935,27 @@ public partial class MainWindow : Window
         {
             _basicEditorPane.StatusText = $"Read from TVC failed: {ex.Message}";
         }
+    }
+
+    /// <summary>Compiles the BASIC editor's text without a project, loads the code and starts it.</summary>
+    private void OnBasicEditorCompileAndRun(object? sender, string text)
+    {
+        YATE.Basic.BasicCompilation compilation = YATE.Basic.BasicCompiler.Compile(text);
+        _ideController.ErrorsViewModel.Clear();
+        foreach (YATE.Ide.Contracts.Diagnostic diagnostic in compilation.Diagnostics)
+        {
+            _ideController.ErrorsViewModel.Add(diagnostic);
+        }
+
+        if (!compilation.Success)
+        {
+            _basicEditorPane.StatusText = "Not compiled: see the Error List.";
+            ActivateDockable(_errorListTool);
+            return;
+        }
+
+        _basicEditorPane.StatusText = $"Compiled: {compilation.Code.Length} bytes at {compilation.EntryAddress:X4}h.";
+        _debugger.RunProgram(compilation.Segments, compilation.DebugInfo);
     }
 
     private void OnBasicEditorSendToTvc(object? sender, string text)

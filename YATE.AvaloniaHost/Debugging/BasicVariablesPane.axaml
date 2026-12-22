@@ -1,0 +1,57 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             x:Class="YATE.AvaloniaHost.Debugging.BasicVariablesPane"
+             x:DataType="d:BasicVariablesPaneViewModel">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="Foreground" Value="{DynamicResource YateRegisterNameBrush}" />
+            <Setter Property="Margin" Value="8,4,8,2" />
+        </Style>
+        <Style Selector="TextBlock.changed">
+            <Setter Property="Foreground" Value="{DynamicResource YateHexEditorChangedByteBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="8,2" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <TextBlock Classes="muted" Margin="8,4" Text="{Binding Status}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Row="1" Classes="heading" Text="Watches" />
+        <ListBox Grid.Row="2" x:Name="WatchList" ItemsSource="{Binding Watches}" SelectionMode="Multiple" Background="Transparent"
+                 MaxHeight="200" KeyDown="OnWatchKeyDown">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:BasicVariableItem">
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="10">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" Classes.changed="{Binding IsChanged}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Grid.Row="3" Classes="heading" Text="All variables (double-click to watch)" />
+        <ListBox Grid.Row="4" x:Name="VariableList" ItemsSource="{Binding Variables}" Background="Transparent" DoubleTapped="OnVariableDoubleTapped">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="d:BasicVariableItem">
+                    <Grid ColumnDefinitions="*,2*" ColumnSpacing="10">
+                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Grid.Column="1" Text="{Binding Value}" Classes.changed="{Binding IsChanged}" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="4" Margin="6,4">
+            <TextBox Text="{Binding NewWatch}" PlaceholderText="A, N$, B(2,3)…" KeyDown="OnInputKeyDown"
+                     ToolTip.Tip="A variable of the BASIC program, or an element of an array with whole-number indexes" />
+            <Button Grid.Column="1" Classes="emulator-command" Content="Add" Click="OnAddClick" />
+            <Button Grid.Column="2" Classes="emulator-command" Content="Remove" Click="OnRemoveClick" />
+        </Grid>
+    </Grid>
+</d:DebugPaneView>

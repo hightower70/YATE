@@ -1,0 +1,1 @@
+10 PRINT "E":EXT 7

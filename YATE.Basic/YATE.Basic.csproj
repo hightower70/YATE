@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The TVC BASIC compiler: TVC BASIC 1.2 programs to Z80 code that calls the ROM (BASIC_COMPILER_PLAN.md). -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Contracts\YATE.Ide.Contracts.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="YATE.Tests" />
+  </ItemGroup>
+</Project>

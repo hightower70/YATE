@@ -1,0 +1,5 @@
+10 N=4:DIM A(N),B$(N)*3
+20 FOR I=0 TO N:A(I)=I:B$(I)=STR$(I):NEXT
+30 PRINT A(4);B$(4);LEN(B$(4))
+40 DIM C(1,1,2):C(1,1,2)=9:C(0,1,0)=3:PRINT C(1,1,2)+C(0,1,0)
+50 B$(1)="ABCD"

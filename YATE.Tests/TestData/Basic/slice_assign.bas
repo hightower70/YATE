@@ -1,0 +1,11 @@
+10 A$="HELLO":A$(2:3)="XYZ":PRINT A$
+20 A$="HELLO":A$(2:)="X":PRINT A$
+30 A$="HELLO":A$(7:8)="X":PRINT A$
+40 A$="HELLO":A$(3:1)="X":PRINT A$
+50 A$="HLO":A$(0:0)="Q":PRINT A$
+60 A$="HELLO":A$(2)="Z":PRINT A$
+70 A$="HELLO":A$(-1:2)="Q":PRINT A$
+80 A$="ABCDEF":A$(2:5)="":PRINT A$
+90 A$="ABC":A$(:)="XY":PRINT A$
+100 A$="ABC":A$(:2)="1234":PRINT A$
+110 A$="ABCDEFGH":A$(3:4)="Z":PRINT A$

@@ -87,6 +87,9 @@
         <DataTemplate DataType="{x:Type debugging:WatchesPaneViewModel}">
             <debugging:WatchesPane />
         </DataTemplate>
+        <DataTemplate DataType="{x:Type debugging:BasicVariablesPaneViewModel}">
+            <debugging:BasicVariablesPane />
+        </DataTemplate>
         <DataTemplate DataType="{x:Type debugging:ProfilerPaneViewModel}">
             <debugging:ProfilerPane />
         </DataTemplate>

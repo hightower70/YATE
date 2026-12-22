@@ -1,0 +1,7 @@
+10 REM count with IF and GOTO
+20 I=1
+30 PRINT I;
+40 I=I+1
+50 IF I<=10 THEN 30
+60 PRINT
+70 PRINT "DONE";I

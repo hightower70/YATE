@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The IDE plug-in of the TVC BASIC compiler (BASIC_COMPILER_PLAN.md, section 8): a language for .bas and a project type. -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\YATE.Ide.Contracts\YATE.Ide.Contracts.csproj" />
+    <ProjectReference Include="..\YATE.Basic\YATE.Basic.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- the same highlighting as the BASIC editor pane -->
+    <EmbeddedResource Include="..\YATE.AvaloniaHost\Assets\TVCBasic.xshd" LogicalName="YATE.Ide.Plugin.TvcBasic.TVCBasic.xshd" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="YATE.Tests" />
+  </ItemGroup>
+</Project>

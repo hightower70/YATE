@@ -65,6 +65,9 @@ public sealed class BasicEditorPaneViewModel : ViewModelBase
     /// <summary>Raised when the user asks to tokenize the editor text and load it into TVC memory.</summary>
     public event EventHandler<string>? SendToTvcRequested;
 
+    /// <summary>Raised when the user asks to compile the editor text and run the machine code.</summary>
+    public event EventHandler<string>? CompileAndRunRequested;
+
     /// <summary>Autosync (floating window): refresh the editor from TVC memory.</summary>
     public event EventHandler? AutoSyncReadRequested;
 
@@ -90,4 +93,9 @@ public sealed class BasicEditorPaneViewModel : ViewModelBase
     public void RequestReadFromTvc() => ReadFromTvcRequested?.Invoke(this, EventArgs.Empty);
 
     public void RequestSendToTvc() => SendToTvcRequested?.Invoke(this, GetText());
+
+    public void RequestCompileAndRun() => CompileAndRunRequested?.Invoke(this, GetText());
+
+    /// <summary>Breakpoints and the line the interpreter runs, by BASIC line number.</summary>
+    public Debugging.BasicEditorDebugState Debug { get; } = new();
 }

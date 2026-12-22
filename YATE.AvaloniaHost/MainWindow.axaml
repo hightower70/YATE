@@ -254,6 +254,7 @@
                                     <MenuItem x:Name="ErrorListPaneMenuItem" Header="Error _List" c:Shortcuts.Command="Window.ErrorList" Click="OnErrorListMenuItemClick" />
                                     <Separator />
                                     <MenuItem Header="_New Project…" c:Shortcuts.Command="Project.New" Click="OnIdeNewProjectClick" />
+                                    <MenuItem Header="New _BASIC Project…" Click="OnIdeNewBasicProjectClick" />
                                     <MenuItem Header="_Open Project…" c:Shortcuts.Command="Project.Open" Click="OnIdeOpenProjectClick" />
                                     <MenuItem Header="_Save Project" c:Shortcuts.Command="Project.Save" Click="OnIdeSaveProjectClick" />
                                     <Separator />
