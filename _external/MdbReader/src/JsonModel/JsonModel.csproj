@@ -22,7 +22,7 @@
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
     <ProjectReference Include="..\MdbReader\MdbReader.csproj" />
-    <PackageReference Include="System.Text.Json" Version="8.0.3" Condition="'$(TargetFramework)' != 'net7.0'" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" Condition="'$(TargetFramework)' != 'net7.0'" />
   </ItemGroup>
 
 </Project>
