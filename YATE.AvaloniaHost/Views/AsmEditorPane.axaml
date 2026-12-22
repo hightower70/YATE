@@ -11,9 +11,60 @@
                 BorderThickness="0,0,0,1"
                 Padding="8,6">
             <StackPanel Orientation="Horizontal" Spacing="4">
-                <Button Classes="emulator-command" Content="New" Click="OnNewClick" />
-                <Button Classes="emulator-command" Content="Open…" Click="OnOpenClick" />
-                <Button Classes="emulator-command" Content="Save…" Click="OnSaveClick" />
+                <Button Classes="emulator-command"
+                        Width="34"
+                        Height="30"
+                        Padding="4"
+                        ToolTip.Tip="New (clear the editor)"
+                        Click="OnNewClick">
+                    <Viewbox Width="24" Height="24">
+                        <Canvas Width="26" Height="26">
+                            <Path Data="M 16,4 4,4 4,22 22,22 22,10"
+                                  Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                  StrokeThickness="2" />
+                            <Path Data="M16,4 L16,10 22,10"
+                                  Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                  StrokeThickness="1" />
+                            <Path Data="M13,12 L13,19 M9.5,15.5 L16.5,15.5"
+                                  Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                  StrokeThickness="2" />
+                        </Canvas>
+                    </Viewbox>
+                </Button>
+                <Button Classes="emulator-command"
+                        Width="34"
+                        Height="30"
+                        Padding="4"
+                        ToolTip.Tip="Open a source file"
+                        Click="OnOpenClick">
+                    <Viewbox Width="24" Height="24">
+                        <Canvas Width="26" Height="26">
+                            <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                  Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                  StrokeThickness="2" />
+                            <Path Data="M13,23 L13,17 M10,20 L13,17 L16,20"
+                                  Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                  StrokeThickness="2" />
+                        </Canvas>
+                    </Viewbox>
+                </Button>
+                <Button Classes="emulator-command"
+                        Width="34"
+                        Height="30"
+                        Padding="4"
+                        ToolTip.Tip="Save the editor text to a file"
+                        Click="OnSaveClick">
+                    <Viewbox Width="24" Height="24">
+                        <Canvas Width="26" Height="26">
+                            <Path Data="M 17,22 22,22 22,4 4,4 4,22 9,22"
+                                  Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                  StrokeThickness="2" />
+                            <Path Data="M13,16 L13,22 M10,19 L13,22 L16,19"
+                                  Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                  StrokeThickness="2" />
+                        </Canvas>
+                    </Viewbox>
+                </Button>
             </StackPanel>
         </Border>
 

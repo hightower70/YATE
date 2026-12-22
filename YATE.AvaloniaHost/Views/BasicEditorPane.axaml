@@ -160,17 +160,39 @@
                     </Button>
                     <Border Width="10" />
                     <Button Classes="emulator-command"
+                            Width="34"
                             Height="30"
-                            Padding="6,4"
-                            Content="Step line"
-                            ToolTip.Tip="Run the program, interpreted or compiled here, until another BASIC line starts. Stop it on a line breakpoint first: click the margin left of a line to set one"
-                            Click="OnStepLineClick" />
+                            Padding="4"
+                            ToolTip.Tip="Step line: run the program, interpreted or compiled here, until another BASIC line starts. Stop it on a line breakpoint first: click the margin left of a line to set one"
+                            Click="OnStepLineClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M12,6 L22,6 M12,13 L18,13 M12,20 L22,20"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M6,5 L6,20 M2.5,16.5 L6,20 L9.5,16.5"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
                     <Button Classes="emulator-command"
+                            Width="34"
                             Height="30"
-                            Padding="6,4"
-                            Content="Step statement"
-                            ToolTip.Tip="Run the interpreted program until its next statement"
-                            Click="OnStepStatementClick" />
+                            Padding="4"
+                            ToolTip.Tip="Step statement: run the interpreted program until its next statement"
+                            Click="OnStepStatementClick">
+                        <Viewbox Width="24" Height="24">
+                            <Canvas Width="26" Height="26">
+                                <Path Data="M3,20 L10,20 M16,20 L23,20"
+                                      Stroke="{DynamicResource YateToolbarIconPrimaryBrush}"
+                                      StrokeThickness="2" />
+                                <Path Data="M6,15 C6,4 19,4 19,14 M15.5,11 L19,14.5 L22.5,11"
+                                      Stroke="{DynamicResource YateToolbarIconAccentBrush}"
+                                      StrokeThickness="2" />
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
                 </StackPanel>
                 <TextBlock Grid.Column="1"
                            Text="{Binding FileName}"
