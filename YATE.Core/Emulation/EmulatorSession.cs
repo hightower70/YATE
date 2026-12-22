@@ -356,7 +356,12 @@ public sealed class EmulatorSession : IDisposable
     /// <see cref="History"/> and a stopped session.
     /// </summary>
     /// <param name="over">Go back over a call or an interrupt that has just returned, instead of into it.</param>
-    public DebugStop StepBack(bool over = false) => GoBack(() => Debugger.StepBack(History, over));
+    /// <param name="getLine">
+    /// If the CPU is in a source line, go back to the last instruction of the line before; see <see cref="TvcDebugger.StartStep"/>.
+    /// Calls without source are then always gone over.
+    /// </param>
+    public DebugStop StepBack(bool over = false, Func<ushort, object?>? getLine = null) =>
+        GoBack(() => Debugger.StepBack(History, over, getLine));
 
     /// <summary>
     /// Goes back to the last place where one of the breakpoints stops the machine. With a watchpoint this finds who changed

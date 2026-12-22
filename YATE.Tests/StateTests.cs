@@ -350,6 +350,43 @@ public sealed class StateTests
     }
 
     [Fact]
+    public void Stepping_back_over_a_routine_that_keeps_its_return_address_elsewhere_goes_to_the_call()
+    {
+        // 4000 PUSH HL / CALL 4006h / JR $ / 4006: POP BC / POP HL / LD D,3 / 400A: PUSH DE / CALL 4015h / POP DE / DEC D / JR NZ,400Ah /
+        // PUSH BC / RET / NOP / 4015: INC E / RET
+        EmulatorSession session = Load(
+            0xe5, 0xcd, 0x06, 0x40, 0x18, 0xfe, 0xc1, 0xe1, 0x16, 0x03, 0xd5, 0xcd, 0x15, 0x40, 0xd1, 0x15, 0x20, 0xf8,
+            0xc5, 0xc9, 0x00, 0x1c, 0xc9);
+        session.RunTo(new TvcAddress(0x4004), Second);
+        Assert.Equal(0x4001, session.StepBack(over: true).ProgramCounter);
+        Assert.Equal(0x4000, session.StepBack(over: true).ProgramCounter);
+    }
+
+    [Fact]
+    public void Stepping_back_over_a_call_with_data_behind_it_goes_to_the_call()
+    {
+        // 4000 NOP / CALL 4008h / DB 1,2 / JR $ / 4008: EX (SP),HL / INC HL / INC HL / EX (SP),HL / LD BC,4012h / PUSH BC / RET (a jump) / NOP / 4012: RET
+        EmulatorSession session = Load(
+            0x00, 0xcd, 0x08, 0x40, 0x01, 0x02, 0x18, 0xfe, 0xe3, 0x23, 0x23, 0xe3, 0x01, 0x12, 0x40, 0xc5, 0xc9, 0x00, 0xc9);
+        session.RunTo(new TvcAddress(0x4006), Second);
+        Assert.Equal(0x4001, session.StepBack(over: true).ProgramCounter);
+        Assert.Equal(0x4000, session.StepBack(over: true).ProgramCounter);
+    }
+
+    [Fact]
+    public void Stepping_back_over_a_recursive_call_longer_than_a_snapshot_goes_to_the_first_call()
+    {
+        // 4000 LD B,8 / CALL 4007h / JR $ / 4007: LD DE,0 / 400A: DEC DE / LD A,D / OR E / JR NZ,400Ah / DEC B / CALL NZ,4007h / RET
+        EmulatorSession session = Load(
+            0x06, 0x08, 0xcd, 0x07, 0x40, 0x18, 0xfe, 0x11, 0x00, 0x00, 0x1b, 0x7a, 0xb3, 0x20, 0xfb, 0x05, 0xc4, 0x07, 0x40, 0xc9);
+        session.RunTo(new TvcAddress(0x4005), 10 * Second);
+        Assert.Equal(0x4005, session.Core.Cpu.Registers.PC);
+        Assert.True(session.Core.TotalTStates > 2 * Second);
+        Assert.Equal(0x4002, session.StepBack(over: true).ProgramCounter);
+        Assert.Equal(8, session.Core.Cpu.Registers.B);
+    }
+
+    [Fact]
     public void Going_back_does_not_print_again_and_shows_the_trace_of_the_way()
     {
         string file = Path.Combine(Path.GetTempPath(), $"yate-{Guid.NewGuid():N}.txt");

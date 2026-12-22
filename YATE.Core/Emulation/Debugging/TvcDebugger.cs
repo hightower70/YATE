@@ -298,7 +298,7 @@ public sealed class TvcDebugger
         ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
         bool call = IsCall(pc);
         bool repeats = IsRepeating(pc);
-        var next = (ushort)(pc + ((_core.Memory.Peek(pc) & 0xc7) == 0xc7 ? 1 : 3)); // RST or CALL
+        ushort next = AfterCall(pc);
         if (Execute(out frameCompleted) is { } stop)
         {
             return stop;
@@ -391,27 +391,100 @@ public sealed class TvcDebugger
     }
 
     /// <summary>
-    /// Goes back to before the last instruction. With <paramref name="over"/> a call or an interrupt that has just returned
-    /// counts as one instruction.
+    /// Goes back to before the last instruction, or, if the CPU is in a source line, to the last instruction of the line
+    /// before.
     /// </summary>
-    internal DebugStop StepBack(MachineHistory history, bool over)
+    /// <param name="over">Go back over a call or an interrupt that has returned, not into it.</param>
+    /// <param name="getLine">The source line of an address as for <see cref="StartStep"/>. Calls without source are always gone over.</param>
+    internal DebugStop StepBack(MachineHistory history, bool over, Func<ushort, object?>? getLine)
     {
         CancelGoal();
-        ushort stack = _core.Cpu.Registers.SP;
-        if (!history.TryFindPreviousInstruction(out HistoryPlace place))
+        if (!history.TryFindPreviousInstruction(out HistoryPlace last))
         {
             return CreateStop(DebugStopReason.HistoryStart);
         }
 
-        ReplayTo(history, place);
-        if (over && (IsReturn(_core.Cpu.Registers.PC) || _core.Cassette.IsAtCall) && _core.Cpu.Registers.SP < stack &&
-            history.TryFindPreviousInstruction(out HistoryPlace last))
+        object? from = getLine?.Invoke(_core.Cpu.Registers.PC);
+        if (over || from is not null)
         {
-            HistoryPlace? beforeCall = FindLast(history, last, () => _core.Cpu.Registers.SP >= stack, default);
-            ReplayTo(history, beforeCall ?? place);
+            Func<ushort, bool>? keepsCall = over ? null : address => getLine!(address) is not null;
+            int segments = 2; // at least half a second
+            int first;
+            do
+            {
+                first = Math.Max(0, last.Segment - segments + 1);
+                IReadOnlyList<WayBack.Step> steps = ReadWayBack(history, first, last, keepsCall).Steps;
+                if (FindStepBack(steps, from, getLine) is { } place)
+                {
+                    ReplayTo(history, place);
+                    return CreateStop(DebugStopReason.StepCompleted);
+                }
+
+                segments *= 4;
+            }
+            while (first > 0);
         }
 
-        return CreateStop(DebugStopReason.StepCompleted);
+        // Without a line, the history starts in the call, so go into it
+        ReplayTo(history, from is null ? last : history.StartOf(0));
+
+        return CreateStop(from is null ? DebugStopReason.StepCompleted : DebugStopReason.HistoryStart);
+    }
+
+    private static HistoryPlace? FindStepBack(IReadOnlyList<WayBack.Step> steps, object? from, Func<ushort, object?>? getLine)
+    {
+        if (from is null)
+        {
+            return steps.Count > 0 ? steps[^1].Place : null;
+        }
+
+        HistoryPlace? withoutSource = null;
+        for (int i = steps.Count - 1; i >= 0; i--)
+        {
+            object? line = getLine!(steps[i].Address);
+            if (line is null)
+            {
+                // A line may go into code without source that jumps back; only if no line did, the program was entered here
+                withoutSource ??= steps[i].Place;
+            }
+            else if (from.Equals(line))
+            {
+                withoutSource = null;
+            }
+            else
+            {
+                return steps[i].Place;
+            }
+        }
+
+        return withoutSource;
+    }
+
+    /// <summary>Runs from the start of a segment to after the instruction at <paramref name="last"/>.</summary>
+    private WayBack ReadWayBack(MachineHistory history, int first, HistoryPlace last, Func<ushort, bool>? keepsCall)
+    {
+        var way = new WayBack(keepsCall);
+        Z80Registers registers = _core.Cpu.Registers;
+        for (int segment = first; segment <= last.Segment; segment++)
+        {
+            int current = segment;
+            ulong end = segment == last.Segment ? last.Instruction + 1 : ulong.MaxValue;
+            history.Replay(new HistoryPlace(segment, end), () =>
+            {
+                ushort pc = registers.PC;
+                ushort stack = registers.SP;
+                ushort? afterCall = IsCall(pc) ? AfterCall(pc) : null;
+                bool returned = IsReturn(pc) || _core.Cassette.IsAtCall;
+                ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
+                var step = new WayBack.Step(new HistoryPlace(current, _core.Diagnostics.TotalInstructions), pc);
+                _core.StepWithoutSnapshots(out _);
+                bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
+                way.Add(step, stack, afterCall, returned, registers.SP + (interrupted ? 2 : 0),
+                    interrupted ? _core.Memory.PeekWord(registers.SP) : registers.PC, interrupted);
+            });
+        }
+
+        return way;
     }
 
     /// <summary>
@@ -431,7 +504,7 @@ public sealed class TvcDebugger
         HistoryPlace? place;
         try
         {
-            place = FindLast(history, last, () => ExecuteForReplay(ref stop), cancellationToken, executes: true);
+            place = FindLast(history, last, () => ExecuteForReplay(ref stop), cancellationToken);
         }
         finally
         {
@@ -466,10 +539,9 @@ public sealed class TvcDebugger
         return true;
     }
 
-    /// <summary>The last moment up to <paramref name="last"/> after which <paramref name="isMatch"/> is true.</summary>
-    /// <param name="executes"><paramref name="isMatch"/> executes the instruction itself.</param>
-    private HistoryPlace? FindLast(
-        MachineHistory history, HistoryPlace last, Func<bool> isMatch, CancellationToken cancellationToken, bool executes = false)
+    /// <summary>The last moment up to <paramref name="last"/> after which <paramref name="execute"/> has returned true.</summary>
+    /// <param name="execute">Executes one instruction.</param>
+    private HistoryPlace? FindLast(MachineHistory history, HistoryPlace last, Func<bool> execute, CancellationToken cancellationToken)
     {
         Attach();
         _isReplaying = true;
@@ -485,18 +557,9 @@ public sealed class TvcDebugger
                     if (_lastLine < 0)
                     {
                         _lastLine = _core.Video.RasterLine;
-                        if (!executes && isMatch())
-                        {
-                            found = new HistoryPlace(segment, _core.Diagnostics.TotalInstructions);
-                        }
                     }
 
-                    if (!executes)
-                    {
-                        _core.StepWithoutSnapshots(out _);
-                    }
-
-                    if (isMatch())
+                    if (execute())
                     {
                         found = new HistoryPlace(segment, _core.Diagnostics.TotalInstructions);
                     }
@@ -882,6 +945,9 @@ public sealed class TvcDebugger
 
         return opcode == 0xcd || (opcode & 0xc7) is 0xc4 or 0xc7;
     }
+
+    /// <summary>The address behind a call, an RST or a CALL.</summary>
+    private ushort AfterCall(ushort address) => (ushort)(address + ((_core.Memory.Peek(address) & 0xc7) == 0xc7 ? 1 : 3));
 
     /// <summary>RET, RET cc, RETI, RETN, and the jumps through a register that can end a call with data after it.</summary>
     private bool IsReturn(ushort address)

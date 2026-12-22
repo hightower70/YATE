@@ -147,29 +147,7 @@ public sealed class ProgramDebugger
     /// history of the session.
     /// </summary>
     /// <param name="over">Go back over a call that has returned. Calls without source are always gone over.</param>
-    public DebugStop StepBackLine(bool over)
-    {
-        const int maxInstructions = 200;
-        SourceLine? start = FindSource(_session.Core.Cpu.Registers.PC);
-        DebugStop stop = null!;
-        for (int i = 0; i < maxInstructions; i++)
-        {
-            ulong before = _session.History.Position;
-            stop = _session.StepBack(over);
-            if (start is not null && FindSource(stop.ProgramCounter) is null && !over && stop.Reason == DebugStopReason.StepCompleted)
-            {
-                _session.GoTo(before);
-                stop = _session.StepBack(over: true);
-            }
-
-            if (stop.Reason != DebugStopReason.StepCompleted || start is null || FindSource(stop.ProgramCounter) != start)
-            {
-                break;
-            }
-        }
-
-        return stop;
-    }
+    public DebugStop StepBackLine(bool over) => _session.StepBack(over, FindSource);
 
     public SourceLine? FindSource(ushort address) =>
         DebugInfo is not null && DebugInfo.TryGetLocation(address, out string file, out int line) ? new SourceLine(file, line) : null;

@@ -41,6 +41,30 @@ public sealed class BasicCompiledDebuggingTests
         Assert.Equal([20, 30, 40, 50, 60, 30, 40, 50, 60], lines);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void StepsBackGoFromLineToLineThroughTheRuntimeRoutines(bool over)
+    {
+        using TvcMachine machine = Start(Source, "main.bas", out BasicDebugInfo compiled);
+        machine.Session.History.IsEnabled = true;
+        for (int i = 0; i < 9; i++)
+        {
+            machine.Session.Step(StepKind.Over, machine.Program.FindSource, Second);
+        }
+
+        var lines = new List<int?>();
+        for (int i = 0; i < 9; i++)
+        {
+            Assert.Equal(DebugStopReason.StepCompleted, machine.Program.StepBackLine(over).Reason);
+            lines.Add(compiled.FindLine(machine.Core.Cpu.Registers.PC)?.Number);
+        }
+
+        Assert.Equal([50, 40, 30, 60, 50, 40, 30, 20, 10], lines);
+        Assert.Equal(DebugStopReason.HistoryStart, machine.Program.StepBackLine(over).Reason);
+        Assert.Equal(compiled.Lines[0].Address, machine.Core.Cpu.Registers.PC);
+    }
+
     [Fact]
     public void AnInterpretedProgramShowsItsOwnVariablesAfterACompiledOne()
     {
