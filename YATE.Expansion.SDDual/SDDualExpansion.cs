@@ -15,6 +15,8 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
     public const string ExpansionId = "SDDual";
     public const int SocketCount = 2;
 
+    internal const string RomResourceName = "YATE.Expansion.SDDual.Resources.vtdos_cr.bin";
+
     internal static readonly string[] ImagePatterns = ["*.img", "*.ima", "*.dsk", "*.bin", "*.IMG", "*.IMA", "*.DSK", "*.BIN"];
     internal static readonly string[] SocketNames = ["microSD card", "SD card"];
 
@@ -42,7 +44,6 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
     private readonly SdCard[] _cards = [new(), new()];
     private readonly SdSocketSettings[] _sockets;
     private readonly RecordedSdMedia?[] _media = new RecordedSdMedia?[SocketCount];
-    private readonly bool _hasRom;
     private PortableTvcCore? _core;
     private byte _page;
     private byte _control;
@@ -57,7 +58,7 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
         _files = files;
         _sockets = [.. sockets];
         Array.Fill(_flash, (byte)0xff);
-        _hasRom = LoadRom(romFileName);
+        LoadRom(romFileName);
         for (int i = 0; i < SocketCount; i++)
         {
             Insert(i);
@@ -246,11 +247,6 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
             Text = $"{SocketNames[index]}: {Describe(index)}",
             Items = GetSocketItems(index)
         })];
-        if (!_hasRom)
-        {
-            items.Insert(0, new PortableTvcExpansionMenuItem { Text = "No ROM file, see Setup", IsEnabled = false });
-        }
-
         return items;
     }
 
@@ -360,23 +356,25 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
         _isChanged = true;
     }
 
-    private bool LoadRom(string fileName)
+    // The ROM file chosen in Setup, or the author's firmware of 2022.11.09 that YATE carries
+    private void LoadRom(string fileName)
     {
-        if (!_files.FileExists(fileName))
+        if (!string.IsNullOrWhiteSpace(fileName) && _files.FileExists(fileName))
         {
-            return false;
+            try
+            {
+                byte[] rom = _files.ReadAllBytes(fileName);
+                rom.AsSpan(0, Math.Min(rom.Length, FlashSize)).CopyTo(_flash);
+
+                return;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+            }
         }
 
-        try
-        {
-            byte[] rom = _files.ReadAllBytes(fileName);
-            rom.AsSpan(0, Math.Min(rom.Length, FlashSize)).CopyTo(_flash);
-
-            return true;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            return false;
-        }
+        using Stream stream = typeof(SDDualExpansion).Assembly.GetManifestResourceStream(RomResourceName)
+            ?? throw new InvalidOperationException($"The resource {RomResourceName} is missing.");
+        stream.ReadAtLeast(_flash, (int)Math.Min(stream.Length, FlashSize));
     }
 }

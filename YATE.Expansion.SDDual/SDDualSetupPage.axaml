@@ -17,7 +17,7 @@
                     <TextBlock Text="ROM file:"
                                VerticalAlignment="Center"
                                Foreground="{DynamicResource YateStatusTextBrush}" />
-                    <TextBox Grid.Column="1" Text="{Binding RomFileName, Mode=TwoWay}" />
+                    <TextBox Grid.Column="1" Text="{Binding RomFileName, Mode=TwoWay}" PlaceholderText="the built-in firmware of 2022.11.09" />
                     <Button Grid.Column="2" Classes="emulator-command" Content="..." Click="OnBrowseRomClick" />
                 </Grid>
 

@@ -30,9 +30,9 @@ public sealed class SDDualTests : IDisposable
         _files.Dispose();
     }
 
-    // --- With the ROM of the author ---
+    // --- With the author's firmware, built in ---
 
-    [SDDualRomTheory]
+    [Theory]
     [InlineData(SdCardMode.ImageFile)]
     [InlineData(SdCardMode.Folder)]
     public void Basic_saves_and_loads(SdCardMode mode)
@@ -55,7 +55,7 @@ public sealed class SDDualTests : IDisposable
         }
     }
 
-    [SDDualRomFact]
+    [Fact]
     public void The_command_line_sees_both_sockets_and_directories()
     {
         string folder = CreateFolder("one");
@@ -72,7 +72,7 @@ public sealed class SDDualTests : IDisposable
         Assert.Contains("Hello from the host", _machine.ReadTextScreen());
     }
 
-    [SDDualRomFact]
+    [Fact]
     public void The_command_line_copies_deletes_and_makes_directories()
     {
         string folder = CreateFolder("one");
@@ -89,15 +89,17 @@ public sealed class SDDualTests : IDisposable
         Assert.Equal(large, File.ReadAllBytes(_files["one/LARGE.DAT"])); // the folder keeps it
     }
 
-    [SDDualRomFact]
-    public void The_file_manager_starts()
+    [Theory]
+    [InlineData(Rom)]
+    [InlineData("missing.rom")] // a ROM file that is gone leaves the built-in one
+    public void The_file_manager_starts(string rom)
     {
-        PowerOn(Rom, Socket(SdCardMode.Folder, "one"));
+        PowerOn(rom.Length == 0 ? rom : _files[rom], Socket(SdCardMode.Folder, "one"));
         Type("EXT 3");
         Assert.Contains(_machine.ReadTextScreen(), row => row.Contains("PROG"));
     }
 
-    [SDDualRomFact]
+    [Fact]
     public void Cards_can_be_exchanged_and_protected()
     {
         SDDualExpansion card = PowerOn(Rom, Socket(SdCardMode.ImageFile, "one"));
@@ -118,7 +120,7 @@ public sealed class SDDualTests : IDisposable
         Assert.Equal(0x40, Read(Control) & 0x40);
     }
 
-    [SDDualRomFact]
+    [Fact]
     public void A_change_of_the_folder_is_seen()
     {
         string folder = CreateFolder("one");
@@ -173,7 +175,7 @@ public sealed class SDDualTests : IDisposable
         }
 
         var socket = new SdSocketSettings(SdCardMode.ImageFile, image, false);
-        PowerOn("", select == First ? socket : SdSocketSettings.Empty, select == Second ? socket : SdSocketSettings.Empty);
+        PowerOn(EmptyRom(), select == First ? socket : SdSocketSettings.Empty, select == Second ? socket : SdSocketSettings.Empty);
         bool isLarge = megabytes > 2048;
         uint block = isLarge ? 5u : 5 * 512;
         Write(Control, select);
@@ -221,7 +223,7 @@ public sealed class SDDualTests : IDisposable
         var again = (SDDualExpansion)new SDDualExpansionPlugin().CreateRuntimeExpansion(settings, _files);
 
         Assert.Equal(settings, again.GetPersistentSettings());
-        Assert.Equal(["No ROM file, see Setup", "microSD card: one", "SD card: missing.img (cannot be read)"], again.GetMenuItems().Select(item => item.Text));
+        Assert.Equal(["microSD card: one", "SD card: missing.img (cannot be read)"], again.GetMenuItems().Select(item => item.Text));
         Assert.True(Find(again, 0, Protect).IsChecked);
         Assert.False(Find(again, 1, Protect).IsEnabled);
     }
@@ -334,7 +336,16 @@ public sealed class SDDualTests : IDisposable
 
     // --- Helpers ---
 
-    private static string Rom => SDDualRom.Path!;
+    private const string Rom = ""; // the built-in firmware
+
+    // Erased flash: the TVC finds no cartridge, so the card stays as the test leaves it
+    private string EmptyRom()
+    {
+        string file = _files["empty.rom"];
+        File.WriteAllBytes(file, Enumerable.Repeat((byte)0xff, 0x10000).ToArray());
+
+        return file;
+    }
 
     private SDDualExpansion PowerOn(string rom, params SdSocketSettings[] sockets)
     {
@@ -534,44 +545,4 @@ public sealed class SDDualTests : IDisposable
 
         return files;
     }
-}
-
-/// <summary>
-/// The ROM of the SD Dual, which does not belong to this project. Its tests are skipped unless it is in roms/SDDual or the
-/// environment variable YATE_SDDUAL_ROM has its path.
-/// </summary>
-internal static class SDDualRom
-{
-    public const string Missing = "The ROM of the SD Dual was not found. Set YATE_SDDUAL_ROM to its path.";
-
-    public static readonly string? Path = Find();
-
-    private static string? Find()
-    {
-        if (Environment.GetEnvironmentVariable("YATE_SDDUAL_ROM") is { Length: > 0 } path)
-        {
-            return path;
-        }
-
-        for (DirectoryInfo? folder = new(AppContext.BaseDirectory); folder is not null; folder = folder.Parent)
-        {
-            string file = System.IO.Path.Combine(folder.FullName, "roms", "SDDual", "vtdos_cr.bin");
-            if (File.Exists(file))
-            {
-                return file;
-            }
-        }
-
-        return null;
-    }
-}
-
-internal sealed class SDDualRomFactAttribute : FactAttribute
-{
-    public SDDualRomFactAttribute() => Skip = SDDualRom.Path is null ? SDDualRom.Missing : null;
-}
-
-internal sealed class SDDualRomTheoryAttribute : TheoryAttribute
-{
-    public SDDualRomTheoryAttribute() => Skip = SDDualRom.Path is null ? SDDualRom.Missing : null;
 }

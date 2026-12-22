@@ -65,8 +65,6 @@ $base = 'https://raw.githubusercontent.com/SingleStepTests/z80/ebe1875d48f374bcf
 foreach ($n in $names) { Invoke-WebRequest "$base/$([uri]::EscapeDataString($n)).json" -OutFile "$env:YATE_SST_DIR\$n.json" }
 ```
 
-The tests that start the ROM of the SD Dual are skipped unless `roms/SDDual/vtdos_cr.bin` is there or `YATE_SDDUAL_ROM` has its path. The ROM is not in the repository.
-
 If a fingerprint changes, find out why first. Update the value only when the change was intended.
 
 ## Test data

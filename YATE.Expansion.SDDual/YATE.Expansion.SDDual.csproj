@@ -16,6 +16,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The firmware of 2022.11.09 by the card's author (CRC-32 F758C797) -->
+    <EmbeddedResource Include="Resources\vtdos_cr.bin" />
+  </ItemGroup>
+
+  <ItemGroup>
     <InternalsVisibleTo Include="YATE.Tests" />
   </ItemGroup>
 </Project>

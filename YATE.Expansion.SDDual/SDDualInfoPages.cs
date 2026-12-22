@@ -12,7 +12,7 @@ public sealed class SDDualInformationPage : AvaloniaSetupPageBase
         Content = SDDualPageContent.Create("SD Dual", """
             A cartridge with 64 KB of flash memory, 8 KB of RAM and sockets for a microSD and an SD card.
 
-            It needs the author's ROM file (vtdos_cr.bin). With it, LOAD and SAVE use the first card, EXT 2 starts the VT-DOS command line and EXT 3 the file manager.
+            It has the author's firmware of 2022.11.09; another ROM file can be chosen in Setup. LOAD and SAVE use the first card, EXT 2 starts the VT-DOS command line and EXT 3 the file manager.
 
             Each socket takes the image of a memory card or a folder of this computer. A folder looks like a card with a FAT16 file system. When the TVC has not used the card for a second, new and changed files are saved into the folder; when you change the folder, the TVC sees a new card. Files that the TVC deletes or renames stay in the folder.
 
@@ -25,7 +25,7 @@ public sealed class SDDualAboutPage : AvaloniaSetupPageBase
 {
     public SDDualAboutPage()
     {
-        Content = SDDualPageContent.Create("About", "SD Dual\nCopyright (c) 2026 Laszlo Arvai\n\nThe behaviour of the hardware and the SD card protocol come from FreeTVC (GPL-3).");
+        Content = SDDualPageContent.Create("About", "SD Dual\nCopyright (c) 2026 Laszlo Arvai\n\nThe behaviour of the hardware and the SD card protocol come from FreeTVC (GPL-3).\n\nThe firmware (vtdos_cr.bin, 2022.11.09) is the card author's and contains Videoton's VT-DOS.");
     }
 }
 
