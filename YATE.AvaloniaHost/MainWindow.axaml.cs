@@ -2795,7 +2795,7 @@ public partial class MainWindow : Window
         {
             menuItem.Click += async (_, _) =>
             {
-                if (await PickPathAsync(descriptor.Text.TrimEnd('.'), descriptor.FilePatterns) is not { } path)
+                if (await PickPathAsync(descriptor.Text.TrimEnd('.'), descriptor.FilePatterns, descriptor.SavesFile) is not { } path)
                 {
                     return;
                 }
@@ -2811,8 +2811,22 @@ public partial class MainWindow : Window
     }
 
     /// <param name="filePatterns">Null for a folder.</param>
-    private async Task<string?> PickPathAsync(string title, IReadOnlyList<string>? filePatterns)
+    private async Task<string?> PickPathAsync(string title, IReadOnlyList<string>? filePatterns, bool savesFile = false)
     {
+        if (savesFile && filePatterns is { Count: > 0 })
+        {
+            string extension = Path.GetExtension(filePatterns[0]).TrimStart('.');
+            IStorageFile? file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+            {
+                Title = title,
+                DefaultExtension = extension,
+                SuggestedFileName = "card." + extension,
+                FileTypeChoices = [new FilePickerFileType("Supported files") { Patterns = filePatterns }]
+            });
+
+            return file?.TryGetLocalPath();
+        }
+
         if (filePatterns is null)
         {
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });

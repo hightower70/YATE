@@ -58,6 +58,9 @@ public sealed class PortableTvcExpansionMenuItem
     /// <summary>For an item that needs a file or a folder: the host asks the user for it first.</summary>
     public Action<string>? InvokeWithPath { get; init; }
 
+    /// <summary>The host asks where to save a new file, of the first of <see cref="FilePatterns"/>, instead.</summary>
+    public bool SavesFile { get; init; }
+
     /// <summary>The files to choose from, for example "*.dsk", or null for a folder.</summary>
     public IReadOnlyList<string>? FilePatterns { get; init; }
 

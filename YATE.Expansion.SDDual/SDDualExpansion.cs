@@ -17,6 +17,7 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
 
     internal const string RomResourceName = "YATE.Expansion.SDDual.Resources.vtdos_cr.bin";
 
+    internal static readonly string[] NewImagePatterns = ["*.img"];
     internal static readonly string[] ImagePatterns = ["*.img", "*.ima", "*.dsk", "*.bin", "*.IMG", "*.IMA", "*.DSK", "*.BIN"];
     internal static readonly string[] SocketNames = ["microSD card", "SD card"];
 
@@ -45,6 +46,7 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
     private readonly SdSocketSettings[] _sockets;
     private readonly RecordedSdMedia?[] _media = new RecordedSdMedia?[SocketCount];
     private PortableTvcCore? _core;
+    private string _fileProblem = string.Empty; // of the last image written
     private byte _page;
     private byte _control;
     private bool _isFast;
@@ -247,6 +249,11 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
             Text = $"{SocketNames[index]}: {Describe(index)}",
             Items = GetSocketItems(index)
         })];
+        if (_fileProblem.Length > 0)
+        {
+            items.Add(new PortableTvcExpansionMenuItem { Text = _fileProblem, IsEnabled = false });
+        }
+
         return items;
     }
 
@@ -293,6 +300,17 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
             },
             new PortableTvcExpansionMenuItem
             {
+                Text = "New Empty Card Image...", FilePatterns = NewImagePatterns, SavesFile = true,
+                InvokeWithPath = path => WriteImage(path, SdCardImage.CreateEmpty, () => ChangeCard(index, new SdSocketSettings(SdCardMode.ImageFile, path, false)))
+            },
+            new PortableTvcExpansionMenuItem
+            {
+                Text = "Save Card as Image...", FilePatterns = NewImagePatterns, SavesFile = true,
+                IsEnabled = media is not null,
+                InvokeWithPath = path => WriteImage(path, target => media?.SaveImage(target), () => { })
+            },
+            new PortableTvcExpansionMenuItem
+            {
                 Text = "Write-Protected",
                 IsChecked = media is { IsReadOnly: true },
                 IsEnabled = media is { IsWritable: true },
@@ -305,6 +323,25 @@ public sealed class SDDualExpansion : IPortableTvcExpansion, IPortableTvcPeriodi
                 Invoke = () => ChangeCard(index, SdSocketSettings.Empty)
             }
         ];
+    }
+
+    private void WriteImage(string path, Action<Stream> write, Action then)
+    {
+        try
+        {
+            using (Stream stream = _files.OpenFile(path, FileMode.Create, FileAccess.ReadWrite, FileShare.None))
+            {
+                write(stream);
+            }
+
+            _fileProblem = string.Empty;
+            then();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            _fileProblem = $"{Path.GetFileName(path)} could not be written: {e.Message}";
+            ConfigurationChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     private void ChangeCard(int index, SdSocketSettings socket)

@@ -15,6 +15,8 @@ public sealed class SDDualTests : IDisposable
     private const string InsertFolder = "Insert Folder as Card...";
     private const string Protect = "Write-Protected";
     private const string Eject = "Eject";
+    private const string NewImage = "New Empty Card Image...";
+    private const string SaveImage = "Save Card as Image...";
     private const int Data = 0xfc00;
     private const int Control = 0xfc01;
     private const byte First = 0x80;
@@ -118,6 +120,48 @@ public sealed class SDDualTests : IDisposable
         Choose(card, 0, Eject);
         Assert.Equal("microSD card: empty", card.GetMenuItems()[0].Text);
         Assert.Equal(0x40, Read(Control) & 0x40);
+    }
+
+    [Fact]
+    public void A_new_card_image_is_formatted_and_goes_in()
+    {
+        SDDualExpansion card = PowerOn(Rom, SdSocketSettings.Empty, Socket(SdCardMode.Folder, "two"));
+        Assert.False(Find(card, 0, SaveImage).IsEnabled);
+        string image = _files["new.img"];
+        Choose(card, 0, NewImage, image);
+
+        Assert.Equal(64L << 20, new FileInfo(image).Length);
+        Assert.Equal("microSD card: new.img", card.GetMenuItems()[0].Text);
+        Type("NEW", "10 PRINT 5*5", "SAVE \"FIVE\"", "NEW", "LOAD \"FIVE\"", "RUN");
+        Assert.Contains(" 25", _machine.ReadTextScreen());
+    }
+
+    [Fact]
+    public void A_folder_card_is_saved_as_an_image()
+    {
+        SDDualExpansion card = PowerOn(Rom, Socket(SdCardMode.Folder, "one"));
+        Type("NEW", "10 PRINT 7*7", "SAVE \"SEVEN\""); // on the card, not yet in the folder
+        string image = _files["copy.img"];
+        Choose(card, 0, SaveImage, image);
+        Assert.Equal("microSD card: one", card.GetMenuItems()[0].Text);
+
+        Choose(card, 0, InsertImage, image);
+        Type("NEW", "LOAD \"SEVEN\"", "RUN");
+        Assert.Contains(" 49", _machine.ReadTextScreen());
+        Type("LOAD \"PROG\"", "RUN");
+        Assert.Contains(" 111", _machine.ReadTextScreen());
+    }
+
+    [Fact]
+    public void An_image_that_cannot_be_written_is_told()
+    {
+        SDDualExpansion card = PowerOn(EmptyRom(), Socket(SdCardMode.Folder, "one"));
+        Choose(card, 0, NewImage, CreateFolder("two")); // a folder is in the way
+
+        Assert.Equal("microSD card: one", card.GetMenuItems()[0].Text);
+        PortableTvcExpansionMenuItem problem = card.GetMenuItems()[^1];
+        Assert.StartsWith("two could not be written: ", problem.Text);
+        Assert.False(problem.IsEnabled);
     }
 
     [Fact]

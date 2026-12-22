@@ -18,14 +18,20 @@ internal sealed class PortableSst39Sf040 : IPortableTvcState
 
     private readonly byte[] _rom = new byte[FlashSize];
     private readonly IExpansionFileSystem _fileSystem;
+    private readonly int _offset;
+    private readonly bool _sharesFile;
     private OperationMode _mode;
     private int _commandSequence;
     private ulong? _contentHash;
 
-    public PortableSst39Sf040(string fileName, IExpansionFileSystem fileSystem)
+    /// <param name="offset">Where the chip's contents start in the file.</param>
+    /// <param name="sharesFile">The file holds the other chip too, so saving changes only this chip's part of it.</param>
+    public PortableSst39Sf040(string fileName, IExpansionFileSystem fileSystem, int offset = 0, bool sharesFile = false)
     {
         FileName = fileName;
         _fileSystem = fileSystem;
+        _offset = offset;
+        _sharesFile = sharesFile;
         Array.Fill(_rom, (byte)0xff);
     }
 
@@ -42,8 +48,8 @@ internal sealed class PortableSst39Sf040 : IPortableTvcState
         }
 
         byte[] data = _fileSystem.ReadAllBytes(FileName);
-        int copyLength = Math.Min(data.Length, _rom.Length);
-        Buffer.BlockCopy(data, 0, _rom, 0, copyLength);
+        int copyLength = Math.Clamp(data.Length - _offset, 0, _rom.Length);
+        Buffer.BlockCopy(data, _offset, _rom, 0, copyLength);
         if (copyLength < _rom.Length)
         {
             Array.Fill(_rom, (byte)0xff, copyLength, _rom.Length - copyLength);
@@ -57,7 +63,24 @@ internal sealed class PortableSst39Sf040 : IPortableTvcState
             return;
         }
 
-        _fileSystem.WriteAllBytes(FileName, _rom);
+        if (_sharesFile)
+        {
+            byte[] file = _fileSystem.FileExists(FileName) ? _fileSystem.ReadAllBytes(FileName) : [];
+            if (file.Length < _offset + FlashSize)
+            {
+                int oldLength = file.Length;
+                Array.Resize(ref file, _offset + FlashSize);
+                file.AsSpan(oldLength).Fill(0xff);
+            }
+
+            _rom.CopyTo(file, _offset);
+            _fileSystem.WriteAllBytes(FileName, file);
+        }
+        else
+        {
+            _fileSystem.WriteAllBytes(FileName, _rom);
+        }
+
         ContentChanged = false;
     }
 

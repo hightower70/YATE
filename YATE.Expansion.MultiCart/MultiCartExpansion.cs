@@ -37,14 +37,43 @@ public sealed class MultiCartExpansion : IPortableTvcExpansion, IPortableTvcPeri
         bool autosaveFlashContent,
         IExpansionFileSystem fileSystem)
     {
-        _lowRom = new PortableSst39Sf040(rom1FileName, fileSystem);
-        _highRom = new PortableSst39Sf040(rom2FileName, fileSystem);
+        // A 1 MB image in the first file, as FreeTVC and the author's ROM builder make them, holds both chips
+        if (string.IsNullOrWhiteSpace(rom2FileName) && IsImageOfBothChips(rom1FileName, fileSystem))
+        {
+            _lowRom = new PortableSst39Sf040(rom1FileName, fileSystem, 0, sharesFile: true);
+            _highRom = new PortableSst39Sf040(rom1FileName, fileSystem, PortableSst39Sf040.FlashSize, sharesFile: true);
+        }
+        else
+        {
+            _lowRom = new PortableSst39Sf040(rom1FileName, fileSystem);
+            _highRom = new PortableSst39Sf040(rom2FileName, fileSystem);
+        }
+
         _lowRom.Load();
         _highRom.Load();
 
         int ramSize = 64 * 1024 * (1 << Math.Clamp(ramSizeIndex, 0, 3));
         _ram = new byte[ramSize];
         _autosaveFlashContent = autosaveFlashContent;
+    }
+
+    private static bool IsImageOfBothChips(string fileName, IExpansionFileSystem fileSystem)
+    {
+        if (string.IsNullOrWhiteSpace(fileName) || !fileSystem.FileExists(fileName))
+        {
+            return false;
+        }
+
+        try
+        {
+            using Stream stream = fileSystem.OpenFile(fileName, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+
+            return stream.Length > PortableSst39Sf040.FlashSize;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     public string Id => ExpansionId;

@@ -127,9 +127,9 @@ internal sealed class SdImageFile : ISdCardMedia
 }
 
 /// <summary>A folder, which the TVC sees as a FAT16 card.</summary>
-internal sealed class SdFolder(string folder) : ISdCardMedia
+internal sealed class SdFolder(string folder, long minimumSize = 0) : ISdCardMedia
 {
-    private readonly VirtualFolderFat16Volume _volume = new(folder);
+    private readonly VirtualFolderFat16Volume _volume = new(folder, minimumSize);
 
     public long Size => _volume.Size;
     public bool IsReadOnly => false;
@@ -211,5 +211,48 @@ internal sealed class RecordedSdMedia(ISdCardMedia media, bool isProtected) : ID
         byte Ask() => (byte)(media.Poll() ? 1 : 0);
     }
 
+    /// <summary>Copies the card as it is now, past the machine's recorded input.</summary>
+    public void SaveImage(Stream target) => SdCardImage.Copy(media, target);
+
     public void Dispose() => media.Dispose();
+}
+
+/// <summary>Image files of whole cards.</summary>
+internal static class SdCardImage
+{
+    /// <summary>A new card has one FAT16 partition, as large as FreeTVC's.</summary>
+    public const long NewSize = 64L * 1024 * 1024;
+
+    public static void Copy(ISdCardMedia media, Stream target)
+    {
+        target.SetLength(media.Size);
+        byte[] block = new byte[SdCard.BlockSize];
+        for (long offset = 0; offset < media.Size; offset += block.Length)
+        {
+            if (!media.Read(offset, block))
+            {
+                throw new IOException(media.Problem.Length > 0 ? media.Problem : "The card cannot be read.");
+            }
+
+            if (block.AsSpan().ContainsAnyExcept((byte)0))
+            {
+                target.Position = offset;
+                target.Write(block);
+            }
+        }
+    }
+
+    public static void CreateEmpty(Stream target)
+    {
+        DirectoryInfo folder = Directory.CreateTempSubdirectory("yate-sd-");
+        try
+        {
+            using var media = new SdFolder(folder.FullName, NewSize);
+            Copy(media, target);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
 }

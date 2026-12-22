@@ -5,7 +5,7 @@
                              x:Class="YATE.Expansion.MultiCart.MultiCartSetupPage"
                              x:DataType="local:MultiCartSetupViewModel">
     <Border Background="{DynamicResource YatePanelBackgroundBrush}" Padding="18">
-        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,16,Auto,*"
+        <Grid RowDefinitions="Auto,16,Auto,Auto,Auto,Auto,Auto,16,Auto,*"
               ColumnDefinitions="130,*,42"
               RowSpacing="8"
               ColumnSpacing="8">
@@ -21,8 +21,17 @@
 
             <CheckBox Grid.Row="4" Grid.Column="1" Content="Autosave FLASH ROM content" IsChecked="{Binding AutosaveFlashContent, Mode=TwoWay}" />
 
-            <TextBlock Grid.Row="6" Grid.Column="0" Text="RAM size:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
-            <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding RAMSizeList}" SelectedIndex="{Binding RAMSize, Mode=TwoWay}" />
+            <TextBlock Grid.Row="5" Grid.Column="0" Text="New image:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <StackPanel Grid.Row="5" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                <ComboBox x:Name="LanguageBox" MinWidth="120" ToolTip.Tip="The language of the cartridge's menu" />
+                <Button Classes="emulator-command" Content="New Image..." Click="OnNewImageClick"
+                        ToolTip.Tip="Makes a 1 MB image of both flash chips from CAS files and cartridges, and uses it as ROM1" />
+            </StackPanel>
+            <TextBlock x:Name="NewImageStatus" Grid.Row="6" Grid.Column="1" Grid.ColumnSpan="2" TextWrapping="Wrap"
+                       Foreground="{DynamicResource YateStatusTextBrush}" />
+
+            <TextBlock Grid.Row="8" Grid.Column="0" Text="RAM size:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ComboBox Grid.Row="8" Grid.Column="1" ItemsSource="{Binding RAMSizeList}" SelectedIndex="{Binding RAMSize, Mode=TwoWay}" />
         </Grid>
     </Border>
 </setup:AvaloniaSetupPageBase>

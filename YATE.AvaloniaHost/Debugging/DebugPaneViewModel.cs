@@ -19,6 +19,9 @@ public abstract class DebugPaneViewModel : ViewModelBase
     public string Title { get; }
     public bool IsShown => _viewCount > 0;
 
+    /// <summary>The window is a tool rather than part of the debugger: the Tools menu lists it.</summary>
+    public virtual bool IsTool => false;
+
     /// <summary>What the window shows, for the settings file, or null if there is nothing to remember.</summary>
     public virtual string? State
     {

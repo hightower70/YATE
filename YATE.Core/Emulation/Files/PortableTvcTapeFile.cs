@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Runtime.InteropServices;
 using System.Text;
+using YATE.Core.Emulation.Files.TapeDecoding;
 
 namespace YATE.Core.Emulation.Files;
 
@@ -54,6 +55,134 @@ public static class PortableTvcTapeFile
             ".ttp" => FromTtp(name, data),
             _ => FromCas(name, data)
         };
+    }
+
+    // --- Programs of the tape container ---
+
+    /// <summary>The programs one after the other, as the ROM would save them.</summary>
+    public static TapeSignal FromPrograms(string name, IEnumerable<TapeProgram> programs)
+    {
+        var writer = new SignalWriter();
+        foreach (TapeProgram program in programs)
+        {
+            foreach (byte[] block in CreateBlocks(program))
+            {
+                writer.WriteBlock(block);
+            }
+        }
+
+        return writer.IsEmpty ? throw new ArgumentException("There are no programs.", nameof(programs)) : writer.ToSignal(name);
+    }
+
+    /// <summary>A TTP file: TTP0, then the blocks of each program as on the tape, without the signal.</summary>
+    public static byte[] ToTtp(IEnumerable<TapeProgram> programs) =>
+        [.. "TTP0"u8, .. programs.SelectMany(CreateBlocks).SelectMany(block => block)];
+
+    /// <summary>The programs of a TTP file. A header block without a data block is a program without data.</summary>
+    /// <exception cref="InvalidDataException">The file is not a TTP file, or a block is damaged.</exception>
+    public static IReadOnlyList<TapeProgram> ProgramsFromTtp(byte[] file)
+    {
+        ReadOnlySpan<byte> rest = file;
+        if (!rest.StartsWith("TTP0"u8))
+        {
+            throw new InvalidDataException("This is not a TTP file.");
+        }
+
+        rest = rest[4..];
+        var programs = new List<TapeProgram>();
+        (string Name, byte[] Header)? header = null;
+        while (rest.Length >= BlockHeaderLength && rest[1] == BlockMark)
+        {
+            byte[] block = ReadTtpBlock(ref rest);
+            List<byte> payload = ReadPayload(block);
+            if (block[2] == HeaderBlock)
+            {
+                AddHeaderOnly();
+                int nameLength = Math.Min((int)payload[0], payload.Count - 1);
+                byte[] programHeader = [.. payload.Skip(1 + nameLength).Take(ProgramHeaderLength)];
+                Array.Resize(ref programHeader, ProgramHeaderLength);
+                header = (TvcText.ToUnicode([.. payload.Skip(1).Take(nameLength)]), programHeader);
+            }
+            else
+            {
+                (string name, byte[] programHeader) = header ?? (string.Empty, new byte[ProgramHeaderLength]);
+                int length = programHeader[2] | programHeader[3] << 8;
+                byte[] data = [.. payload.Take(length == 0 ? payload.Count : length)];
+                programs.Add(TapeProgram.Create(name, programHeader, data, block[4] != 0));
+                header = null;
+            }
+        }
+
+        AddHeaderOnly();
+
+        return programs.Count == 0 ? throw new InvalidDataException("The TTP file has no programs.") : programs;
+
+        void AddHeaderOnly()
+        {
+            if (header is { } only)
+            {
+                programs.Add(TapeProgram.Create(only.Name, only.Header, [], isCopyProtected: false));
+            }
+        }
+    }
+
+    /// <summary>A WAV file's sound for the decoder: its channels mixed, at 44.1 kHz, 16-bit.</summary>
+    /// <exception cref="InvalidDataException">The file is not a WAV file that can be read.</exception>
+    public static short[] ReadSamplesForDecoding(byte[] file)
+    {
+        (float[] samples, int rate) = ReadWav(file, mixChannels: true);
+        int count = (int)((long)samples.Length * TapeDecoding.TapeDecoder.SampleRate / rate);
+        var result = new short[count];
+        double step = (double)rate / TapeDecoding.TapeDecoder.SampleRate;
+        for (int i = 0; i < count; i++)
+        {
+            double position = i * step;
+            int index = (int)position;
+            double next = index + 1 < samples.Length ? samples[index + 1] : samples[index];
+            double value = samples[index] + (next - samples[index]) * (position - index);
+            result[i] = (short)Math.Clamp(value * 32768, short.MinValue, short.MaxValue);
+        }
+
+        return result;
+    }
+
+    /// <summary>A 16-bit mono WAV file at 44.1 kHz.</summary>
+    public static byte[] SamplesToWav(ReadOnlySpan<short> samples)
+    {
+        byte[] file = new byte[WavHeaderLength + samples.Length * 2];
+        using var writer = new BinaryWriter(new MemoryStream(file));
+        WriteWavHeader(writer, file.Length, samples.Length * 2);
+        foreach (short sample in samples)
+        {
+            writer.Write(sample);
+        }
+
+        return file;
+    }
+
+    private static IEnumerable<byte[]> CreateBlocks(TapeProgram program)
+    {
+        byte[] name = TvcText.ToTvc(program.Name.Length > MaxNameLength ? program.Name[..MaxNameLength] : program.Name);
+        yield return CreateBlock(HeaderBlock, [(byte)name.Length, .. name, .. program.ProgramHeader], program.Data.Length == 0);
+        if (program.Data.Length > 0)
+        {
+            yield return CreateBlock(DataBlock, program.Data, isLast: true, program.IsCopyProtected);
+        }
+    }
+
+    // The sectors' bytes, without their headers, marks and checksums
+    private static List<byte> ReadPayload(byte[] block)
+    {
+        var payload = new List<byte>();
+        int position = BlockHeaderLength;
+        while (position + 2 <= block.Length)
+        {
+            int length = block[position + 1] == 0 ? SectorLength : block[position + 1];
+            payload.AddRange(block.AsSpan(position + 2, Math.Min(length, block.Length - position - 2)).ToArray());
+            position += 2 + length + 3;
+        }
+
+        return payload;
     }
 
     public static TapeSignal FromCas(string name, byte[] file)
@@ -145,18 +274,7 @@ public static class PortableTvcTapeFile
         int count = (int)Math.Ceiling(signal.Length / tStatesPerSample);
         byte[] file = new byte[WavHeaderLength + count * 2];
         using var writer = new BinaryWriter(new MemoryStream(file));
-        writer.Write("RIFF"u8);
-        writer.Write(file.Length - 8);
-        writer.Write("WAVEfmt "u8);
-        writer.Write(16);
-        writer.Write((short)1);
-        writer.Write((short)1);
-        writer.Write(WavSampleRate);
-        writer.Write(WavSampleRate * 2);
-        writer.Write((short)2);
-        writer.Write((short)16);
-        writer.Write("data"u8);
-        writer.Write(count * 2);
+        WriteWavHeader(writer, file.Length, count * 2);
         int run = 0;
         double runEnd = signal.RunCount > 0 ? signal[0] : 0;
         double position = 0;
@@ -183,17 +301,33 @@ public static class PortableTvcTapeFile
         return file;
     }
 
-    private static byte[] GetTapeName(string name)
+    private static void WriteWavHeader(BinaryWriter writer, int fileLength, int dataLength)
+    {
+        writer.Write("RIFF"u8);
+        writer.Write(fileLength - 8);
+        writer.Write("WAVEfmt "u8);
+        writer.Write(16);
+        writer.Write((short)1);
+        writer.Write((short)1);
+        writer.Write(WavSampleRate);
+        writer.Write(WavSampleRate * 2);
+        writer.Write((short)2);
+        writer.Write((short)16);
+        writer.Write("data"u8);
+        writer.Write(dataLength);
+    }
+
+    internal static byte[] GetTapeName(string name)
     {
         string text = new(name.ToUpperInvariant().Where(c => c is >= ' ' and < (char)0x7f).Take(MaxNameLength).ToArray());
 
         return Encoding.ASCII.GetBytes(text.Trim());
     }
 
-    private static byte[] CreateBlock(byte type, ReadOnlySpan<byte> data, bool isLast)
+    private static byte[] CreateBlock(byte type, ReadOnlySpan<byte> data, bool isLast, bool isCopyProtected = false)
     {
         int sectors = (data.Length + SectorLength - 1) / SectorLength;
-        var block = new List<byte> { 0x00, BlockMark, type, Unbuffered, 0x00, (byte)sectors };
+        var block = new List<byte> { 0x00, BlockMark, type, Unbuffered, isCopyProtected ? (byte)0xff : (byte)0x00, (byte)sectors };
         for (int i = 0; i < sectors; i++)
         {
             int start = i * SectorLength;
@@ -231,8 +365,12 @@ public static class PortableTvcTapeFile
             if (!IsSectorValid(rest, checkedFrom, position, stored))
             {
                 // The known converter writes one byte too many into a full sector, and counts it in the checksum.
-                stored++;
-                if (length != SectorLength || !IsSectorValid(rest, checkedFrom, position, stored))
+                // TVCTape writes no checksums, only zeroes.
+                if (length == SectorLength && IsSectorValid(rest, checkedFrom, position, stored + 1))
+                {
+                    stored++;
+                }
+                else if (!HasNoChecksum(rest, position, stored))
                 {
                     throw new InvalidDataException($"Sector {i + 1} of a block in the TTP file is damaged.");
                 }
@@ -246,6 +384,13 @@ public static class PortableTvcTapeFile
         rest = rest[position..];
 
         return block.ToArray();
+    }
+
+    private static bool HasNoChecksum(ReadOnlySpan<byte> data, int position, int length)
+    {
+        int end = position + 2 + length + 1;
+
+        return end + 2 <= data.Length && BinaryPrimitives.ReadUInt16LittleEndian(data[end..]) == 0;
     }
 
     private static bool IsSectorValid(ReadOnlySpan<byte> data, int checkedFrom, int position, int length)
@@ -270,10 +415,12 @@ public static class PortableTvcTapeFile
         return (ushort)checksum;
     }
 
-    /// <returns>The first channel, from -1 to 1.</returns>
-    private static (float[] Samples, int Rate) ReadWav(byte[] file)
+    /// <summary>Reads 1 (TVCTape's), 8, 16, 24 and 32-bit WAV files, also ones of floating point samples.</summary>
+    /// <returns>The first channel, or all of them mixed, from -1 to 1.</returns>
+    private static (float[] Samples, int Rate) ReadWav(byte[] file, bool mixChannels = false)
     {
         const short pcm = 1;
+        const short floatingPoint = 3;
         const short extensible = unchecked((short)0xfffe);
         ReadOnlySpan<byte> data = file;
         if (data.Length < 12 || !data.StartsWith("RIFF"u8) || !data[8..].StartsWith("WAVE"u8))
@@ -282,6 +429,7 @@ public static class PortableTvcTapeFile
         }
 
         int channels = 0, rate = 0, bits = 0;
+        bool isFloat = false;
         long position = 12;
         while (position + 8 <= data.Length)
         {
@@ -295,20 +443,52 @@ public static class PortableTvcTapeFile
                 channels = BinaryPrimitives.ReadInt16LittleEndian(chunk[2..]);
                 rate = BinaryPrimitives.ReadInt32LittleEndian(chunk[4..]);
                 bits = BinaryPrimitives.ReadInt16LittleEndian(chunk[14..]);
-                if (format is not (pcm or extensible) || bits is not (8 or 16) || channels < 1 || rate < 4000)
+                if (format == extensible && chunk.Length >= 26)
                 {
-                    throw new InvalidDataException("Only WAV files with 8 or 16 bits and without compression can be read.");
+                    format = BinaryPrimitives.ReadInt16LittleEndian(chunk[24..]); // the sub-format's first two bytes
+                }
+
+                isFloat = format == floatingPoint;
+                bool isPcm = format == pcm && bits is 1 or 8 or 16 or 24 or 32 && (bits != 1 || channels == 1);
+                if (!(isPcm || isFloat && bits == 32) || channels < 1 || rate < 4000)
+                {
+                    throw new InvalidDataException("Only WAV files of 1 to 32 bits, or of floating point samples, without compression can be read.");
                 }
             }
             else if (id.SequenceEqual("data"u8) && channels > 0)
             {
-                int frame = channels * bits / 8;
+                if (bits == 1)
+                {
+                    var bitSamples = new float[chunk.Length * 8];
+                    for (int i = 0; i < bitSamples.Length; i++)
+                    {
+                        bitSamples[i] = ((chunk[i / 8] >> (7 - i % 8)) & 1) != 0 ? 1f : -1f;
+                    }
+
+                    return (bitSamples, rate);
+                }
+
+                int size = bits / 8;
+                int frame = channels * size;
+                int channelCount = mixChannels ? channels : 1;
                 var samples = new float[chunk.Length / frame];
                 for (int i = 0; i < samples.Length; i++)
                 {
-                    samples[i] = bits == 8
-                        ? (chunk[i * frame] - 128) / 128f
-                        : BinaryPrimitives.ReadInt16LittleEndian(chunk[(i * frame)..]) / 32768f;
+                    float sum = 0;
+                    for (int channel = 0; channel < channelCount; channel++)
+                    {
+                        ReadOnlySpan<byte> sample = chunk[(i * frame + channel * size)..];
+                        sum += size switch
+                        {
+                            1 => (sample[0] - 128) / 128f,
+                            2 => BinaryPrimitives.ReadInt16LittleEndian(sample) / 32768f,
+                            3 => (sample[0] << 8 | sample[1] << 16 | sample[2] << 24) / 2147483648f,
+                            _ when isFloat => BinaryPrimitives.ReadSingleLittleEndian(sample),
+                            _ => BinaryPrimitives.ReadInt32LittleEndian(sample) / 2147483648f
+                        };
+                    }
+
+                    samples[i] = sum / channelCount;
                 }
 
                 return (samples, rate);

@@ -12,6 +12,8 @@ public partial class MultiCartSetupPage : AvaloniaSetupPageBase
     public MultiCartSetupPage()
     {
         InitializeComponent();
+        LanguageBox.ItemsSource = MultiCartImageBuilder.Languages.Select(language => language.Name).ToArray();
+        LanguageBox.SelectedIndex = 0;
     }
 
     public override void OnSetupPageActivating(AvaloniaSetupPageContext context)
@@ -45,6 +47,58 @@ public partial class MultiCartSetupPage : AvaloniaSetupPageBase
         if (DataContext is MultiCartSetupViewModel viewModel && await BrowseRomFile("Select MultiCart ROM2") is { } fileName)
         {
             viewModel.ROM2FileName = fileName;
+        }
+    }
+
+    // The programs in the order of their names, then where the image goes
+    private async void OnNewImageClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not MultiCartSetupViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel)
+        {
+            return;
+        }
+
+        var programs = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Programs for the new MultiCart image",
+            AllowMultiple = true,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("CAS files and cartridges") { Patterns = ["*.cas", "*.crt", "*.rom", "*.bin", "*.CAS", "*.CRT", "*.ROM", "*.BIN"] },
+                FilePickerFileTypes.All
+            ]
+        });
+        string[] paths = [.. programs.Select(file => file.TryGetLocalPath()).OfType<string>().Order(StringComparer.OrdinalIgnoreCase)];
+        if (paths.Length == 0)
+        {
+            return;
+        }
+
+        IStorageFile? target = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Save the MultiCart image",
+            DefaultExtension = "bin",
+            SuggestedFileName = "multicart.bin",
+            FileTypeChoices = [new FilePickerFileType("MultiCart image") { Patterns = ["*.bin"] }]
+        });
+        if (target?.TryGetLocalPath() is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            string language = MultiCartImageBuilder.Languages[Math.Max(LanguageBox.SelectedIndex, 0)].Code;
+            byte[] image = MultiCartImageBuilder.Build(
+                MultiCartImageBuilder.LoadFirmware(language), [.. paths.Select(MultiCartProgram.FromFile)]);
+            File.WriteAllBytes(path, image);
+            viewModel.ROM1FileName = path;
+            viewModel.ROM2FileName = string.Empty;
+            NewImageStatus.Text = $"{Path.GetFileName(path)}: {paths.Length} programs. It is ROM1 now.";
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidDataException)
+        {
+            NewImageStatus.Text = exception.Message;
         }
     }
 

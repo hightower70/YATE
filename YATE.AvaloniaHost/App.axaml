@@ -7,6 +7,7 @@
              xmlns:debugging="clr-namespace:YATE.AvaloniaHost.Debugging"
              xmlns:model="using:YATE.AvaloniaHost.LanguageModel"
              xmlns:remote="using:YATE.AvaloniaHost.RemoteDebugging"
+             xmlns:tape="using:YATE.AvaloniaHost.Tape"
              x:Class="YATE.AvaloniaHost.App"
              RequestedThemeVariant="Default">
              <!-- "Default" ThemeVariant follows system theme variant. "Dark" or "Light" are other available options. -->
@@ -64,6 +65,9 @@
         </DataTemplate>
         <DataTemplate DataType="{x:Type remote:RemoteDebugPaneViewModel}">
             <remote:RemoteDebugPane />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type tape:TapeFilesPaneViewModel}">
+            <tape:TapeFilesPane />
         </DataTemplate>
         <DataTemplate DataType="{x:Type debugging:DisassemblyPaneViewModel}">
             <debugging:DisassemblyPane />

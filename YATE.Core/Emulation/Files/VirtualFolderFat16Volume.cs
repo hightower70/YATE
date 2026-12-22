@@ -67,10 +67,11 @@ public sealed class VirtualFolderFat16Volume : IDisposable
 
     private sealed record Node(FileSystemInfo Info, byte[] ShortName, int FirstCluster, List<Node>? Children);
 
-    public VirtualFolderFat16Volume(string folder)
+    /// <param name="minimumSize">The card is at least this large; it has room for the folder and 16 MB more anyway.</param>
+    public VirtualFolderFat16Volume(string folder, long minimumSize = 0)
     {
         _folder = folder;
-        Size = ChooseSize(Measure(new DirectoryInfo(folder), 0));
+        Size = ChooseSize(Measure(new DirectoryInfo(folder), 0), minimumSize);
 
         // Two sectors for each 32 MB make about 32000 clusters, which FAT16 allows and the TVC can search quickly.
         _sectorsPerCluster = (int)Math.Min(Size / (32 * MegaByte) * 2, 64);
@@ -217,10 +218,10 @@ public sealed class VirtualFolderFat16Volume : IDisposable
 
     // --- From the folder to the card ---
 
-    private static long ChooseSize(long contents)
+    private static long ChooseSize(long contents, long minimumSize)
     {
         long size = 32 * MegaByte;
-        while (size < MaxSize && size - size / 8 < contents + 16 * MegaByte)
+        while (size < MaxSize && (size - size / 8 < contents + 16 * MegaByte || size < minimumSize))
         {
             size *= 2;
         }

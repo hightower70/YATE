@@ -30,7 +30,7 @@ public partial class MainWindow : IDebuggerHost
     private ToolDock? _debugDock;
 
     /// <summary>All windows in the dock of the debugger.</summary>
-    private IEnumerable<DebugPaneViewModel> DebugPanes => _debugger.Panes.Append(_languageModel).Append(_remoteDebug);
+    private IEnumerable<DebugPaneViewModel> DebugPanes => _debugger.Panes.Append(_languageModel).Append(_remoteDebug).Append(TapeFilesPane);
 
     bool IDebuggerHost.IsRunning => _isRunning;
 
@@ -130,7 +130,14 @@ public partial class MainWindow : IDebuggerHost
             menuItem.Click += (_, _) => ToggleDockable(tool);
             Shortcuts.SetCommand(menuItem, "Window." + pane.Id);
             _debugToolMenuItems.Add(pane.Id, menuItem);
-            DebuggerWindowsMenuItem.Items.Add(menuItem);
+            if (pane.IsTool)
+            {
+                ToolWindowsMenuItem.Items.Insert(ToolWindowsMenuItem.Items.IndexOf(Fat12DiskImageEditorPaneMenuItem) + 1, menuItem);
+            }
+            else
+            {
+                DebuggerWindowsMenuItem.Items.Add(menuItem);
+            }
         }
 
         _debugDock = new ToolDock

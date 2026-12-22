@@ -34,12 +34,14 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
-| `SDDualTests` | The SD Dual cartridge with card images and with folders, and the folder as a FAT16 card |
+| `SDDualTests` | The SD Dual cartridge with card images and with folders, and the folder as a FAT16 card; new empty card images and cards saved as images |
+| `MultiCartImageTests` | New MultiCart images: the built-in firmware, the directory, the block map and chains, refusals, the firmware's menu listing them; a 1 MB file holding both flash chips |
 | `SidCardTests` | The registers and the sound of the SID card; the pitch on a 6581 and an 8580 at several clocks; the 6581's click on a volume change and its fading; the 8580's filter; the data bus fading sooner on a 6581; a state needs the same chip and clock |
 | `TwoDfxTests` | The 2dfx card: place and colours of its picture, commands, sprites, 3D, packed data, raster interrupts |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
 | `CassetteTests` | LOAD and SAVE with the host's files, parts of programs, full speed while a tape moves, the printer's ready signal |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |
+| `TapeDecoderTests` | The tape container's decoder (TVCTape's): programs found in recordings with every filter, a quiet, noisy and slower tape, damaged and cut-short data, accented names, stereo WAV at 48 kHz; CAS and TTP files written and read back, TTP files without checksums |
 | `MachineTests` | The machine behind `yate`: typing, starting programs, sound recording, screenshots, joystick |
 | `CaptureTests` | PNG and WAV files, note recognition on generated tones |
 | `BuildTests` | Build steps, permissions, folders a model may use, the sjasmplus plug-in |

@@ -1,0 +1,100 @@
+<d:DebugPaneView xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:YATE.AvaloniaHost.Debugging"
+             xmlns:t="using:YATE.AvaloniaHost.Tape"
+             x:Class="YATE.AvaloniaHost.Tape.TapeFilesPane"
+             x:DataType="t:TapeFilesPaneViewModel"
+             DragDrop.AllowDrop="True">
+    <d:DebugPaneView.Styles>
+        <Style Selector="TextBlock">
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="TextBlock.muted">
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.heading">
+            <Setter Property="Foreground" Value="{DynamicResource YateStatusTextBrush}" />
+        </Style>
+        <Style Selector="TextBlock.error">
+            <Setter Property="Foreground" Value="#E05050" />
+        </Style>
+        <Style Selector="TextBox.name">
+            <Setter Property="FontFamily" Value="Consolas, Cascadia Mono, monospace" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="MinHeight" Value="20" />
+            <Setter Property="Padding" Value="2,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="6,1" />
+        </Style>
+    </d:DebugPaneView.Styles>
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
+        <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <Button Classes="emulator-command" Content="Open..." Click="OnOpenClick" IsEnabled="{Binding !IsBusy}"
+                        ToolTip.Tip="Reads WAV recordings of tapes, CAS and TTP files. Files can also be dropped here" />
+                <Button Classes="emulator-command" Content="From Tape Deck" Click="OnTapeDeckClick" IsEnabled="{Binding !IsBusy}"
+                        ToolTip.Tip="Reads what the TVC has saved on the tape deck's empty tape" />
+                <ComboBox ItemsSource="{Binding Inputs}" SelectedItem="{Binding Input}" MinWidth="150" MaxWidth="260"
+                          DropDownOpened="OnInputsOpened" IsEnabled="{Binding !IsRecording}" ToolTip.Tip="The audio input to record from" />
+                <ToggleButton x:Name="RecordButton" Content="Record" IsChecked="{Binding IsRecording, Mode=OneWay}" Click="OnRecordClick"
+                              ToolTip.Tip="Records from the audio input, and finds the programs while the tape plays" />
+                <ProgressBar Value="{Binding Level}" Maximum="100" Width="80" Height="8" MinWidth="40" VerticalAlignment="Center"
+                             IsVisible="{Binding IsRecording}" ToolTip.Tip="How loud the audio input is" />
+                <TextBlock Text="Filter:" Classes="muted" />
+                <ComboBox ItemsSource="{Binding Filters}" SelectedItem="{Binding Filter}" MinWidth="110" IsEnabled="{Binding !IsRecording}"
+                          ToolTip.Tip="Cleans the sound before it is read. Automatic: Strong for WAV files, Fast for the audio input" />
+            </WrapPanel>
+        </Border>
+        <Border Grid.Row="1" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
+            <WrapPanel ItemSpacing="8" LineSpacing="4">
+                <TextBlock Text="Selected, or all:" Classes="muted" />
+                <Button Classes="emulator-command" Content="Save as CAS Files..." Click="OnSaveCasClick" IsEnabled="{Binding HasPrograms}"
+                        ToolTip.Tip="Each program into its own CAS file in a folder. A damaged one gets a ! at the end of its name" />
+                <Button Classes="emulator-command" Content="Export WAV..." Click="OnSaveWavClick" IsEnabled="{Binding HasPrograms}"
+                        ToolTip.Tip="The programs one after the other, as the TVC saves them on a tape" />
+                <Button Classes="emulator-command" Content="Export TTP..." Click="OnSaveTtpClick" IsEnabled="{Binding HasPrograms}"
+                        ToolTip.Tip="The programs' blocks in a TTP file" />
+                <Button Classes="emulator-command" Content="Insert in Tape Deck" Click="OnInsertClick" IsEnabled="{Binding HasPrograms}"
+                        ToolTip.Tip="Puts the programs in the emulator's tape deck, for LOAD" />
+                <Button Classes="emulator-command" Content="Up" Click="OnUpClick" IsEnabled="{Binding HasPrograms}" />
+                <Button Classes="emulator-command" Content="Down" Click="OnDownClick" IsEnabled="{Binding HasPrograms}" />
+                <Button Classes="emulator-command" Content="Remove" Click="OnRemoveClick" IsEnabled="{Binding HasPrograms}" />
+            </WrapPanel>
+        </Border>
+        <Border Grid.Row="2" Background="{DynamicResource YateInsetPanelBackgroundBrush}"
+                BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="8,3">
+            <Grid ColumnDefinitions="180,100,70,70,75,110,55,*" ColumnSpacing="6">
+                <TextBlock Text="Name" Classes="heading" />
+                <TextBlock Grid.Column="1" Text="Type" Classes="heading" />
+                <TextBlock Grid.Column="2" Text="Bytes" Classes="heading" TextAlignment="Right" />
+                <TextBlock Grid.Column="3" Text="Starts" Classes="heading" Margin="14,0,0,0" ToolTip.Tip="The ROM starts the program when it is loaded" />
+                <TextBlock Grid.Column="4" Text="Protected" Classes="heading" ToolTip.Tip="Copy protected" />
+                <TextBlock Grid.Column="5" Text="Checksum" Classes="heading" />
+                <TextBlock Grid.Column="6" Text="At" Classes="heading" ToolTip.Tip="Where it begins in the recording" />
+                <TextBlock Grid.Column="7" Text="From" Classes="heading" />
+            </Grid>
+        </Border>
+        <ListBox x:Name="List" Grid.Row="3" ItemsSource="{Binding Programs}" SelectionMode="Multiple" Background="Transparent">
+            <ListBox.ItemTemplate>
+                <DataTemplate DataType="t:TapeProgramItem">
+                    <Grid ColumnDefinitions="180,100,70,70,75,110,55,*" ColumnSpacing="6">
+                        <TextBox Text="{Binding Name}" Classes="name" MaxLength="16" ToolTip.Tip="The name on the tape; it can be changed" />
+                        <TextBlock Grid.Column="1" Text="{Binding Type}" />
+                        <TextBlock Grid.Column="2" Text="{Binding Length}" TextAlignment="Right" />
+                        <TextBlock Grid.Column="3" Text="{Binding AutoStart}" Margin="14,0,0,0" />
+                        <TextBlock Grid.Column="4" Text="{Binding CopyProtected}" />
+                        <TextBlock Grid.Column="5" Text="{Binding Status}" Classes.error="{Binding HasChecksumError}" />
+                        <TextBlock Grid.Column="6" Text="{Binding Position}" Classes="muted" />
+                        <TextBlock Grid.Column="7" Text="{Binding Source}" Classes="muted" TextTrimming="CharacterEllipsis" />
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <Border Grid.Row="4" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="8,3">
+            <TextBlock Text="{Binding StatusText}" Classes="muted" TextWrapping="Wrap" />
+        </Border>
+    </Grid>
+</d:DebugPaneView>

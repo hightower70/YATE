@@ -11,6 +11,18 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- The menu firmware 2.1.14 by Sandor Vass, BSD-style licence (Resources/MultiCartFirmware-LICENSE.txt) -->
+    <EmbeddedResource Include="Resources\multicart_v2.1.14en.bin" />
+    <EmbeddedResource Include="Resources\multicart_v2.1.14hu.bin" />
+    <EmbeddedResource Include="Resources\multicart_v2.1.14es.bin" />
+    <EmbeddedResource Include="Resources\MultiCartFirmware-LICENSE.txt" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="YATE.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\YATE.AvaloniaExpansion\YATE.AvaloniaExpansion.csproj" />
     <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
   </ItemGroup>

@@ -244,7 +244,7 @@
                             </MenuItem>
                             <MenuItem x:Name="DebuggerWindowsMenuItem" Header="_Debugger" />
                             <Separator />
-                            <MenuItem Header="_Tools">
+                            <MenuItem x:Name="ToolWindowsMenuItem" Header="_Tools">
                                 <MenuItem x:Name="BasicEditorPaneMenuItem" Header="_BASIC Editor" c:Shortcuts.Command="Window.BasicEditor" Click="OnBasicEditorMenuItemClick" />
                                 <MenuItem x:Name="CpmDiskImageEditorPaneMenuItem" Header="_CP/M Disk Image Editor" c:Shortcuts.Command="Window.CpmDiskImages" Click="OnCpmDiskImageEditorMenuItemClick" />
                                 <MenuItem x:Name="Fat12DiskImageEditorPaneMenuItem" Header="_FAT12 Disk Image Editor" c:Shortcuts.Command="Window.Fat12DiskImages" Click="OnFat12DiskImageEditorMenuItemClick" />
