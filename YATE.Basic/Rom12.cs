@@ -59,6 +59,25 @@ internal static class Rom12
     public const int PrintNewLine = 0xfe93; // CR, LF
     public const int CursorTo = 0xe68b; // AT and TAB: C row (0 for TAB), B column; CPOS only when 1705h is 00h or 20h
 
+    // Files [ROM p.281-286]
+    public const int Syscall = 0x001b; // SYSCALL_A: RST 30h with the function in A
+    public const int FileBuffer = 0x0b6b; // BUFFER: OPEN stores its function code here
+    public const int NoFileName = 0x19ce; // BAS_FILENAME: the name of OPEN without one
+    public const byte CassetteClass = 0x50;
+    public const byte CardClass = 0x60;
+    public const byte KeyboardClass = 0x10;
+    public const byte ScreenClass = 0x20;
+
+    // PRINT USING [ROM E583h-E6BDh]; the formatting itself is in the EXT ROM, reached through the bridge at FFF0h
+    public const int UsingBuffer = 0x1831; // BAS_BUFFER: the format, as a string variable of at most 127 characters
+    public const int UsingFirst = 0x1833; // its first character
+    public const int UsingPointer = 0x172e; // the next character of the format
+    public const int UsingEnd = 0x1730; // just past the format, where a 0 is
+    public const int UsingLiterals = 0xe69c; // prints the format's characters up to the next of < > # * + , - $ ^ .
+    public const int ExtBridge = 0xfff0; // switches the EXT ROM in and jumps to HL
+    public const int UsingString = 0xff9c; // in the EXT ROM: formats the string on the BASIC stack, then back to E64Fh
+    public const int UsingNumber = 0xfcb5; // in the EXT ROM: formats the number on the BASIC stack
+
     // Screen, graphics and sound [ROM p.273-281]
     public const int SyscallAgain = 0x001e; // RST 30h with the function at 001Fh
     public const int SyscallCode = 0x001f;
@@ -89,6 +108,8 @@ internal static class Rom12
     public const int InputPrompt = 0xe2eb; // "? " with its length
     public const int UsrTable = 0x0021; // EXT's 7 addresses
     public const int Hook = 0x0015; // JP (0016h)
+    public const int BasicStackTop = 0x16ac; // BASIC_WORK: where the interpreter sets SP before each statement
+
     public const int RandomSeed = 0x1709;
     public const int Timer = 0x0b1d; // INTINC
 

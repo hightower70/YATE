@@ -70,6 +70,8 @@ internal static class Tok
     public const byte Poke = 0xde;
     public const byte Plot = 0xdf;
     public const byte Out = 0xe0;
+    public const byte Output = 0xe1;
+    public const byte Open = 0xe2;
     public const byte On = 0xe3;
     public const byte Next = 0xe5;
     public const byte Let = 0xeb;
@@ -85,6 +87,7 @@ internal static class Tok
     public const byte Dim = 0xf5;
     public const byte Def = 0xf7;
     public const byte Cls = 0xf9;
+    public const byte Close = 0xfa;
     public const byte Data = 0xfb;
     public const byte Rem = 0xfc;
     public const byte Colon = 0xfd;

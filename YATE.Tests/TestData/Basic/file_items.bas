@@ -1,0 +1,19 @@
+10 REM PRINT # with separators, numbers and strings; INPUT # reads them back as lines and as items
+20 C=5
+30 OPEN #C:OUTPUT "ITEMS"
+40 PRINT #C,"ONE";2,"THREE"
+50 PRINT #C:-4.5;1E10
+60 PRINT #C,"X";
+70 PRINT #C,"Y"
+80 PRINT #5
+90 PRINT #5:"7,8"
+100 CLOSE #C:OUTPUT
+110 OPEN INPUT "ITEMS"
+120 INPUT #5:A$
+130 INPUT #5:B$
+140 INPUT #5:C$
+150 INPUT #5:D$
+160 INPUT #C:E,F
+170 CLOSE #5:INPUT
+180 PRINT A$;"|";B$;"|";C$;"|";D$;"|";E;F
+190 PRINT #2:"TO THE SCREEN"

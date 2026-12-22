@@ -148,6 +148,12 @@ internal enum PrintPlace
 
     /// <summary><c>TAB(column)</c>: <see cref="PrintItem.Value"/> is the column.</summary>
     Tab,
+
+    /// <summary><c>#n</c> before the items: <see cref="PrintItem.Value"/> is n; the device class becomes 16·(n AND 7).</summary>
+    Channel,
+
+    /// <summary><c>USING format</c> before the items: <see cref="PrintItem.Value"/> is the format string.</summary>
+    Using,
 }
 
 /// <param name="Value">Null for a separator alone.</param>
@@ -250,9 +256,17 @@ internal sealed record ReadStatement(IReadOnlyList<Target> Targets, int Offset) 
 internal sealed record RestoreStatement(int? Line, int Offset) : Statement(Offset);
 
 /// <param name="Prompt">The string after PROMPT, or null for "? ".</param>
-internal sealed record InputStatement(Expression? Prompt, IReadOnlyList<Target> Targets, int Offset) : Statement(Offset);
+/// <param name="Channel">The n of <c>INPUT #n:</c>: the line is read from device class 16·(n AND 7), without a prompt.</param>
+internal sealed record InputStatement(Expression? Prompt, IReadOnlyList<Target> Targets, int Offset, Expression? Channel = null) : Statement(Offset);
 
-internal sealed record GetStatement(Target Target, int Offset) : Statement(Offset);
+/// <param name="Channel">The n of <c>GET #n:</c>; else the keyboard.</param>
+internal sealed record GetStatement(Target Target, int Offset, Expression? Channel = null) : Statement(Offset);
+
+/// <summary><c>OPEN [#n:] [INPUT|OUTPUT] [name]</c> [ROM E8C9h]: the cassette (class 5) unless n says otherwise.</summary>
+internal sealed record OpenStatement(Expression? Channel, bool Output, Expression? Name, int Offset) : Statement(Offset);
+
+/// <summary><c>CLOSE [#n:] [INPUT|OUTPUT]</c> [ROM E89Bh]; without OUTPUT it closes the file being read.</summary>
+internal sealed record CloseStatement(Expression? Channel, bool Output, int Offset) : Statement(Offset);
 
 internal sealed record DefStatement(DefFunction Function, int Offset) : Statement(Offset);
 

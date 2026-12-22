@@ -1,0 +1,17 @@
+10 REM GET # reads the file a character at a time, then gives an empty string
+20 OPEN OUTPUT "CHARS"
+30 PRINT #5,"AB";"C";
+40 PRINT #5,12
+50 CLOSE OUTPUT
+60 OPEN INPUT "CHARS"
+70 N=0
+80 GET #5:C$
+90 IF C$="" THEN 130
+100 N=N+1
+110 PRINT ORD(C$);
+120 GOTO 80
+130 PRINT
+140 PRINT N;"characters"
+150 GET #5:C$
+160 PRINT LEN(C$)
+170 CLOSE

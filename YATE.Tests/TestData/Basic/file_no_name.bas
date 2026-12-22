@@ -1,0 +1,6 @@
+10 REM OPEN OUTPUT without a name writes the tape's nameless file
+20 OPEN OUTPUT
+30 PRINT #5:"NAMELESS"
+40 CLOSE OUTPUT
+50 CLOSE
+60 PRINT "WRITTEN"

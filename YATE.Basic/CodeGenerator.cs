@@ -244,7 +244,19 @@ internal sealed partial class CodeGenerator
                 Input(input);
                 break;
             case GetStatement get:
-                Store(get.Target, () => _code.Call(Routine("rt_get")));
+                Store(get.Target, () =>
+                {
+                    // GET [#n:] [ROM E910h]: the keyboard's class unless n says otherwise, function 1 for input
+                    DeviceClass(get.Channel, Rom12.KeyboardClass);
+                    _code.A("OR 81h");
+                    _code.Call(Routine("rt_get"));
+                });
+                break;
+            case OpenStatement open:
+                Open(open);
+                break;
+            case CloseStatement close:
+                Close(close);
                 break;
             case DefStatement def:
                 Once($"rt_def_flag_{def.Function.Index}");
@@ -334,10 +346,26 @@ internal sealed partial class CodeGenerator
         // to the screen (the editor) as PRINT does, or to the printer as LPRINT does [ROM E570h]
         _code.Op(print.Printer ? "LD (IX+5),40h" : "LD (IX+5),20h", 0xdd, 0x36, 0x05, (byte)(print.Printer ? 0x40 : 0x20));
         PrintSeparator last = PrintSeparator.None;
+        bool usingFormat = print.Items.Any(item => item.Place == PrintPlace.Using);
+        bool started = false; // past #, USING and AT: PRINT USING prints the format's first characters here [ROM E5DCh]
         foreach (PrintItem item in print.Items)
         {
+            if (usingFormat && !started && item.Place is not (PrintPlace.Channel or PrintPlace.Using or PrintPlace.At))
+            {
+                started = true;
+                _code.Call(Rom12.UsingLiterals, "the format up to its first field");
+            }
+
             switch (item.Place)
             {
+                case PrintPlace.Channel:
+                    DeviceClass(item.Value, 0);
+                    last = PrintSeparator.None;
+                    continue;
+                case PrintPlace.Using:
+                    Using(item.Value!);
+                    last = PrintSeparator.None;
+                    continue;
                 case PrintPlace.At:
                     // the row is checked before the column is worked out, as the ROM does
                     Number(item.Value!);
@@ -357,7 +385,27 @@ internal sealed partial class CodeGenerator
                     break;
             }
 
-            switch (item.Place == PrintPlace.Tab ? null : item.Value)
+            if (usingFormat && item.Place == PrintPlace.None && item.Value is { } formatted)
+            {
+                // each value takes the next field of the format, from its start again when it is used up
+                _code.Call(Routine("rt_using_next"));
+                if (formatted.Type == ValueType.String)
+                {
+                    StringValue(formatted);
+                    _code.Call(Routine("rt_using_string"));
+                }
+                else
+                {
+                    Number(formatted);
+                    _code.Call(Routine("rt_using_number"));
+                }
+            }
+            else if (usingFormat && item.Place == PrintPlace.Tab)
+            {
+                _code.Call(Rom12.UsingLiterals, "the format up to its next field");
+            }
+
+            switch (item.Place == PrintPlace.Tab || usingFormat ? null : item.Value)
             {
                 case StringLiteral text:
                     _code.LdHl(String(text.Bytes));
@@ -380,13 +428,34 @@ internal sealed partial class CodeGenerator
                 _code.Call(Rom12.PrintCharacter, "next column");
             }
 
+            if (usingFormat && item.Separator != PrintSeparator.None)
+            {
+                _code.Call(Rom12.UsingLiterals, "the format up to its next field");
+            }
+
             last = item.Separator;
+        }
+
+        if (usingFormat && !started)
+        {
+            _code.Call(Rom12.UsingLiterals, "the format up to its first field");
         }
 
         if (last == PrintSeparator.None)
         {
             _code.Call(Rom12.PrintNewLine, Rom12.NameOf(Rom12.PrintNewLine));
         }
+    }
+
+    /// <summary>PRINT USING's format into BAS_BUFFER, with its pointer and end [ROM E583h].</summary>
+    private void Using(Expression format)
+    {
+        StringValue(format);
+        _code.LdHl(Rom12.UsingBuffer);
+        _code.A("LD (HL),7Fh", "PUSH HL");
+        _code.Call(Rom12.StoreString, Rom12.NameOf(Rom12.StoreString));
+        _code.A("POP HL", "INC HL", "LD E,(HL)", "LD D,0", "INC HL", $"LD ({N(Rom12.UsingPointer)}),HL", "ADD HL,DE", "LD (HL),D",
+            $"LD ({N(Rom12.UsingEnd)}),HL");
     }
 
     /// <summary>GRAPHICS 2, 4 or 16 [ROM E733h].</summary>
@@ -688,21 +757,34 @@ internal sealed partial class CodeGenerator
 
     private void Input(InputStatement input)
     {
-        _code.Op("LD (IX+5),20h", 0xdd, 0x36, 0x05, 0x20);
-        switch (input.Prompt)
+        if (input.Channel is not null)
         {
-            case null:
-                _code.LdHl(Rom12.InputPrompt, "\"? \"");
-                _code.Call(Rom12.PrintText, Rom12.NameOf(Rom12.PrintText));
-                break;
-            case StringLiteral text:
-                _code.LdHl(String(text.Bytes));
-                _code.Call(Rom12.PrintText, Rom12.NameOf(Rom12.PrintText));
-                break;
-            case { } prompt:
-                StringValue(prompt);
-                _code.Call(Routine("rt_print_string"));
-                break;
+            // INPUT #n: reads the line from that class; the "? " only on the screen [ROM E207h]
+            string quiet = NewLabel("input");
+            DeviceClass(input.Channel, Rom12.ScreenClass);
+            _code.A($"CP {Rom12.ScreenClass:X2}h", $"JR NZ,{quiet}");
+            _code.LdHl(Rom12.InputPrompt, "\"? \"");
+            _code.Call(Rom12.PrintText, Rom12.NameOf(Rom12.PrintText));
+            _code.A($"{quiet}:");
+        }
+        else
+        {
+            _code.Op("LD (IX+5),20h", 0xdd, 0x36, 0x05, 0x20);
+            switch (input.Prompt)
+            {
+                case null:
+                    _code.LdHl(Rom12.InputPrompt, "\"? \"");
+                    _code.Call(Rom12.PrintText, Rom12.NameOf(Rom12.PrintText));
+                    break;
+                case StringLiteral text:
+                    _code.LdHl(String(text.Bytes));
+                    _code.Call(Rom12.PrintText, Rom12.NameOf(Rom12.PrintText));
+                    break;
+                case { } prompt:
+                    StringValue(prompt);
+                    _code.Call(Routine("rt_print_string"));
+                    break;
+            }
         }
 
         _code.Call(Routine("rt_input_line"));
@@ -710,6 +792,71 @@ internal sealed partial class CodeGenerator
         {
             Store(target, () => _code.Call(Routine(target.Type == ValueType.String ? "rt_input_string" : "rt_input_number")));
         }
+    }
+
+    /// <summary>
+    /// A: the device class of <c>#n</c>, 16·(n AND 7), or <paramref name="defaultClass"/> without it; stored at 1705h,
+    /// where the ROM's character routines look [ROM FBFDh].
+    /// </summary>
+    private void DeviceClass(Expression? channel, byte defaultClass)
+    {
+        if (channel is null)
+        {
+            _code.LdA(defaultClass);
+        }
+        else
+        {
+            Number(channel);
+            _code.Call(Rom12.PopByte, Rom12.NameOf(Rom12.PopByte));
+            _code.A("AND 7", "ADD A,A", "ADD A,A", "ADD A,A", "ADD A,A");
+        }
+
+        _code.A($"LD ({N(Rom12.OutputClass)}),A");
+    }
+
+    /// <summary>A must be the cassette's or a card's class, else error 255 [ROM E8B2h].</summary>
+    private void FileClass()
+    {
+        string good = NewLabel("file");
+        _code.A($"CP {Rom12.CassetteClass:X2}h", $"JR Z,{good}", $"CP {Rom12.CardClass:X2}h");
+        _code.Jp(Condition.NZ, Error(0xff));
+        _code.A($"{good}:");
+    }
+
+    /// <summary>OPEN [ROM E8C9h]: function 3 of the class, 80h added for reading; DE the name, as a string's length byte.</summary>
+    private void Open(OpenStatement open)
+    {
+        DeviceClass(open.Channel, Rom12.CassetteClass);
+        FileClass();
+        _code.A($"OR {(open.Output ? 0x03 : 0x83):X2}h", "LD C,A");
+        if (open.Name is { } name)
+        {
+            _code.A("PUSH BC");
+            StringValue(name);
+            _code.A("PUSH IY");
+            _code.Call(Rom12.DropString, Rom12.NameOf(Rom12.DropString));
+            _code.A("POP DE", "INC DE", "POP BC");
+        }
+        else
+        {
+            _code.LdDe(Rom12.NoFileName);
+        }
+
+        _code.A("LD A,C", $"LD ({N(Rom12.FileBuffer)}),A", $"CALL {N(Rom12.Syscall)}", "RST 10h");
+    }
+
+    /// <summary>CLOSE [ROM E89Bh]: function 4 of the class, 80h added for the file being read.</summary>
+    private void Close(CloseStatement close)
+    {
+        DeviceClass(close.Channel, Rom12.CassetteClass);
+        if (!close.Output)
+        {
+            _code.A("OR 80h");
+        }
+
+        _code.A("LD C,A", "AND 7Fh");
+        FileClass();
+        _code.A("LD A,C", "OR 04h", $"CALL {N(Rom12.Syscall)}", "RST 10h");
     }
 
     private void Ext(ExtStatement ext)

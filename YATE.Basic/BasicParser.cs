@@ -294,6 +294,19 @@ internal sealed class BasicParser
 
             case Tok.Ext:
                 return Ext(offset);
+            case Tok.Open:
+                return Open(offset);
+            case Tok.Close:
+            {
+                Expression? channel = Channel();
+                bool output = Accept(Tok.Output);
+                if (!output)
+                {
+                    Accept(Tok.Input);
+                }
+
+                return new CloseStatement(channel, output, offset);
+            }
         }
 
         if (Tok.IsNotIn12(token.Code))
@@ -402,20 +415,28 @@ internal sealed class BasicParser
         while (true)
         {
             BasicToken token = _lexer.Peek();
-            if (token.Is(Tok.Hash) || token.Is(Tok.Using))
+            if (token.Is(Tok.Hash))
             {
-                throw new BasicCompileException($"{token.Text} in PRINT is not compiled yet.", token.Offset);
+                _lexer.Next();
+                items.Add(new PrintItem(NumberExpression(), PrintSeparator.None, PrintPlace.Channel));
             }
-
-            if (!token.Is(Tok.At))
+            else if (token.Is(Tok.Using))
+            {
+                _lexer.Next();
+                items.Add(new PrintItem(StringExpression(), PrintSeparator.None, PrintPlace.Using));
+            }
+            else if (token.Is(Tok.At))
+            {
+                _lexer.Next();
+                Expression row = NumberExpression();
+                Expect(Tok.Comma);
+                items.Add(new PrintItem(row, PrintSeparator.None, PrintPlace.At, NumberExpression()));
+            }
+            else
             {
                 break;
             }
 
-            _lexer.Next();
-            Expression row = NumberExpression();
-            Expect(Tok.Comma);
-            items.Add(new PrintItem(row, PrintSeparator.None, PrintPlace.At, NumberExpression()));
             BasicToken after = _lexer.Peek();
             if (after.Is(Tok.Comma))
             {
@@ -431,7 +452,7 @@ internal sealed class BasicParser
 
             if (!AtEndOfStatement())
             {
-                throw new BasicCompileException($"{after} is not expected after AT; a comma or a colon is: Not understood.", after.Offset);
+                throw new BasicCompileException($"{after} is not expected after {token.Text}; a comma or a colon is: Not understood.", after.Offset);
             }
 
             break;
@@ -452,14 +473,9 @@ internal sealed class BasicParser
                 continue;
             }
 
-            if (token.Is(Tok.At))
+            if (token.Is(Tok.At) || token.Is(Tok.Hash) || token.Is(Tok.Using))
             {
-                throw new BasicCompileException("AT can only come first in PRINT: Not understood.", token.Offset);
-            }
-
-            if (token.Is(Tok.Hash) || token.Is(Tok.Using))
-            {
-                throw new BasicCompileException($"{token.Text} in PRINT is not compiled yet.", token.Offset);
+                throw new BasicCompileException($"{token.Text} can only come first in PRINT: Not understood.", token.Offset);
             }
 
             Expression value;
@@ -799,7 +815,17 @@ internal sealed class BasicParser
         Expression? prompt = null;
         if (_lexer.Peek().Is(Tok.Hash))
         {
-            throw new BasicCompileException("INPUT # is not compiled yet.", offset);
+            // INPUT #n, reads from the keyboard after all [ROM E1EDh]: only the colon is compiled
+            _lexer.Next();
+            Expression channel = NumberExpression();
+            BasicToken colon = _lexer.Peek();
+            if (!colon.Is(Tok.Colon))
+            {
+                throw new BasicCompileException($"{colon} is not expected after INPUT #n; a colon is: Not understood.", colon.Offset);
+            }
+
+            _lexer.Next();
+            return new InputStatement(null, Targets(), offset, channel);
         }
 
         if (Accept(Tok.Prompt))
@@ -813,11 +839,7 @@ internal sealed class BasicParser
 
     private GetStatement Get(int offset)
     {
-        if (_lexer.Peek().Is(Tok.Hash))
-        {
-            throw new BasicCompileException("GET # is not compiled yet.", offset);
-        }
-
+        Expression? channel = Channel();
         BasicToken name = _lexer.Next();
         if (name.Kind != TokenKind.Name)
         {
@@ -830,7 +852,41 @@ internal sealed class BasicParser
             throw new BasicCompileException("GET needs a string variable: Not understood.", name.Offset);
         }
 
-        return new GetStatement(target, offset);
+        return new GetStatement(target, offset, channel);
+    }
+
+    /// <summary>
+    /// The <c>#n</c> of OPEN, CLOSE and GET [ROM FBEEh]: after n a colon, which belongs to the statement, or its end.
+    /// </summary>
+    private Expression? Channel()
+    {
+        if (!Accept(Tok.Hash))
+        {
+            return null;
+        }
+
+        Expression channel = NumberExpression();
+        if (!Accept(Tok.Colon) && !AtEndOfStatement())
+        {
+            BasicToken after = _lexer.Peek();
+            throw new BasicCompileException($"{after} is not expected after #n; a colon is: Not understood.", after.Offset);
+        }
+
+        return channel;
+    }
+
+    /// <summary><c>OPEN [#n:] [INPUT|OUTPUT] [name]</c> [ROM E8C9h].</summary>
+    private OpenStatement Open(int offset)
+    {
+        Expression? channel = Channel();
+        bool output = Accept(Tok.Output);
+        if (!output)
+        {
+            Accept(Tok.Input);
+        }
+
+        Expression? name = AtEndOfStatement() ? null : StringExpression();
+        return new OpenStatement(channel, output, name, offset);
     }
 
     private DefStatement Def(int offset)

@@ -1,0 +1,2 @@
+10 N=3
+20 OPEN #N:OUTPUT "Z"

@@ -1,0 +1,1 @@
+10 CLOSE #1:OUTPUT

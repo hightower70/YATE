@@ -96,19 +96,36 @@ public static class BasicCompiler
     private static BasicCompilation Compile(ReadOnlySpan<byte> program, IReadOnlyList<int>? sourceLines, string? file, BasicCompilerOptions options)
     {
         var diagnostics = new List<Diagnostic>();
-        List<BasicLine> lines = ReadLines(program, sourceLines, file, diagnostics);
+        List<BasicLine> lines = ReadLines(program, sourceLines, file, diagnostics, out int tailOffset);
         if (diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
         {
             return new BasicCompilation { Diagnostics = diagnostics };
         }
 
-        // The code goes just after the loader line, whose length depends on the address it calls.
+        // The code goes just after the loader line, whose length depends on the address it calls. Machine code after
+        // the BASIC lines (BYTES) stays where it was, for USR and CALL to find it, and the code goes after it.
+        byte[] tail = program[(tailOffset == 0 ? program.Length : tailOffset)..].ToArray();
         int entry = Rom12.BasicText + 32;
         byte[] loader = [];
         for (int i = 0; i < 4; i++)
         {
             loader = Loader(entry);
             entry = Rom12.BasicText + loader.Length;
+        }
+
+        byte[] before = loader;
+        if (tail.Length > 0)
+        {
+            entry = Rom12.BasicText + tailOffset + tail.Length;
+            loader = Loader(entry);
+            if (loader.Length > tailOffset)
+            {
+                diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error,
+                    $"The machine code after the BASIC lines (BYTES) starts {tailOffset} bytes in, before the end of the loader line.", file));
+                return new BasicCompilation { Diagnostics = diagnostics };
+            }
+
+            before = [.. loader, .. new byte[tailOffset - loader.Length], .. tail];
         }
 
         var generator = new CodeGenerator(entry, options);
@@ -138,7 +155,7 @@ public static class BasicCompiler
             Diagnostics = diagnostics,
             Code = code,
             EntryAddress = entry,
-            BasicImage = [.. loader, .. code],
+            BasicImage = [.. before, .. code],
             Listing = generator.Code.Listing(code),
             DebugInfo = new BasicDebugInfo(file, generator),
             MemoryEnd = generator.MemoryEnd,
@@ -152,8 +169,11 @@ public static class BasicCompiler
         return storage.Data[..storage.Length];
     }
 
-    private static List<BasicLine> ReadLines(ReadOnlySpan<byte> program, IReadOnlyList<int>? sourceLines, string? file, List<Diagnostic> diagnostics)
+    /// <param name="tailOffset">Where machine code after the program's end mark (BYTES) starts; 0 without it.</param>
+    private static List<BasicLine> ReadLines(ReadOnlySpan<byte> program, IReadOnlyList<int>? sourceLines, string? file, List<Diagnostic> diagnostics,
+        out int tailOffset)
     {
+        tailOffset = 0;
         var lines = new List<BasicLine>();
         var numbers = new HashSet<int>();
         int position = 0;
@@ -195,8 +215,7 @@ public static class BasicCompiler
 
         if (position + 1 < program.Length)
         {
-            diagnostics.Add(new Diagnostic(DiagnosticSeverity.Error,
-                "The program has machine code after its BASIC lines (BYTES): this is not compiled yet.", file));
+            tailOffset = position + 1;
         }
 
         if (lines.Count == 0)

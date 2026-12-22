@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using Xunit;
 using Xunit.Abstractions;
@@ -33,12 +34,15 @@ public sealed class BasicCompilerTests(ITestOutputHelper output)
         string typedFile = Path.Combine(AppContext.BaseDirectory, "TestData", "Basic", Path.ChangeExtension(name, ".in"));
         string[]? typed = File.Exists(typedFile) ? File.ReadAllText(typedFile).Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries) : null;
         BasicEnding? interpretedEnding = null, compiledEnding = null;
-        string[] interpreted = BasicRun.Interpret(source, typed: typed, ending: e => interpretedEnding = e);
+        using var interpretedTape = new TapeFolder();
+        using var compiledTape = new TapeFolder();
+        string[] interpreted = BasicRun.Interpret(source, typed: typed, ending: e => interpretedEnding = e, cassette: interpretedTape.Path);
         BasicCompilation compilation = BasicCompiler.Compile(source, name);
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
-        string[] compiled = BasicRun.Compiled(compilation, typed: typed, ending: e => compiledEnding = e);
+        string[] compiled = BasicRun.Compiled(compilation, typed: typed, ending: e => compiledEnding = e, cassette: compiledTape.Path);
         output.WriteLine("interpreted:\n" + string.Join("\n", interpreted) + "\ncompiled:\n" + string.Join("\n", compiled));
         Assert.Equal(interpreted, compiled);
+        Assert.Equal(interpretedTape.Files(), compiledTape.Files()); // what OPEN and PRINT # wrote
         if (typed is null)
         {
             // the picture and the sound when the program ends, at END or after an error message
@@ -58,7 +62,7 @@ public sealed class BasicCompilerTests(ITestOutputHelper output)
     [Fact]
     public void LprintSendsThePrinterWhatTheInterpreterSends()
     {
-        const string source = "10 LPRINT \"HELLO\";12,-3\n20 LPRINT AT 1,1:TAB(5);\"X\",\"Y\"\n30 LPRINT\n40 A$=\"END\":LPRINT A$;\n50 PRINT \"DONE\"\n";
+        const string source = "10 LPRINT \"HELLO\";12,-3\n20 LPRINT AT 1,1:TAB(5);\"X\",\"Y\"\n30 LPRINT\n40 A$=\"END\":LPRINT A$;\n50 LPRINT USING \"##.#|\":1.25,2\n60 PRINT \"DONE\"\n";
         string interpretedFile = Path.GetTempFileName(), compiledFile = Path.GetTempFileName();
         try
         {
@@ -68,6 +72,7 @@ public sealed class BasicCompilerTests(ITestOutputHelper output)
             string printed = File.ReadAllText(interpretedFile);
             output.WriteLine(printed);
             Assert.Contains("HELLO", printed, StringComparison.Ordinal);
+            Assert.Contains(" 1.2|", printed, StringComparison.Ordinal);
             Assert.Equal(printed, File.ReadAllText(compiledFile));
         }
         finally
@@ -75,6 +80,26 @@ public sealed class BasicCompilerTests(ITestOutputHelper output)
             File.Delete(interpretedFile);
             File.Delete(compiledFile);
         }
+    }
+
+    [Fact]
+    public void MachineCodeAfterTheProgramStaysWhereItWas()
+    {
+        // The code after the program's end mark is "LD HL,(a+4) : RET" and the word it reads; the program changes the word.
+        // It uses no variable: RUN in the interpreter puts them just after the end mark, over the machine code.
+        static string Lines(int a) => string.Create(CultureInfo.InvariantCulture,
+            $"10 PRINT USR({a})\n20 POKE {a + 4},57:POKE {a + 5},48:PRINT USR({a})\n30 PRINT PEEK({a}),PEEK({a + 3})\n");
+        int offset = PortableTvcBasicProgram.Tokenize(Lines(1000)).Length; // as many digits as the address;
+        int address = 0x19ef + offset;
+        string source = Lines(address) + $"BYTESOFFSET {offset}\nBYTES \\x2a\\x{address + 4 & 0xff:x2}\\x{address + 4 >> 8:x2}\\xc9\\x07\\x00\n";
+        string[] interpreted = BasicRun.Interpret(source);
+        BasicCompilation compilation = BasicCompiler.Compile(source, "bytes.bas");
+        Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
+        string[] compiled = BasicRun.Compiled(compilation);
+        output.WriteLine(string.Join("\n", interpreted));
+        Assert.Equal(["RUN", " 7", " 12345", " 42      201", "ok"], interpreted);
+        Assert.Equal(interpreted, compiled);
+        Assert.Equal(address + 6, compilation.EntryAddress);
     }
 
     [Fact]
@@ -180,7 +205,9 @@ public sealed class BasicCompilerTests(ITestOutputHelper output)
     [Theory]
     [InlineData("10 GOTO 20\n", "Line 10: There is no line 20: Line missing.", 1)]
     [InlineData("10 PRINT 1\n20 LIST\n", "Line 20: LIST does not work in a compiled program.", 2)]
-    [InlineData("10 PRINT #1,\"X\"\n", "Line 10: # in PRINT is not compiled yet.", 1)]
+    [InlineData("10 PRINT 1;#1,\"X\"\n", "Line 10: # can only come first in PRINT: Not understood.", 1)]
+    [InlineData("10 INPUT #5,A$\n", "Line 10: , is not expected after INPUT #n; a colon is: Not understood.", 1)]
+    [InlineData("10 OPEN #5 \"A\"\n", "Line 10: \"A\" is not expected after #n; a colon is: Not understood.", 1)]
     [InlineData("10 PRINT \"A\";AT 1,1\n", "Line 10: AT can only come first in PRINT: Not understood.", 1)]
     [InlineData("10 SET CHARACTER 128,\"AB\"\n", "Line 10: A string in SET PALETTE or SET CHARACTER is not compiled; give the bytes.", 1)]
     [InlineData("10 PLOT 1,2 3,4\n", "Line 10: 3 is not expected after a point; ; or , is: Not understood.", 1)]
@@ -268,10 +295,13 @@ internal static class BasicRun
     /// <param name="typed">Lines typed while the program runs, for INPUT and GET, one each 60 frames.</param>
     /// <param name="ending">Without typed lines: called with the picture and sound at END or at an error.</param>
     /// <param name="printTo">A file the printer writes to.</param>
+    /// <param name="cassette">The folder that OPEN, PRINT # and INPUT # use instead of a tape.</param>
     public static string[] Interpret(
-        string source, int? stopAfterFrames = null, string[]? typed = null, Action<BasicEnding>? ending = null, string? printTo = null)
+        string source, int? stopAfterFrames = null, string[]? typed = null, Action<BasicEnding>? ending = null, string? printTo = null,
+        string? cassette = null)
     {
         using var machine = new TvcMachine(PortableTvcRomVersion.Basic12);
+        machine.Core.Cassette.Folder = cassette;
         machine.PowerOn();
         machine.Core.Memory.LoadProgram(PortableTvcBasicProgram.Tokenize(source));
         return RunToPrompt(machine, stopAfterFrames, null, typed, ending, printTo);
@@ -279,10 +309,11 @@ internal static class BasicRun
 
     public static string[] Compiled(
         BasicCompilation compilation, int? stopAfterFrames = null, string? then = null, string[]? typed = null, Action<BasicEnding>? ending = null,
-        string? printTo = null)
+        string? printTo = null, string? cassette = null)
     {
         Assert.True(compilation.Success, string.Join("\n", compilation.Diagnostics));
         using var machine = new TvcMachine(PortableTvcRomVersion.Basic12);
+        machine.Core.Cassette.Folder = cassette;
         machine.PowerOn();
         machine.Core.Memory.LoadProgram(compilation.ToStorage());
         return RunToPrompt(machine, stopAfterFrames, then, typed, ending, printTo);
@@ -428,4 +459,16 @@ internal static class BasicRun
         int end = Array.FindLastIndex(rows, r => r.Length > 0);
         return start < 0 ? rows.Where(r => r.Length > 0).ToArray() : rows[start..(end + 1)].Where(r => r.Length > 0).ToArray();
     }
+}
+
+/// <summary>A new folder for the cassette of one run, deleted afterwards.</summary>
+internal sealed class TapeFolder : IDisposable
+{
+    public string Path { get; } = Directory.CreateTempSubdirectory("yate-tape-").FullName;
+
+    /// <summary>The files written, by name, as hex.</summary>
+    public string[] Files() => [.. Directory.GetFiles(Path).Order(StringComparer.Ordinal)
+        .Select(file => System.IO.Path.GetFileName(file) + ": " + Convert.ToHexString(File.ReadAllBytes(file)))];
+
+    public void Dispose() => Directory.Delete(Path, recursive: true);
 }

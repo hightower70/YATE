@@ -25,7 +25,7 @@ A compile error names what the compiler does not understand. Most errors are tho
 - `POKE`, `OUT`, `EXT`, `RANDOMIZE`.
 - `GRAPHICS`, `PLOT` (with `PAINT`), `SET` (`INK PAPER BORDER PALETTE STYLE MODE CHARACTER DELAY RATE`), `SOUND` (`PITCH DURATION VOLUME`).
 
-Not compiled: files (`OPEN`, `PRINT #` …), `PRINT USING`, and statements that work on the program text: `LIST`, `LOAD`, `SAVE`, `NEW`, `DELETE`, `CONTINUE`, `TRACE`, `LOMEM`. `SET PALETTE` and `SET CHARACTER` take bytes, not strings.
+Files (`OPEN`, `CLOSE`, `PRINT #`, `INPUT #n:`, `GET #n:`), `PRINT USING` and machine code after the program (`BYTES`, kept at its address) are compiled. Not compiled: statements that work on the program text: `LIST`, `LOAD`, `SAVE`, `NEW`, `DELETE`, `CONTINUE`, `TRACE`, `LOMEM`. `SET PALETTE` and `SET CHARACTER` take bytes, not strings.
 
 ## Differences from the interpreter
 

@@ -113,12 +113,12 @@ reproduces this, so compiled and interpreted programs agree; a setting for the c
 | Assignment | `LET`, implied `LET`, string slices on the left | |
 | Flow | `GOTO`, `GOSUB`, `RETURN`, `ON … GOTO/GOSUB`, `IF … THEN … ELSE`, `FOR … TO … STEP`, `NEXT`, `END`, `STOP`, `RUN` inside a program (restart) | `GOTO X` is "Not understood" in 1.2 [TEST], so jump targets are constants and need no run-time line table |
 | Data | `DIM`, `DATA`, `READ`, `RESTORE [n]` | |
-| Text | `PRINT`, `LPRINT`, `;` `,` `TAB` `AT`, `INPUT [PROMPT]`, `GET`, `CLS` | `PRINT USING` in Phase 5 |
+| Text | `PRINT`, `LPRINT`, `;` `,` `TAB` `AT`, `USING`, `INPUT [PROMPT]`, `GET`, `CLS` | `PRINT USING` formats in the EXT ROM (Phase 5) |
 | Functions | `ABS ATN CHR$ COS EXP FREE IN INT LEN LOG ORD PEEK PI RND SGN SIN SQR STR$ STRING$ TAN USR VAL VARPTR VERNUM INKEY$`, `^`, `DEF FN` | the 23 chained functions found at EAE2h–F094h [BIN] plus `ATN`, `ORD`, `INKEY$`, which the expression evaluator handles as tokens |
 | Machine | `POKE`, `OUT`, `EXT`, `RANDOMIZE` | `EXT n` calls the address in `USRTAB` (0021h) [SEG p.54] [SYM] |
 | Graphics | `GRAPHICS`, `PLOT`, `SET` (`INK`, `PAPER`, `BORDER`, `PALETTE`, `STYLE`, `MODE`, `CHARACTER`, `DELAY`, `RATE`, …), `PAINT` | through RST 30h system calls and the system variables the ROM handlers write |
 | Sound | `SOUND` with `PITCH`, `DURATION`, `VOLUME` | through `TONE_SET` |
-| Files | `OPEN`, `CLOSE`, `INPUT #`, `PRINT #`, `OUTPUT`, `GET #` | Phase 5, through the cassette/disk system calls |
+| Files | `OPEN`, `CLOSE`, `INPUT #`, `PRINT #`, `OUTPUT`, `GET #` | Phase 5, through the cassette/card system calls |
 
 ### Rejected, with a diagnostic
 
@@ -275,7 +275,7 @@ reaches it by address. That costs a few bytes per variable and gives:
 
 - `VARPTR` returns the same kind of address as in the interpreter;
 - the ROM routines that store into a variable (op `VAR`) work unchanged;
-- the debugger, the MCP tools and a later "interpreted island" (Phase 5) can walk the variables by name;
+- the debugger and the MCP tools can walk the variables by name;
 - after the program ends, `CHAIN` (1724h) and `TOP` (1726h) are restored, so BASIC is not confused.
 
 Arrays declared with constant bounds are laid out at compile time. `DIM` with expressions takes memory from a heap above
@@ -751,6 +751,51 @@ one). The app's panes were not tried by hand; the tests cover the readers they u
 
 *Done when:* the file examples of [SEG] and [BK p.44] run compiled; the islands experiment is kept or dropped with the
 reason written here.
+
+**Done (Phase 5).** The scans have no text layer, so the file examples are my own, in the style of the book's phone
+book: `file_phone_book.bas` writes names and numbers from `DATA` to tape, reads them back and searches them; with
+`file_get`, `file_items`, `file_no_name`, `using`, `using_at`, `using_file` and seven `err_` programs for files and
+formats, they are in the corpus. The corpus test now gives each run its own folder as the cassette
+(`Cassette.Folder`, so `OPEN` and `PRINT #` write host `.CAS` files) and compares the files written, byte for byte, as
+well as the screens. Other tests: `LPRINT USING` to the printer, and a program that calls and changes machine code in
+its `BYTES` tail.
+
+- **Files** copy the ROM's handlers. `#n` gives the device class 16·(n AND 7), stored at 1705h [ROM FB16h]; after
+  `#n` comes `:` or the statement's end [ROM FBEEh]. `OPEN [#n:] [INPUT|OUTPUT] [name]` calls function 3 of the class
+  (80h added for reading) through `SYSCALL_A` (001Bh), with the function code in `BUFFER` (0B6Bh) and DE at the name's
+  length byte, or at 19CEh without a name [ROM E8C9h]. `CLOSE` is function 4 [ROM E89Bh]. Only classes 5 (cassette) and
+  6 (card) are files; any other gives System error 255, as in the ROM. `PRINT #n,` and `PRINT #n:` set the class
+  before the items, so the printing routines write to the file. `INPUT #n:` reads a line through the class
+  (`FF4Fh`) and prints "? " only for the screen. `INPUT #n,` is refused: the ROM goes back to the keyboard there.
+  `GET #n:` calls function 1 of the class; at the end of the file it gives an empty string. Errors (236 for a missing
+  file or reading past the end) are the ROM's.
+- **`PRINT USING`** keeps the format in `BAS_BUFFER` (1831h) with its pointer (172Eh) and end (1730h), as the ROM does
+  [ROM E583h]. The literal characters between fields are printed by the ROM's own routine (E69Ch), and the list starts
+  the format again when it is used up. The fields themselves are formatted by the EXT ROM (FF9Ch for strings, FCB5h
+  for numbers, through the bridge at FFF0h). After formatting it goes back into `PRINT`'s code in the interpreter,
+  not to its caller. So the compiled code gives it a text to read on, `; : EXT 0` (`rt_island_text`). `;` ends
+  `PRINT` without a new line, and `EXT 0` calls the first address of `USRTAB`, which for that moment points back into
+  the compiled code (`rt_island`). The interpreter sets SP to 16ACh before `EXT`, over the compiled program's calls,
+  so `rt_island` copies the stack from SP up to 16ACh aside (96 bytes; the program's calls are a few return addresses
+  deep, since `GOSUB` and `FOR` use the BASIC stack) and puts it back, with the alternate registers. A format error is
+  the ROM's "Bad argument" with the line, as interpreted. In 1.2 a string takes a `#` field at least as long as the
+  string; `<`, `>` and the other characters give "Bad argument" for strings, in both.
+- **`BYTES` tail**: the machine code stays at 19EFh + `BYTESOFFSET`, after the loader line and zeros, and the compiled
+  code goes after it. The interpreter's `RUN` puts the variables just after the program's end mark, over the tail, so a
+  program whose tail must survive cannot use variables when it is interpreted. The compiled program keeps its variables
+  after the code and has no such limit. A tail that starts inside the loader line (a BASIC part of 1 short line) is
+  refused.
+- **Interpreted islands: dropped.** The mechanism works: an island statement ran with HL' at its text, from the
+  dispatcher (DB80h), and came back through `: EXT 0` with the stack kept as for `PRINT USING`. Errors in it showed
+  the right line, and `FOR` and `GOSUB` around it went on. It was dropped because there is nothing left for it to run.
+  After this phase every BASIC 1.2 statement that works in a program is compiled. What is left either fails in the
+  interpreter too (`SET CHARACTER` and `SET PALETTE` with a string give System error 248 and "Type mismatch") or is
+  refused on purpose (`LOMEM`, `LOAD`, `LIST` …, section 4). Arrays are not in BASIC's chain, so a statement that used
+  one could not have run as an island anyway. Running a statement in the ROM is still how `PRINT USING` works, and
+  `rt_island` is general (it takes where to go, its HL and the text), so a later statement could use it.
+
+Not done: `OPEN` and the other file statements on the card (class 6) were not tried. The emulator's host folder serves
+the cassette, and the code is the same apart from the class.
 
 ### Phase 6: Speed and size
 

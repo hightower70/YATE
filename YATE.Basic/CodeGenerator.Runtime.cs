@@ -48,6 +48,10 @@ internal sealed partial class CodeGenerator
         ("rt_input_string", ["rt_input_after"]),
         ("rt_input_after", []),
         ("rt_get", []),
+        ("rt_using_next", []),
+        ("rt_using_string", ["rt_using_number"]),
+        ("rt_using_number", ["rt_island"]),
+        ("rt_island", []),
         ("rt_poke", []),
         ("rt_usr", []),
         ("rt_ext", []),
@@ -88,6 +92,9 @@ internal sealed partial class CodeGenerator
             _code.Op($"RST 08h : DB {number:X2}h", 0xcf, number);
         }
     }
+
+    /// <summary>The room for the program's calls while the interpreter runs; they are a few return addresses deep.</summary>
+    private const int IslandStack = 96;
 
     private void Write(string name)
     {
@@ -248,12 +255,56 @@ internal sealed partial class CodeGenerator
                     "rt_input_after_1:", "LD (rt_w_input),HL", "RET");
                 break;
             case "rt_get":
-                _code.Comment("GET: waits for a key and pushes it as a string");
+                _code.Comment("GET: reads a character with the function in A, 91h for the keyboard, and pushes it as a string; at the end of a file, an empty one");
                 _code.Label(name);
-                _code.A($"CALL {N(Rom12.MemoryCheck)}", "LD C,10h", "LD A,91h", "CALL 001Bh", "PUSH IY", "POP HL", "CP 0ECh",
+                _code.A("PUSH AF", $"CALL {N(Rom12.MemoryCheck)}", "POP AF", "CALL 001Bh", "PUSH IY", "POP HL", "CP 0ECh",
                     "JR Z,rt_get_1", "OR A", "RST 10h", "DEC HL", "LD (HL),C", "LD A,1", "JR rt_get_2",
                     "rt_get_1:", "XOR A",
                     "rt_get_2:", "DEC HL", "LD (HL),A", "DEC HL", "LD (HL),1", "PUSH HL", "POP IY", "RET");
+                break;
+            case "rt_using_next":
+                _code.Comment("PRINT USING: at the end of the format, from its start again [ROM E622h]");
+                _code.Label(name);
+                _code.A($"LD HL,({N(Rom12.UsingPointer)})", $"LD DE,({N(Rom12.UsingEnd)})", "OR A", "SBC HL,DE", "RET C",
+                    $"LD HL,{N(Rom12.UsingFirst)}", $"LD ({N(Rom12.UsingPointer)}),HL", $"JP {N(Rom12.UsingLiterals)}");
+                break;
+            case "rt_using_string":
+                // The EXT ROM formats the item and goes back into PRINT's code in the interpreter, which reads the
+                // statement on at HL'. That text is "; : EXT 0", so PRINT ends without a new line.
+                _code.Comment("PRINT USING: the EXT ROM formats the string at the top of the BASIC stack");
+                _code.Label(name);
+                _code.A($"LD HL,{N(Rom12.UsingString)}", "JR rt_using_number_1");
+                break;
+            case "rt_using_number":
+                _code.Comment("PRINT USING: the EXT ROM formats the number at the top of the BASIC stack");
+                _code.Label(name);
+                _code.A($"LD HL,{N(Rom12.UsingNumber)}", "rt_using_number_1:", $"LD BC,{N(Rom12.ExtBridge)}", "LD DE,rt_island_text", "JR rt_island");
+                break;
+            case "rt_island":
+                // The interpreter reads the text at DE as a program line, where ': EXT 0' calls the first address of
+                // USRTAB, which for this moment leads back here. (Phase 5 tried running whole statements this way, as
+                // "interpreted islands", and dropped it: BASIC_COMPILER_PLAN.md says why.)
+                _code.Comment("into the interpreter: BC where, with HL; DE the text, whose ': EXT 0' comes back here");
+                _code.Label(name);
+                _code.A("EXX", "PUSH BC", "PUSH DE", "PUSH HL", "EXX", "EX AF,AF'", "PUSH AF", "EX AF,AF'", // the interpreter's text pointer and token
+                    "LD (rt_w_island_sp),SP", "PUSH BC", "PUSH HL", "PUSH DE",
+                    // the interpreter's statements start again at SP=16ACh, where this program's calls are: keep them
+                    "CALL rt_island_length", "EX DE,HL", "LD DE,rt_island_stack", "LDIR",
+                    $"LD HL,({N(Rom12.UsrTable)})", "LD (rt_w_island_usr),HL", "LD HL,rt_island_back", $"LD ({N(Rom12.UsrTable)}),HL",
+                    "POP HL", "LD B,0A0h", "EXX", // HL' the text; the token is ';' for PRINT USING
+                    "EX AF,AF'", "XOR A", "INC A", "EX AF,AF'", // PRINT USING's flag; no new line is due
+                    "POP HL", "RET", // to BC
+                    "rt_island_back:",
+                    "CALL rt_island_length", "LD HL,rt_island_stack", "LDIR",
+                    "LD SP,(rt_w_island_sp)", "LD HL,(rt_w_island_usr)", $"LD ({N(Rom12.UsrTable)}),HL",
+                    "EX AF,AF'", "POP AF", "EX AF,AF'", "EXX", "POP HL", "POP DE", "POP BC", "EXX", "RET");
+                _code.Comment("BC: the bytes from the saved SP up to 16ACh; DE: the saved SP");
+                _code.Label("rt_island_length");
+                _code.A("LD DE,(rt_w_island_sp)", $"LD HL,{N(Rom12.BasicStackTop)}", "OR A", "SBC HL,DE", "LD B,H", "LD C,L", "RET");
+                _code.Label("rt_island_text");
+                _code.Db([0xfd, 0xd1, (byte)'0', 0xff]);
+                _code.Label("rt_island_stack");
+                _code.Db(new byte[IslandStack]);
                 break;
             case "rt_poke":
                 _code.Comment("POKE: A into HL, paging the memory in as the ROM does");

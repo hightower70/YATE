@@ -167,11 +167,20 @@ internal sealed partial class CodeGenerator
                 read.Targets.ToList().ForEach(Visit);
                 break;
             case InputStatement input:
+                Visit(input.Channel);
                 Visit(input.Prompt);
                 input.Targets.ToList().ForEach(Visit);
                 break;
             case GetStatement get:
+                Visit(get.Channel);
                 Visit(get.Target);
+                break;
+            case OpenStatement open:
+                Visit(open.Channel);
+                Visit(open.Name);
+                break;
+            case CloseStatement close:
+                Visit(close.Channel);
                 break;
             case PokeStatement poke:
                 Visit(poke.Address);
@@ -309,7 +318,7 @@ internal sealed partial class CodeGenerator
     private static readonly string[] WorkWords =
     [
         "rt_w_base", "rt_w_return", "rt_w_variable", "rt_w_pointer", "rt_w_frame", "rt_w_array", "rt_w_offset", "rt_w_multiplier",
-        "rt_w_size", "rt_w_total_size", "rt_w_elements", "rt_w_input", "rt_w_source", "rt_w_temp",
+        "rt_w_size", "rt_w_total_size", "rt_w_elements", "rt_w_input", "rt_w_source", "rt_w_temp", "rt_w_island_sp", "rt_w_island_usr",
     ];
 
     private static readonly string[] WorkBytes =
