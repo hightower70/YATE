@@ -1,0 +1,13 @@
+10 REM The sieve of Eratosthenes up to 1000
+20 N=1000
+30 DIM F(2000)
+40 C=0
+50 FOR I=2 TO N
+60 IF F(I)=1 THEN 110
+70 C=C+1
+80 FOR J=I+I TO N STEP I
+90 F(J)=1
+100 NEXT J
+110 NEXT I
+120 PRINT C;"primes"
+130 END

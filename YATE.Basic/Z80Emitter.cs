@@ -32,6 +32,17 @@ internal sealed class Z80Emitter
 
     public void Label(string name, int address)
     {
+        // JP name; name: — the jump goes
+        if (address == Address && LastIs(0xc3, 3) && _fixups.Count > 0 && _fixups[^1] is { Relative: false } jump
+            && jump.Label == name && jump.Addend == 0 && jump.Offset == _bytes.Count - 2)
+        {
+            _fixups.RemoveAt(_fixups.Count - 1);
+            _listing.RemoveAt(_listing.Count - 1);
+            _bytes.RemoveRange(_bytes.Count - 3, 3);
+            address = Address;
+            PeepholeChanges++;
+        }
+
         if (!_labels.TryAdd(name, address))
         {
             throw new InvalidOperationException($"The label {name} is defined twice.");
@@ -42,9 +53,86 @@ internal sealed class Z80Emitter
 
     public bool HasLabel(string name) => _labels.ContainsKey(name);
 
+    /// <summary>
+    /// Clean-up as the code is written, on the last few instructions only, never across a label: <c>CALL x</c> then
+    /// <c>RET</c> becomes <c>JP x</c>; <c>JP x</c> just before <c>x:</c> goes; and <c>OR A</c> before <c>ADC HL</c> or
+    /// <c>SBC HL</c> goes when a <c>JP C</c> just before it (with at most one <c>LD rr,nn</c> between) has left carry clear.
+    /// </summary>
+    public bool Peephole { get; init; }
+
+    /// <summary>How many instructions the clean-up changed or dropped.</summary>
+    public int PeepholeChanges { get; private set; }
+
+    /// <summary>Where the OR A is, if the instructions just written are JP C,x; [LD rr,nn;] OR A with no label between.</summary>
+    private bool ClearCarryBefore(out int orA)
+    {
+        orA = -1;
+        int i = _listing.Count - 1;
+        if (i < 1 || _listing[i] is not { IsComment: false, Length: 1 } or || _bytes[or.Address - Origin] != 0xb7)
+        {
+            return false;
+        }
+
+        int j = i - 1;
+        if (_listing[j] is { IsComment: false, Length: 3 } load && (_bytes[load.Address - Origin] & 0xcf) == 0x01)
+        {
+            j--;
+        }
+
+        if (j < 0 || _listing[j] is not { IsComment: false, Length: 3 } jump || _bytes[jump.Address - Origin] != 0xda)
+        {
+            return false;
+        }
+
+        orA = or.Address - Origin;
+        return true;
+    }
+
+    /// <summary>Takes out the byte at <paramref name="offset"/>; only what was written after it, with no label, moves.</summary>
+    private void RemoveByteAt(int offset)
+    {
+        _bytes.RemoveAt(offset);
+        int index = _listing.FindLastIndex(e => e.Address - Origin == offset && !e.IsComment && e.Length == 1);
+        _listing.RemoveAt(index);
+        for (int i = index; i < _listing.Count; i++)
+        {
+            _listing[i] = _listing[i] with { Address = _listing[i].Address - 1 };
+        }
+
+        for (int i = 0; i < _fixups.Count; i++)
+        {
+            if (_fixups[i].Offset > offset)
+            {
+                _fixups[i] = _fixups[i] with { Offset = _fixups[i].Offset - 1, NextAddress = _fixups[i].NextAddress - 1 };
+            }
+        }
+    }
+
+    /// <summary>True if the last listing entry is an instruction of <paramref name="size"/> bytes starting with <paramref name="opcode"/>.</summary>
+    private bool LastIs(byte opcode, int size) =>
+        Peephole && _listing.Count > 0 && _listing[^1] is { IsComment: false } last && last.Length == size
+        && last.Address + size == Address && _bytes[^size] == opcode;
+
     /// <summary>Writes an instruction or data. <paramref name="label"/> is written as a 16-bit address at <paramref name="labelOffset"/>.</summary>
     public void Emit(string text, byte[] bytes, string? label = null, int labelOffset = -1, int addend = 0)
     {
+        // JP C,x; [LD rr,nn;] OR A; ADC/SBC HL,rr — carry is already clear where the jump was not taken
+        if (Peephole && bytes is [0xed, var adc] && (adc & 0xc7) is 0x42 or 0x4a && ClearCarryBefore(out int orA))
+        {
+            RemoveByteAt(orA);
+            PeepholeChanges++;
+        }
+
+        // CALL x; RET — the call becomes a jump
+        if (bytes is [0xc9] && label is null && LastIs(0xcd, 3))
+        {
+            _bytes[^3] = 0xc3;
+            ListingEntry call = _listing[^1];
+            _listing[^1] = call with { Text = "JP" + call.Text[4..] };
+            PeepholeChanges++;
+            return;
+        }
+
         if (label is not null)
         {
             _fixups.Add(new Fixup(_bytes.Count + labelOffset, label, Relative: false, Address + bytes.Length, addend));

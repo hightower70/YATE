@@ -1,0 +1,6 @@
+10 REM BM2: a loop made of IF and GOTO
+20 K=0
+30 K=K+1
+40 IF K<500 THEN 30
+50 PRINT K
+60 END

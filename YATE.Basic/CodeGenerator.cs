@@ -25,7 +25,7 @@ internal sealed partial class CodeGenerator
 
     public CodeGenerator(int origin, BasicCompilerOptions options)
     {
-        _code = new Z80Emitter(origin);
+        _code = new Z80Emitter(origin) { Peephole = options.Optimize };
         _options = options;
     }
 
@@ -36,6 +36,9 @@ internal sealed partial class CodeGenerator
 
     /// <summary>Where compiled statements end and the runtime routines begin.</summary>
     public int StatementsEnd { get; private set; }
+
+    /// <summary>The first byte after the runtime routines: the data follow.</summary>
+    public int RoutinesEnd { get; private set; }
 
     /// <summary>The first byte after the program and its variables: <c>TOP</c> while it runs, before DIM makes arrays.</summary>
     public int MemoryEnd { get; private set; }
@@ -52,6 +55,15 @@ internal sealed partial class CodeGenerator
         }
 
         CollectNames(lines);
+        if (_options.Optimize)
+        {
+            FindStaticLoops(lines);
+        }
+        else
+        {
+            _plain = 1;
+        }
+
         StartUp(lines[0]);
         foreach (BasicLine line in lines)
         {
@@ -65,6 +77,7 @@ internal sealed partial class CodeGenerator
         Functions();
         StatementsEnd = _code.Address;
         Routines();
+        RoutinesEnd = _code.Address;
         Data(lines);
     }
 
@@ -309,6 +322,11 @@ internal sealed partial class CodeGenerator
             SliceBounds(slice);
             _code.A("POP BC");
             _code.Call(Routine("rt_slice_assign"));
+            return;
+        }
+
+        if (IntLet((Target)let.Target, let.Value))
+        {
             return;
         }
 
@@ -666,6 +684,12 @@ internal sealed partial class CodeGenerator
 
         _code.LdHl(body);
         _code.Call(Routine("rt_for"));
+        if (_staticLoops.TryGetValue(loop, out int slot))
+        {
+            _code.LdHl(LoopSlot(slot));
+            _code.Call(Routine("rt_for_int"));
+        }
+
         _code.Label(body);
         TrackLine();
 
@@ -677,6 +701,14 @@ internal sealed partial class CodeGenerator
 
     private void Next(NextStatement next)
     {
+        if (_staticLoops.TryGetValue(next, out int slot))
+        {
+            _code.LdHl(LoopSlot(slot));
+            _code.LdDe(Variable(_loopVariables[slot]).DataLabel);
+            _code.Call(Routine("rt_next_int"));
+            return;
+        }
+
         switch (next.Variable)
         {
             case null:

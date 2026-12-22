@@ -64,7 +64,7 @@ internal sealed partial class CodeGenerator
         do
         {
             added = false;
-            foreach ((string name, string[] uses) in Library)
+            foreach ((string name, string[] uses) in Library.Concat(IntegerLibrary))
             {
                 if (_routines.Contains(name))
                 {
@@ -77,7 +77,7 @@ internal sealed partial class CodeGenerator
         }
         while (added);
 
-        foreach ((string name, _) in Library)
+        foreach ((string name, _) in Library.Concat(IntegerLibrary))
         {
             if (_routines.Contains(name))
             {
@@ -202,11 +202,15 @@ internal sealed partial class CodeGenerator
             case "rt_multiply":
                 _code.Comment("HL = HL * DE, CY if it does not fit in 16 bits; keeps BC");
                 _code.Label(name);
-                _code.A("PUSH BC", "LD B,H", "LD C,L", "LD HL,0", "LD A,16",
-                    "rt_multiply_1:", "ADD HL,HL", "JR C,rt_multiply_3", "EX DE,HL", "ADD HL,HL", "EX DE,HL", "JR NC,rt_multiply_2",
-                    "ADD HL,BC", "JR C,rt_multiply_3",
-                    "rt_multiply_2:", "DEC A", "JR NZ,rt_multiply_1", "POP BC", "OR A", "RET",
-                    "rt_multiply_3:", "POP BC", "SCF", "RET");
+                // over the set bits of the smaller number, lowest first: a doubling that overflows while bits are left means
+                // the product does not fit either
+                _code.A("PUSH BC", "OR A", "SBC HL,DE", "ADD HL,DE", "JR NC,rt_multiply_1", "EX DE,HL",
+                    "rt_multiply_1:", "LD B,H", "LD C,L", "LD HL,0",
+                    "rt_multiply_2:", "LD A,D", "OR E", "JR Z,rt_multiply_4", "SRL D", "RR E", "JR NC,rt_multiply_3",
+                    "ADD HL,BC", "JR C,rt_multiply_5",
+                    "rt_multiply_3:", "LD A,D", "OR E", "JR Z,rt_multiply_4", "SLA C", "RL B", "JR NC,rt_multiply_2", "JR rt_multiply_5",
+                    "rt_multiply_4:", "POP BC", "OR A", "RET",
+                    "rt_multiply_5:", "POP BC", "SCF", "RET");
                 break;
             case "rt_read_number":
                 _code.Comment("READ: the next DATA item as a number");
@@ -323,6 +327,9 @@ internal sealed partial class CodeGenerator
                 _code.A("PUSH HL", "PUSH DE", "LD E,A", "LD D,0", $"LD HL,{N(Rom12.UsrTable)}", "ADD HL,DE", "LD E,(HL)", "INC HL",
                     "LD D,(HL)", "LD A,D", "OR E", "JR Z,rt_ext_1", $"LD ({N(Rom12.Hook + 1)}),DE", "POP DE", "POP HL", $"JP {N(Rom12.Hook)}",
                     "rt_ext_1:", "POP DE", "POP HL", "RET");
+                break;
+            default:
+                WriteInteger(name);
                 break;
         }
     }

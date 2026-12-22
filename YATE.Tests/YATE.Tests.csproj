@@ -44,6 +44,7 @@
   <ItemGroup>
     <None Include="TestData\*.bin" CopyToOutputDirectory="PreserveNewest" />
     <None Include="TestData\Basic\*.bas;TestData\Basic\*.in" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="TestData\BasicBench\*.bas" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

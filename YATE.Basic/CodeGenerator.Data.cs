@@ -318,7 +318,7 @@ internal sealed partial class CodeGenerator
     private static readonly string[] WorkWords =
     [
         "rt_w_base", "rt_w_return", "rt_w_variable", "rt_w_pointer", "rt_w_frame", "rt_w_array", "rt_w_offset", "rt_w_multiplier",
-        "rt_w_size", "rt_w_total_size", "rt_w_elements", "rt_w_input", "rt_w_source", "rt_w_temp", "rt_w_island_sp", "rt_w_island_usr",
+        "rt_w_size", "rt_w_total_size", "rt_w_elements", "rt_w_input", "rt_w_source", "rt_w_temp", "rt_w_island_sp", "rt_w_island_usr", "rt_w_isp",
     ];
 
     private static readonly string[] WorkBytes =
@@ -386,6 +386,7 @@ internal sealed partial class CodeGenerator
         int dimensions = Math.Max(1, _arrays.Values.Select(a => Math.Max(a.Dimensions, 1)).DefaultIfEmpty(1).Max());
         int mostDimensions = Math.Max(dimensions, lines.SelectMany(l => l.Statements).OfType<DimStatement>()
             .SelectMany(d => d.Declarations).Select(d => d.Bounds.Count).DefaultIfEmpty(1).Max());
+        LoopSlots();
         _code.Label("rt_w_sizes");
         _code.Db(new byte[2 * mostDimensions]);
 

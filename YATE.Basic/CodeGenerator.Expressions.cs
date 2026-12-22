@@ -20,6 +20,11 @@ internal sealed partial class CodeGenerator
 
     private void Number(Expression expression)
     {
+        if (IntNumber(expression))
+        {
+            return;
+        }
+
         switch (expression)
         {
             case NumberLiteral literal:
@@ -162,8 +167,7 @@ internal sealed partial class CodeGenerator
 
                 foreach (Expression subscript in element.Subscripts)
                 {
-                    Number(subscript);
-                    _code.Call(Rom12.PopHl, Rom12.NameOf(Rom12.PopHl));
+                    NumberToHl(subscript);
                     _code.A("PUSH HL");
                 }
 
@@ -196,14 +200,18 @@ internal sealed partial class CodeGenerator
             }
             else
             {
-                Number(index);
-                _code.Call(Rom12.PopHl, Rom12.NameOf(Rom12.PopHl));
+                NumberToHl(index);
             }
         }
     }
 
     private void Compare(BinaryExpression relation)
     {
+        if (IntCompare(relation))
+        {
+            return;
+        }
+
         Value(relation.Left);
         Value(relation.Right);
         if (relation.Left.Type == ValueType.String)

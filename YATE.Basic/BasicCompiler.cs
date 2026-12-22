@@ -15,6 +15,12 @@ public sealed class BasicCompilerOptions
 
     /// <summary>Test CTRL+ESC at the start of each line, so the program can be stopped as in the interpreter (3 bytes a line).</summary>
     public bool StopKey { get; init; } = true;
+
+    /// <summary>
+    /// Phase 6's optimisations: folded constants, 16-bit integer paths with the ROM's arithmetic as their fallback, and
+    /// static FOR loops. The program prints the same either way; off, the code is smaller and slower.
+    /// </summary>
+    public bool Optimize { get; init; } = true;
 }
 
 /// <summary>What the compiler made of a BASIC program.</summary>
@@ -149,6 +155,7 @@ public static class BasicCompiler
 
         diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, string.Create(CultureInfo.InvariantCulture,
             $"{lines.Count} lines compiled: {code.Length} bytes of code at {entry:X4}h, variables up to {generator.MemoryEnd - 1:X4}h."), file));
+        diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, generator.Report(entry), file));
 
         return new BasicCompilation
         {

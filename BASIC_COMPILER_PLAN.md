@@ -215,8 +215,8 @@ Expressions compile to stack code on the BASIC stack:
 `AND`, `OR`, `XOR` and `NOT` are done in the compiled code: number to HL (FAC3h), bit operation, HL back to the stack
 (FA2Bh), as the ROM does [ROM p.317–318].
 
-A later phase (section 10, Phase 6) adds 16-bit integer code where the compiler can prove that the result is exactly
-the same, for example loop counters with integer bounds used as subscripts or coordinates.
+Phase 6 (section 10) adds 16-bit integer code that runs while every value is a small integer, where the result is
+exactly the ROM's, and falls back to the ROM's arithmetic whenever it could differ.
 
 ### Built-in functions
 
@@ -804,6 +804,89 @@ the cassette, and the code is the same apart from the class.
 
 *Done when:* the benchmark programs run at least several times faster than interpreted (the target is set from the
 Phase 1 measurements) and the whole corpus still passes.
+
+**Target.** Measured first (emulated T-states from `RUN` to `END`, so the numbers repeat), the compiled programs ran
+0.85× to 4.2× as fast as the interpreter: the time went into the ROM's BCD arithmetic, its rounding store, `NEXT`'s
+frame search and the compare, which the compiled code called just as the interpreter does. The target set from that is
+**2× for every benchmark that does not mostly wait for the ROM**, and well above that for integer loops; `plot`,
+`bm8_functions` and `strings` spend their time in the ROM's drawing, transcendental and string routines and are held
+to 1×. `BasicBenchmarkTests` checks it on every run.
+
+**Done (Phase 6).** `YATE.Tests/TestData/BasicBench` holds eleven benchmarks: an empty loop, an `IF` loop, integer and
+fractional arithmetic, `GOSUB`, nested loops, array stores, functions, the sieve of Eratosthenes, string building and
+drawing. `BasicBenchmarkTests` runs each interpreted, compiled with `Optimize = false` and compiled as usual, and checks
+that all three print the same, that the interpreted run ends with `ok`, and the target. Before is the build without the
+optimisations, which takes exactly the Phase 5 times (bm6 and bm7 are a little faster because `rt_multiply`, which
+both builds share, now loops over the set bits only):
+
+| Benchmark | Interpreted (T) | Before (T) | | After (T) | | Bytes before → after |
+|---|---:|---:|---:|---:|---:|---|
+| bm1_empty_loop | 5,034,260 | 5,919,917 | 0.9× | 2,461,905 | 2.0× | 533 → 1146 |
+| bm2_if_loop | 11,932,052 | 2,851,906 | 4.2× | 1,466,345 | 8.1× | 409 → 986 |
+| bm3_arithmetic | 18,993,506 | 11,198,982 | 1.7× | 2,801,764 | 6.8× | 505 → 1335 |
+| bm4_constants | 24,368,710 | 16,306,142 | 1.5× | 9,779,097 | 2.5× | 528 → 1321 |
+| bm5_gosub | 26,522,912 | 16,532,675 | 1.6× | 10,005,630 | 2.7× | 615 → 1408 |
+| bm6_inner_loop | 38,555,462 | 26,179,034 | 1.5× | 13,926,288 | 2.8× | 1173 → 2067 |
+| bm7_array | 52,099,377 | 32,475,626 | 1.6× | 19,725,732 | 2.6× | 1375 → 2331 |
+| bm8_functions (ROM) | 78,088,414 | 74,198,785 | 1.1× | 73,882,743 | 1.1× | 601 → 1178 |
+| plot (ROM) | 2,430,252 | 2,218,762 | 1.1× | 2,183,893 | 1.1× | 669 → 1326 |
+| sieve | 63,411,379 | 35,684,840 | 1.8× | 23,059,212 | 2.7× | 1346 → 2220 |
+| strings (ROM) | 9,327,158 | 7,100,378 | 1.3× | 6,572,774 | 1.4× | 1362 → 2312 |
+
+Every benchmark meets the target. "Several times faster" holds for integer work (6.8× and 8.1×), not for programs
+whose values are fractions: `K/2` for odd `K` must go through the ROM's BCD division to print the same digits, and
+bm4, bm5 and bm7 spend most of their time there. The empty loop is held at 2× by writing the loop variable back in BCD
+after every step (about 800 T), which the debugger and the program both need. The code grows by about 600 bytes of
+runtime routines and by both paths of each optimised statement.
+
+- **Constant folding** only where the ROM's result cannot differ: integer literals with `+ - * /` and unary minus, when
+  every step is an integer below 10^10 and a division leaves no remainder. There is no reassociation: in
+  `K/2*3+4-5`, `4-5` is not folded, because the ROM rounds `K/2*3+4` first. `1/3*3` stays unfolded (the ROM gives
+  0.9999999999). A folded value is a literal, so `A=2*3` copies its six bytes.
+- **Integer code, checked at run time.** The compiler cannot prove a variable holds an integer, so each optimised
+  expression has two paths. The integer path decodes each variable from BCD into HL (`rt_ivar`: at most 5 digits, the
+  rest 0, −32767…32767) and works in 16 bits; any doubt (a fraction, a value out of range, an overflow, a division
+  with a remainder or by 0) jumps to the ROM's path, which works the whole expression out again from the start, so a
+  half-done integer path leaves nothing behind. In that range the ROM's arithmetic is exact, so both give the same
+  number; `rt_iput` writes the same bytes the ROM writes (normalised, 0 as six zero bytes, never −0: checked with
+  `PEEK` in `opt_integers.bas`). Used for `LET` to a variable or an array element, numeric relations in `IF` and
+  expressions, subscripts and other places FAC3h pops a number (the same −32768…32767 range and "Bad argument"
+  otherwise), and anywhere else a number is pushed (then FA2Bh pushes HL). `LET` of a literal or another variable
+  copies the six bytes: FA63h pushes a variable with 00 as its lowest pair, so VAR's rounding cannot change it.
+  **Errors keep their line and their kind**: the integer path raises nothing of its own; a subscript error comes from
+  the same `rt_element`, at the same line. **"No memory" comes at the same place**: before the integer path the code
+  checks that the BASIC stack has room for the most numbers the ROM's path would push, with a margin (FC8Eh wants 256
+  bytes free at each push); short of that it takes the ROM's path, which then fails exactly as the interpreter does.
+- **Static FOR loops.** A loop is static when the frame of its `FOR` is sure to be on top of the BASIC stack at its
+  `NEXT`: its variable is a simple variable; no statement between `FOR` and `NEXT` jumps (`GOTO`, `GOSUB`, `ON`,
+  `RETURN`, `IF … THEN n`, `RUN`); no jump anywhere lands on a line after the `FOR`'s up to the `NEXT`'s; no `FOR` or
+  `NEXT` from the `FOR` to the `NEXT` comes after an `IF`, `ELSE` or `ON` on its line (they could skip it); inner loops
+  close inside it; and no inner `FOR` uses the same variable. `FOR` still builds the ROM's 23-byte frame (so `FREE`,
+  "No memory" and an unstatic `NEXT` later see the same stack), and notes whether its step and limit are integers.
+  `NEXT` skips the frame search, and when the step and limit are integers it decodes the variable again (the body may
+  have changed it: `opt_loops.bas` sets `I=I+0.5` and `I=100` inside loops), adds, writes it back and compares in 16 bits,
+  with the ROM's rule: equal goes on, then the step's sign decides. Anything else takes the ROM's add, store and compare.
+- **Top number in X: dropped.** The ROM's arithmetic (RST 18h, F693h and the functions) takes its operands from the
+  BASIC stack at IY, so a number kept in registers or a work area would have to be pushed back before every ROM call,
+  and the copy costs what the push saves. The integer paths keep their values in HL instead, which is where the time
+  was won.
+- **Peephole clean-up**, as the code is written and only on its last instructions, never across a label, so nothing
+  already written moves: `CALL x` + `RET` becomes `JP x`, `JP x` right before `x:` goes, and `OR A` before `ADC HL` or
+  `SBC HL` goes when a `JP C` just before it (with at most one `LD rr,nn` between) was not taken, so carry is clear. Only
+  the last one occurs in the generated code; it saves 4 T a time.
+- **Build report**: a second Info diagnostic says how many bytes went to statements, runtime routines and data, and what
+  each optimisation did ("2 constants folded, 5 integer paths, 2 direct stores, 1 static FOR loops, 1 peephole
+  changes"); `yate build` and the MCP `build` show it. The speed is not known at build time (it depends on the data), so
+  `BasicBenchmarkTests` reports it; `BasicCompilerOptions.Optimize = false` builds without the optimisations.
+- **Debugging is unchanged**: each line still starts at its label with the line set for errors and `CTRL+ESC`, every
+  variable is written back in BASIC's format at once, and `NEXT` goes back to the same loop address. The MCP test that
+  stops in a loop, steps by line and reads `A`, `I`, `N$` and `T()` passes on the optimised code.
+
+Tests: the corpus programs `opt_integers`, `opt_loops`, `opt_fold`, `opt_not_static` and `opt_error_lines` (overflow at
+32767 and −32768, products that leave 16 bits, exact and inexact division, division by 0, zero results and their bytes,
+loop variables changed inside loops, fractional and zero steps, loops that must not be static, errors in integer
+subscripts with their line), and `BasicOptimisationTests`: the optimised and plain builds of those programs print the
+same, the report's counts, which constants fold and which loops are static, and the emitter's clean-up.
 
 ## 11. Risks and open points
 

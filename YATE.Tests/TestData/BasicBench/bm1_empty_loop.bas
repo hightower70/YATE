@@ -1,0 +1,5 @@
+10 REM BM1: an empty FOR loop
+20 FOR K=1 TO 1000
+30 NEXT K
+40 PRINT "DONE"
+50 END

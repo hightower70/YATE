@@ -1,0 +1,6 @@
+10 REM Graphics: lines across the screen
+20 GRAPHICS 4
+30 FOR I=0 TO 1000 STEP 50
+40 PLOT I,0;1000-I,900
+50 NEXT I
+60 END

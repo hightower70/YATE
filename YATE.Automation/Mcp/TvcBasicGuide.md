@@ -29,7 +29,7 @@ Files (`OPEN`, `CLOSE`, `PRINT #`, `INPUT #n:`, `GET #n:`), `PRINT USING` and ma
 
 ## Differences from the interpreter
 
-- Loops run much faster, so delay loops are shorter.
+- Loops run much faster, so delay loops are shorter. Arithmetic on whole numbers from -32767 to 32767 is fastest (6 to 8 times the interpreter); fractions, functions, strings and graphics use the ROM's own routines, so they gain less. The build's report says how many bytes each part takes and what was optimised.
 - Jump targets are line numbers written in the program (as BASIC 1.2 requires).
 - `DIM A$*n` needs a constant n.
 - Arrays are not in BASIC's symbol table after the program ends; numbers and strings are.
