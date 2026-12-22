@@ -146,9 +146,10 @@ public sealed class BasicVariablesPaneViewModel : DebugPaneViewModel
             variables = compiled?.ReadVariables(peek) ?? TvcBasicVariables.Read(peek);
             values = variables.Select(v => TvcBasicVariables.Format(peek, v)).ToArray();
             watchValues = Watches.Select(w => TvcBasicVariables.Evaluate(peek, variables, w.Name)).ToArray();
-            status = compiled is not null
-                ? compiled.FindLine(Debugger.Session.Core.Cpu.Registers.PC) is { } compiledLine ? $"The compiled program is in line {compiledLine.Number}" : "Compiled program"
-                : TvcBasicLines.GetCurrentLine(memory) is { } line ? $"The program runs line {line}" : "No program runs";
+            int? interpretedLine = compiled?.OwnsVariables(peek) == true ? null : TvcBasicLines.GetCurrentLine(memory);
+            status = interpretedLine is not null ? $"The program runs line {interpretedLine}"
+                : compiled is not null ? compiled.FindLine(Debugger.Session.Core.Cpu.Registers.PC) is { } compiledLine ? $"The compiled program is in line {compiledLine.Number}" : "Compiled program"
+                : "No program runs";
         }
 
         Status = $"{status}; {variables.Count} variables";
@@ -158,11 +159,17 @@ public sealed class BasicVariablesPaneViewModel : DebugPaneViewModel
         }
 
         // Keep the items of variables that are still there, so that a change can be marked
-        Dictionary<string, BasicVariableItem> old = Variables.ToDictionary(v => v.Name, StringComparer.Ordinal);
+        var old = new Dictionary<string, BasicVariableItem>(StringComparer.Ordinal);
+        foreach (BasicVariableItem item in Variables)
+        {
+            old.TryAdd(item.Name, item); // memory may hold a name twice
+        }
+
         Variables.Clear();
         for (int i = 0; i < variables.Count; i++)
         {
             BasicVariableItem item = old.GetValueOrDefault(variables[i].Name) ?? new BasicVariableItem(variables[i].Name);
+            old.Remove(item.Name);
             item.Update(values[i], hasRun);
             Variables.Add(item);
         }

@@ -168,6 +168,26 @@ public sealed class BasicDebuggingTests
         Assert.Equal(DebugStopReason.LimitReached, machine.Session.RunFrames(50).Reason);
     }
 
+    [Fact]
+    public void TheVariableOfALoopHasAValueInTheLoopAndAfterIt()
+    {
+        using TvcMachine machine = Start("10 FOR I=1 TO 3\n20 PRINT I\n30 NEXT I\n40 PRINT I\n");
+        TvcBasicLines.AddLineBreakpoint(machine.Debugger, 20);
+        TvcBasicLines.AddLineBreakpoint(machine.Debugger, 40);
+        Func<ushort, byte> peek = TvcBasicVariables.RamReader(machine.Core.Memory);
+        var values = new List<string>();
+        DebugStop stop = RunToStop(machine, "RUN\n");
+        while (stop.Reason == DebugStopReason.Breakpoint)
+        {
+            TvcBasicVariable variable = Assert.Single(TvcBasicVariables.Read(peek));
+            values.Add($"{variable.TypeByte:X2} {TvcBasicVariables.Format(peek, variable)}");
+            stop = machine.Session.RunFrames(20);
+        }
+
+        // NEXT clears bit 7 of the type
+        Assert.Equal(["82 1", "02 2", "02 3", "02 4"], values);
+    }
+
     private static TvcMachine Start(string source)
     {
         var machine = new TvcMachine(PortableTvcRomVersion.Basic12);

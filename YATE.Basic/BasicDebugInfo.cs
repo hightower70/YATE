@@ -166,12 +166,34 @@ public sealed class BasicDebugInfo : IDebugInfo
     }
 
     /// <summary>
+    /// The variables in memory are those of this program: it has started and has not ended, and no other program, such as
+    /// an interpreted one, has taken its place since.
+    /// </summary>
+    public bool OwnsVariables(Func<ushort, byte> peek) => OwnsVariables(peek, TvcBasicVariables.Read(peek));
+
+    private bool OwnsVariables(Func<ushort, byte> peek, IReadOnlyList<TvcBasicVariable> chain)
+    {
+        // The compiled program puts its numbers and strings into the chain where it was compiled to have them
+        BasicVariableInfo[] own = Variables.Where(v => !v.IsArray).ToArray();
+        int top = peek(TvcBasicVariables.TopAddress) | peek(TvcBasicVariables.TopAddress + 1) << 8;
+
+        return top >= StatementsEnd && chain.Count == own.Length &&
+            own.All(v => TvcBasicVariables.Find(chain, v.Name)?.DataAddress == v.Address);
+    }
+
+    /// <summary>
     /// The variables as they are now: the program's chain (numbers and strings, as the interpreter keeps them) and its
-    /// arrays that <c>DIM</c> has made.
+    /// arrays that <c>DIM</c> has made. If they are not this program's (<see cref="OwnsVariables(Func{ushort, byte})"/>),
+    /// those of the interpreter.
     /// </summary>
     public IReadOnlyList<TvcBasicVariable> ReadVariables(Func<ushort, byte> peek)
     {
         var variables = new List<TvcBasicVariable>(TvcBasicVariables.Read(peek));
+        if (!OwnsVariables(peek, variables))
+        {
+            return variables;
+        }
+
         foreach (BasicVariableInfo array in Variables.Where(v => v.IsArray))
         {
             if (TvcBasicVariables.ReadCompiledArray(peek, array.Name, (ushort)array.Address) is { } read)

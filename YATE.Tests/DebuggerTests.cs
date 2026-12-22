@@ -323,6 +323,27 @@ public sealed class DebuggerTests
         Assert.Equal(0x400b, session.StepOver(Second).ProgramCounter);
     }
 
+    /// <summary>The routine takes its return address and an argument off the stack, then makes calls of its own.</summary>
+    [Fact]
+    public void Steps_over_and_out_of_a_routine_that_keeps_its_return_address_elsewhere()
+    {
+        // PUSH HL / CALL 4006h / JR $ / 4006: POP BC / POP HL / LD D,3 / 400A: PUSH DE / CALL 4015h / POP DE / DEC D / JR NZ,400Ah /
+        // PUSH BC / RET / NOP / 4015: INC E / RET
+        EmulatorSession session = Load(
+            0xe5, 0xcd, 0x06, 0x40, 0x18, 0xfe, 0xc1, 0xe1, 0x16, 0x03, 0xd5, 0xcd, 0x15, 0x40, 0xd1, 0x15, 0x20, 0xf8,
+            0xc5, 0xc9, 0x00, 0x1c, 0xc9);
+        session.StepInto();
+        ushort stack = session.Core.Cpu.Registers.SP;
+        Assert.Equal(0x4004, session.StepOver(Second).ProgramCounter);
+        Assert.Equal(stack + 2, session.Core.Cpu.Registers.SP);
+        Assert.Equal(0, session.Core.Cpu.Registers.D);
+
+        session.Core.Cpu.Registers.PC = 0x4000;
+        session.StepInto();
+        Assert.Equal(0x4006, session.StepInto().ProgramCounter);
+        Assert.Equal(0x4004, session.StepOut(Second).ProgramCounter);
+    }
+
     [Fact]
     public void Steps_over_a_block_copy_as_one_instruction()
     {

@@ -167,21 +167,25 @@ public sealed class DebuggerController
     }
 
     /// <param name="byInstruction">Not by source line, even if the program has one here.</param>
-    public void Step(StepKind kind, bool byInstruction)
+    public void Step(StepKind kind, bool byInstruction) => Step(kind, byInstruction ? null : Program.FindSource, showCode: !byInstruction);
+
+    /// <param name="getLine">The source line of an address, see <see cref="TvcDebugger.StartStep"/>.</param>
+    /// <param name="showCode">Bring the source to the front, or the disassembly if there is none.</param>
+    public void Step(StepKind kind, Func<ushort, object?>? getLine, bool showCode)
     {
         if (_host.IsRunning)
         {
             return;
         }
 
-        DebugStop? stop = Session.StartStep(kind, byInstruction ? null : Program.FindSource);
+        DebugStop? stop = Session.StartStep(kind, getLine);
         if (stop is null)
         {
             _host.Run(() => { }, "Stepping"); // the session has started itself
         }
         else
         {
-            OnStopped(stop, showCode: !byInstruction);
+            OnStopped(stop, showCode);
         }
     }
 

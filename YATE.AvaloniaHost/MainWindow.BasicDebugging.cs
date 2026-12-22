@@ -3,7 +3,7 @@ using YATE.AvaloniaHost.Debugging;
 
 namespace YATE.AvaloniaHost;
 
-/// <summary>The part of the main window that debugs interpreted BASIC programs by their lines.</summary>
+/// <summary>The part of the main window that debugs BASIC programs by their lines.</summary>
 public partial class MainWindow
 {
     private BasicLineDebugger? _basicLineDebugger;

@@ -89,7 +89,7 @@ compiler must reject these tokens with "not in BASIC 1.2".
   (maximum length, length, characters) [TEST].
 - **Symbol-table entries** [SEG p.50] [TEST]: link to the previous entry (16 bits), name length, name, type byte, data.
   `CHAIN` (1724h) points at the newest entry; the oldest links to F094h, the ROM's own function names. `TOP` (1726h)
-  is just past the last entry. Type bytes: numeric 82h, string 80h, numeric array 03h, string array 01h, string
+  is just past the last entry. Type bytes: numeric 82h (02h after a `NEXT` of it), string 80h, numeric array 03h, string array 01h, string
   declared with `DIM` 00h (bit 7: created by use, without `DIM`). A string variable's maximum length is 18 (12h) unless
   declared.
 - **Substrings**: `A$(m:n)` reads a slice; `LET A$(m:n)=…` replaces one, with the rules in the table of [SEG p.17]
@@ -551,7 +551,9 @@ interpreter, stops on a breakpoint set on a BASIC line, and its `.cas` loads in 
   `build/main.cas` (starts itself after `LOAD`) and `build/main.lst`; settings `tvcbasic.trackLines`, `tvcbasic.stopKey`.
 - IDE: *New BASIC Project…* in the Assembly IDE menu; a *Compile and run* button in the BASIC editor (errors go to the
   Error List; the code is started through the debugger, as *Build and run* does). The segments start at the code entry,
-  so the debugger's `PRINT USR` start runs it; the loader line is only in the `.cas`.
+  so the debugger's `PRINT USR` start runs it; the loader line is only in the `.cas`. The breakpoints in the editor's
+  margin stop this program too (`CompiledBasicBreakpoints` gives each a second one at the line's code), and *Step line*
+  steps it.
 - `YATE.Tests/BasicCompilerTests.cs`: differential tests over `TestData/Basic/*.bas` (counting loop, arithmetic,
   branches, a ROM error, `STOP`), CTRL+ESC, variables left for BASIC, a second `RUN`, the `.cas` in a fresh machine, a
   breakpoint on a BASIC line, the toolchain, diagnostics with text lines, the listing.

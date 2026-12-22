@@ -705,15 +705,16 @@ public sealed partial class TvcTools : IDisposable
         Func<ushort, byte> peek = TvcBasicVariables.RamReader(memory);
         BasicDebugInfo? compiled = _machine.Program.DebugInfo as BasicDebugInfo;
         IReadOnlyList<TvcBasicVariable> variables = compiled?.ReadVariables(peek) ?? TvcBasicVariables.Read(peek);
-        string where = compiled is not null
-            ? compiled.FindLine(_machine.Core.Cpu.Registers.PC) is { } line ? $"The compiled program is in line {line.Number}." : "The compiled program is loaded; the CPU is not in its lines."
-            : TvcBasicLines.GetCurrentLine(memory) is { } running ? $"The interpreter runs line {running}." : "The interpreter runs no program.";
+        int? interpretedLine = compiled?.OwnsVariables(peek) == true ? null : TvcBasicLines.GetCurrentLine(memory);
+        string where = interpretedLine is not null ? $"The interpreter runs line {interpretedLine}."
+            : compiled is not null ? compiled.FindLine(_machine.Core.Cpu.Registers.PC) is { } line ? $"The compiled program is in line {line.Number}." : "The compiled program is loaded; the CPU is not in its lines."
+            : "The interpreter runs no program.";
         if (!string.IsNullOrWhiteSpace(names))
         {
             return where + "\n" + string.Join('\n', SplitNames(names).Select(name => $"{name.ToUpperInvariant()} = {TvcBasicVariables.Evaluate(peek, variables, name)}"));
         }
 
-        string missing = compiled is null ? string.Empty : string.Join(' ', compiled.Variables
+        string missing = compiled is null || interpretedLine is not null ? string.Empty : string.Join(' ', compiled.Variables
             .Where(v => TvcBasicVariables.Find(variables, v.Name) is null).Select(v => v.SymbolName));
         string list = variables.Count == 0 ? "No variables yet." : string.Join('\n', variables.Take(MaxListedItems).Select(v =>
             $"{v.Name}{(v.IsArray ? "()" : string.Empty)} = {TvcBasicVariables.Format(peek, v)}"));

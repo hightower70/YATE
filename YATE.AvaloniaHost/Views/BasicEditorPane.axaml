@@ -163,7 +163,7 @@
                             Height="30"
                             Padding="6,4"
                             Content="Step line"
-                            ToolTip.Tip="Run the interpreted program until another BASIC line starts. Stop it on a line breakpoint first: click the margin left of a line to set one"
+                            ToolTip.Tip="Run the program, interpreted or compiled here, until another BASIC line starts. Stop it on a line breakpoint first: click the margin left of a line to set one"
                             Click="OnStepLineClick" />
                     <Button Classes="emulator-command"
                             Height="30"

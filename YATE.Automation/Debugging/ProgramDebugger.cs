@@ -24,9 +24,11 @@ public sealed class ProgramDebugger
     {
         _session = session;
         SourceBreakpoints = new SourceBreakpoints(this, session.Debugger);
+        BasicBreakpoints = new CompiledBasicBreakpoints(this, session.Debugger);
     }
 
     public SourceBreakpoints SourceBreakpoints { get; }
+    public CompiledBasicBreakpoints BasicBreakpoints { get; }
 
     /// <summary>Source lines of the program loaded by <see cref="Load"/>.</summary>
     public IDebugInfo? DebugInfo { get; private set; }
@@ -59,6 +61,7 @@ public sealed class ProgramDebugger
         _sourceFiles = debugInfo is null ? [] : FindSourceFiles(debugInfo);
         AddSymbols(debugInfo, ProgramSymbols);
         SourceBreakpoints.Resolve();
+        BasicBreakpoints.Synchronize();
     }
 
     /// <summary>
@@ -72,12 +75,14 @@ public sealed class ProgramDebugger
         _sourceFiles = FindSourceFiles(debugInfo);
         AddSymbols(debugInfo, ProgramSymbols);
         SourceBreakpoints.Resolve();
+        BasicBreakpoints.Synchronize();
     }
 
     /// <summary>Forgets the program, for example after a cold reset. Breakpoints on source lines wait for the next one.</summary>
     public void Unload()
     {
         SourceBreakpoints.Unresolve();
+        BasicBreakpoints.Unresolve();
         DebugInfo = null;
         _sourceFiles = [];
         Symbols.RemoveSource(ProgramSymbols);

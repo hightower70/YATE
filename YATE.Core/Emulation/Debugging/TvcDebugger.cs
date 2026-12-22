@@ -47,6 +47,11 @@ public sealed class TvcDebugger
     private GoalKind _goal;
     private TvcAddress _goalAddress;
     private int _goalStack;
+
+    // Calls and interrupts since the goal was set whose return would look like the one waited for, because the routine has
+    // taken its return address off the stack: the stack before each. The newest is last.
+    private readonly List<int> _innerCalls = new();
+    private ushort? _goalReturn;
     private StepKind? _nextStep;
     private ushort _stepStack;
     private LineStep? _lineStep;
@@ -293,6 +298,7 @@ public sealed class TvcDebugger
         ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
         bool call = IsCall(pc);
         bool repeats = IsRepeating(pc);
+        var next = (ushort)(pc + ((_core.Memory.Peek(pc) & 0xc7) == 0xc7 ? 1 : 3)); // RST or CALL
         if (Execute(out frameCompleted) is { } stop)
         {
             return stop;
@@ -307,13 +313,11 @@ public sealed class TvcDebugger
         }
         else if (call && registers.SP != stack)
         {
-            _goal = GoalKind.Return;
-            _goalStack = stack;
+            StartReturn(stack, next);
         }
         else if (interrupted)
         {
-            _goal = GoalKind.Return;
-            _goalStack = registers.SP + 2;
+            StartReturn(registers.SP + 2);
         }
 
         return _goal == GoalKind.None ? CreateStop(DebugStopReason.StepCompleted) : null;
@@ -323,8 +327,17 @@ public sealed class TvcDebugger
     public void StartStepOut()
     {
         CancelGoal();
+        StartReturn(_core.Cpu.Registers.SP + 1);
+    }
+
+    /// <param name="stack">The routine has returned when a return leaves the stack here or above.</param>
+    /// <param name="address">Where the routine returns to, if it does not skip data that follows the call.</param>
+    private void StartReturn(int stack, ushort? address = null)
+    {
         _goal = GoalKind.Return;
-        _goalStack = _core.Cpu.Registers.SP + 1;
+        _goalStack = stack;
+        _goalReturn = address;
+        _innerCalls.Clear();
     }
 
     /// <summary>Lets <see cref="RunFrame"/> stop before the instruction at an address.</summary>
@@ -565,8 +578,7 @@ public sealed class TvcDebugger
 
         if (line is null && step.Kind == StepKind.Into && registers.SP < _stepStack)
         {
-            _goal = GoalKind.Return;
-            _goalStack = registers.SP + 1;
+            StartReturn(registers.SP + 1);
             return true;
         }
 
@@ -586,6 +598,8 @@ public sealed class TvcDebugger
         Z80Registers registers = _core.Cpu.Registers;
         ushort pc = registers.PC;
         bool returns = _goal == GoalKind.Return && (IsReturn(pc) || _core.Cassette.IsAtCall);
+        bool calls = _goal == GoalKind.Return && !returns && IsCall(pc);
+        ushort stack = registers.SP;
         ulong interrupts = _core.Diagnostics.TotalAcceptedInterrupts;
         _instructionAddress = pc;
         if (_trace.Length > 0)
@@ -640,10 +654,12 @@ public sealed class TvcDebugger
             hit ??= found;
         }
 
-        return hit is null ? CheckGoal(registers, returns, interrupted) : CreateStop(DebugStopReason.Breakpoint, hit, hitAccess);
+        return hit is null ? CheckGoal(registers, stack, calls, returns, interrupted) : CreateStop(DebugStopReason.Breakpoint, hit, hitAccess);
     }
 
-    private DebugStop? CheckGoal(Z80Registers registers, bool returned, bool interrupted)
+    /// <param name="before">The stack before the instruction.</param>
+    /// <param name="called">The instruction is a call; it may not have been taken. The same for <paramref name="returned"/>.</param>
+    private DebugStop? CheckGoal(Z80Registers registers, ushort before, bool called, bool returned, bool interrupted)
     {
         switch (_goal)
         {
@@ -653,24 +669,46 @@ public sealed class TvcDebugger
             case GoalKind.Leave when !interrupted && registers.PC != _goalAddress.Address && registers.SP >= _goalStack:
                 return CreateStop(DebugStopReason.StepCompleted);
 
-            case GoalKind.Return when returned:
-                int stack = registers.SP + (interrupted ? 2 : 0);
-                if (stack < _goalStack)
-                {
-                    return null;
-                }
-
-                if (interrupted)
-                {
-                    _goalStack = stack; // the routine has returned, but an interrupt came first and must finish too
-                    return null;
-                }
-
-                return CreateStop(DebugStopReason.StepCompleted);
+            case GoalKind.Return:
+                return CheckReturn(registers, before, called, returned, interrupted);
 
             default:
                 return null;
         }
+    }
+
+    private DebugStop? CheckReturn(Z80Registers registers, ushort before, bool called, bool returned, bool interrupted)
+    {
+        // As the instruction left them, before the interrupt
+        int stack = registers.SP + (interrupted ? 2 : 0);
+        ushort address = interrupted ? _core.Memory.PeekWord(registers.SP) : registers.PC;
+        if (called && stack == before - 2 && before >= _goalStack)
+        {
+            _innerCalls.Add(before);
+        }
+        else if (returned && stack >= _goalStack && !(stack == before && address == (ushort)(_instructionAddress + 1))) // not a RET cc not taken
+        {
+            if (_innerCalls.Count > 0 && stack >= _innerCalls[^1] && address != _goalReturn)
+            {
+                _innerCalls.RemoveAt(_innerCalls.Count - 1);
+            }
+            else if (interrupted)
+            {
+                StartReturn(stack); // the routine has returned, but an interrupt came first and must finish too
+                return null;
+            }
+            else
+            {
+                return CreateStop(DebugStopReason.StepCompleted);
+            }
+        }
+
+        if (interrupted && stack >= _goalStack)
+        {
+            _innerCalls.Add(stack);
+        }
+
+        return null;
     }
 
     private Breakpoint? Check(BreakpointKind kind, ushort address, byte value)

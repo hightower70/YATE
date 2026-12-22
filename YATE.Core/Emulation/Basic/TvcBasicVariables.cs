@@ -42,7 +42,7 @@ public sealed record TvcBasicVariable(
 /// the name, the name (upper case, with the <c>$</c> of a string), a type byte, then the data:
 /// </para>
 /// <list type="bullet">
-/// <item>82h, a number: 6 bytes, see <see cref="TvcBasicNumber.FromVariable"/>.</item>
+/// <item>82h, or 02h for the variable of a FOR once its NEXT has run, a number: 6 bytes, see <see cref="TvcBasicNumber.FromVariable"/>.</item>
 /// <item>80h, a string, or 00h, a string with a length from <c>DIM A$*n</c>: maximum length, length, the characters
 /// (maximum length bytes).</item>
 /// <item>03h, a number array, or 01h, a string array: the number of dimensions, a 16-bit size for each, then the elements
@@ -310,7 +310,7 @@ public static class TvcBasicVariables
         ushort data = (ushort)(typeAddress + 1);
         TvcBasicVariableKind kind = type switch
         {
-            0x82 => TvcBasicVariableKind.Number,
+            0x82 or 0x02 => TvcBasicVariableKind.Number,
             0x80 or 0x00 => TvcBasicVariableKind.String,
             0x03 => TvcBasicVariableKind.NumberArray,
             0x01 => TvcBasicVariableKind.StringArray,
