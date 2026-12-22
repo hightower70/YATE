@@ -3,7 +3,10 @@ using System.Text;
 
 namespace YATE.Automation.Mcp;
 
-/// <summary>The programming guide of the repository, <c>TVCskill.md</c>, cut into its top-level chapters.</summary>
+/// <summary>
+/// The programming guide of the repository, <c>TVCskill.md</c>, cut into its top-level chapters, with a last chapter on
+/// the BASIC compiler (<c>Mcp/TvcBasicGuide.md</c>).
+/// </summary>
 public static class TvcGuide
 {
     private static readonly Lazy<IReadOnlyList<(string Title, string Text)>> LazyChapters = new(ReadChapters);
@@ -23,13 +26,11 @@ public static class TvcGuide
 
     private static IReadOnlyList<(string Title, string Text)> ReadChapters()
     {
-        using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("TVCskill.md")!;
-        using var reader = new StreamReader(stream);
         var chapters = new List<(string Title, string Text)>();
         var text = new StringBuilder();
         string title = string.Empty;
         bool inCode = false;
-        while (reader.ReadLine() is { } line)
+        foreach (string line in ReadLines("TVCskill.md").Concat(ReadLines("TvcBasicGuide.md")))
         {
             inCode ^= line.TrimStart().StartsWith("```", StringComparison.Ordinal);
             if (!inCode && line.StartsWith("# ", StringComparison.Ordinal))
@@ -44,6 +45,16 @@ public static class TvcGuide
         Add();
 
         return chapters;
+
+        static IEnumerable<string> ReadLines(string resource)
+        {
+            using Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(resource)!;
+            using var reader = new StreamReader(stream);
+            while (reader.ReadLine() is { } line)
+            {
+                yield return line;
+            }
+        }
 
         void Add()
         {

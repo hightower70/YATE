@@ -32,6 +32,9 @@ internal sealed partial class CodeGenerator
 
     public IReadOnlyCollection<Variable> Variables => _variables.Values;
 
+    /// <summary>The arrays; each has a pointer, <see cref="ArrayInfo.SlotLabel"/>, that DIM sets.</summary>
+    public IReadOnlyCollection<ArrayInfo> Arrays => _arrays.Values;
+
     // ----------------------------------------------------------------------------------------------------------------
     // Names
     // ----------------------------------------------------------------------------------------------------------------

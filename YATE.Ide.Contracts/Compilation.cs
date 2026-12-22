@@ -101,4 +101,7 @@ public interface IDebugInfo
 
     /// <summary>True for a label, false for a constant whose value need not be an address.</summary>
     bool IsLabel(string symbol) => true;
+
+    /// <summary>What a symbol is, for the Symbols pane, for example "BASIC number variable"; empty if nothing to say.</summary>
+    string DescribeSymbol(string symbol) => string.Empty;
 }

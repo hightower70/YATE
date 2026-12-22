@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using YATE.AvaloniaHost.ViewModels;
+using YATE.Basic;
+using YATE.Core.Emulation.Basic;
 
 namespace YATE.AvaloniaHost.Debugging;
 
@@ -37,7 +39,11 @@ public sealed class WatchItem(string expression) : ViewModelBase
     }
 }
 
-/// <summary>Values of expressions such as <c>HL</c>, <c>[score]</c> or <c>w[1A00h]</c>.</summary>
+/// <summary>
+/// Values of expressions such as <c>HL</c>, <c>[score]</c> or <c>w[1A00h]</c>. For a compiled BASIC program its variables
+/// show their BASIC values (<c>A</c>, <c>N$</c>, <c>T(2)</c>), and <c>expression,basic</c> reads the 6 bytes at an address
+/// as a BASIC number.
+/// </summary>
 public sealed class WatchesPaneViewModel : DebugPaneViewModel
 {
     private string _newExpression = string.Empty;
@@ -104,10 +110,24 @@ public sealed class WatchesPaneViewModel : DebugPaneViewModel
         }
     }
 
+    private const string BasicNumberSuffix = ",basic";
+
     private string Evaluate(string expression)
     {
         try
         {
+            Func<ushort, byte> peek = TvcBasicVariables.RamReader(Debugger.Session.Core.Memory);
+            if (expression.EndsWith(BasicNumberSuffix, StringComparison.OrdinalIgnoreCase))
+            {
+                long address = Debugger.Session.Debugger.Evaluate(expression[..^BasicNumberSuffix.Length]);
+                return TvcBasicVariables.FormatNumber(TvcBasicVariables.ReadNumber(peek, (ushort)address));
+            }
+
+            if (Debugger.Program.DebugInfo is BasicDebugInfo basic && IsBasicVariable(basic, expression))
+            {
+                return TvcBasicVariables.Evaluate(peek, basic.ReadVariables(peek), expression);
+            }
+
             long value = Debugger.Session.Debugger.Evaluate(expression);
             string character = value is >= 32 and < 127 ? $"  '{(char)value}'" : string.Empty;
 
@@ -117,5 +137,12 @@ public sealed class WatchesPaneViewModel : DebugPaneViewModel
         {
             return ex.Message;
         }
+    }
+
+    private static bool IsBasicVariable(BasicDebugInfo basic, string expression)
+    {
+        int open = expression.IndexOf('(');
+        string name = (open < 0 ? expression : expression[..open]).Trim();
+        return basic.Variables.Any(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase) && v.IsArray == open >= 0);
     }
 }

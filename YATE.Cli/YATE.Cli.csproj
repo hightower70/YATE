@@ -11,5 +11,6 @@
   <ItemGroup>
     <ProjectReference Include="..\YATE.Automation\YATE.Automation.csproj" />
     <ProjectReference Include="..\YATE.Ide.Plugin.Sjasmplus\YATE.Ide.Plugin.Sjasmplus.csproj" />
+    <ProjectReference Include="..\YATE.Ide.Plugin.TvcBasic\YATE.Ide.Plugin.TvcBasic.csproj" />
   </ItemGroup>
 </Project>

@@ -5,9 +5,11 @@ using ModelContextProtocol;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using YATE.Automation.Building;
+using YATE.Basic;
 using YATE.Automation.Capture;
 using YATE.Automation.Debugging;
 using YATE.Core.Emulation;
+using YATE.Core.Emulation.Basic;
 using YATE.Core.Emulation.Debugging;
 using YATE.Emulator.Z80CPU;
 using YATE.Ide.Contracts;
@@ -122,18 +124,18 @@ public sealed partial class TvcTools : IDisposable
     }, cancellationToken);
 
     [McpServerTool(Name = "build")]
-    [Description("Assembles a program with sjasmplus. Give a .asm file or a .yateproj project, and source to write that .asm file first. Returns errors with file and line, or the segments and labels. Use load_program afterwards.")]
+    [Description("Assembles a program with sjasmplus, or compiles a TVC BASIC 1.2 program to machine code. Give a .asm or .bas file or a .yateproj project, and source to write that file first. Returns errors with file and line, or the segments and labels (for BASIC: the lines and variables). Use load_program afterwards. Chapter 'Compiling BASIC programs' of the guide says what the compiler supports.")]
     public Task<string> Build(
-        [Description("Path of the .asm or .yateproj file")] string path,
-        [Description("If given, replaces the content of the .asm file before building")] string? source = null,
+        [Description("Path of the .asm, .bas or .yateproj file")] string path,
+        [Description("If given, replaces the content of the .asm or .bas file before building")] string? source = null,
         CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         string file = _workspace.Resolve(path);
         if (source is not null)
         {
-            if (!Path.GetExtension(file).Equals(".asm", StringComparison.OrdinalIgnoreCase))
+            if (!_projectTypes.Any(type => Path.GetExtension(type.DefaultMainFileName).Equals(Path.GetExtension(file), StringComparison.OrdinalIgnoreCase)))
             {
-                throw new ArgumentException("source can only be written to a .asm file.");
+                throw new ArgumentException($"source can only be written to a {string.Join(" or ", _projectTypes.Select(type => Path.GetExtension(type.DefaultMainFileName)).Distinct())} file.");
             }
 
             _host?.CheckCanWrite(file);
@@ -142,7 +144,7 @@ public sealed partial class TvcTools : IDisposable
             _host?.OnFileWritten(file);
         }
 
-        AsmProject project = ProjectFiles.Open(file);
+        AsmProject project = ProjectFiles.Open(file, _projectTypes);
         foreach (string used in project.Files.Append(project.MainFile).Concat(project.IncludeDirectories).Append("build"))
         {
             _workspace.Resolve(project.ResolveAbsolute(used));
@@ -157,13 +159,13 @@ public sealed partial class TvcTools : IDisposable
     }, cancellationToken);
 
     [McpServerTool(Name = "load_program", Destructive = true)]
-    [Description("Powers the TVC on and loads a program. Without a path it loads the last successful build. Machine code is started like PRINT USR(entry) and stops at its first instruction; use run to go on. BASIC programs are started with RUN.")]
+    [Description("Powers the TVC on and loads a program. Without a path it loads the last successful build, also a compiled BASIC program. Machine code is started like PRINT USR(entry) and stops at its first instruction; use run to go on. BASIC programs are started with RUN.")]
     public Task<string> LoadProgram(
         [Description("A .cas, .bas (plain text), .bin or .rom (cartridge) file. Leave out for the last build")] string? path = null,
         [Description("For .bin: load address, for example 1A00")] string? address = null,
         [Description("First instruction of machine code: address or symbol. Default: the start of the first segment")] string? entry = null,
         [Description("False only loads the program")] bool start = true,
-        [Description("For a program built elsewhere, its debug file for source lines and symbols: SDCC's .noi, .cdb or .map (--debug), z88dk's .map (-debug -m), or a sjasmplus listing (--lst)")] string? debug_info = null,
+        [Description("For a program built elsewhere, its debug file for source lines and symbols: SDCC's .noi, .cdb or .map (--debug), z88dk's .map (-debug -m), a sjasmplus listing (--lst), or the .debug.json the BASIC compiler writes beside its .cas")] string? debug_info = null,
         CancellationToken cancellationToken = default) => DoAsync(async () =>
     {
         IReadOnlyList<LoadSegment> segments;
@@ -225,6 +227,12 @@ public sealed partial class TvcTools : IDisposable
 
         _machine.Pause();
         _machine.PowerOn();
+        if (debugInfo is BasicDebugInfo && !TvcBasicLines.IsSupported(_machine.Core.Memory))
+        {
+            throw new InvalidOperationException(
+                IsLive ? "A compiled BASIC program needs the ROM of BASIC 1.2; ask the user to switch the machine to it." : "A compiled BASIC program needs the ROM of BASIC 1.2: use machine with action power_on and rom 1.2 first.");
+        }
+
         _machine.LoadProgram(segments, debugInfo);
         _host?.OnMachineChanged(hasMoved: true);
         string loaded = $"Loaded {string.Join(", ", segments.Select(DescribeSegment))}.";
@@ -682,8 +690,67 @@ public sealed partial class TvcTools : IDisposable
         return found.Length == 0 ? "Nothing found." : string.Join('\n', found.Take(MaxListedItems).Select(DescribeSymbol)) + more;
     }, cancellationToken);
 
+    [McpServerTool(Name = "basic_variables", ReadOnly = true)]
+    [Description("The variables of the BASIC 1.2 program in memory with their values: of a program compiled with build, or of one the interpreter runs. Arrays show their sizes; ask for elements with names.")]
+    public Task<string> BasicVariables(
+        [Description("Only these, separated by spaces: A N$ B(2,3). Default: all variables")] string? names = null,
+        CancellationToken cancellationToken = default) => Do(() =>
+    {
+        PortableTvcMemory memory = _machine.Core.Memory;
+        if (!TvcBasicLines.IsSupported(memory))
+        {
+            throw new InvalidOperationException("The variables are read for BASIC 1.2 only, and this machine has another ROM.");
+        }
+
+        Func<ushort, byte> peek = TvcBasicVariables.RamReader(memory);
+        BasicDebugInfo? compiled = _machine.Program.DebugInfo as BasicDebugInfo;
+        IReadOnlyList<TvcBasicVariable> variables = compiled?.ReadVariables(peek) ?? TvcBasicVariables.Read(peek);
+        string where = compiled is not null
+            ? compiled.FindLine(_machine.Core.Cpu.Registers.PC) is { } line ? $"The compiled program is in line {line.Number}." : "The compiled program is loaded; the CPU is not in its lines."
+            : TvcBasicLines.GetCurrentLine(memory) is { } running ? $"The interpreter runs line {running}." : "The interpreter runs no program.";
+        if (!string.IsNullOrWhiteSpace(names))
+        {
+            return where + "\n" + string.Join('\n', SplitNames(names).Select(name => $"{name.ToUpperInvariant()} = {TvcBasicVariables.Evaluate(peek, variables, name)}"));
+        }
+
+        string missing = compiled is null ? string.Empty : string.Join(' ', compiled.Variables
+            .Where(v => TvcBasicVariables.Find(variables, v.Name) is null).Select(v => v.SymbolName));
+        string list = variables.Count == 0 ? "No variables yet." : string.Join('\n', variables.Take(MaxListedItems).Select(v =>
+            $"{v.Name}{(v.IsArray ? "()" : string.Empty)} = {TvcBasicVariables.Format(peek, v)}"));
+
+        return $"{where}\n{list}{(missing.Length > 0 ? $"\nNot made yet (DIM has not run): {missing}" : string.Empty)}";
+    }, cancellationToken);
+
+    /// <summary>Names separated by spaces or commas outside parentheses: <c>A, B(1,2) N$</c>.</summary>
+    private static IEnumerable<string> SplitNames(string names)
+    {
+        var name = new StringBuilder();
+        int depth = 0;
+        foreach (char c in names)
+        {
+            depth += c == '(' ? 1 : c == ')' ? -1 : 0;
+            if (depth == 0 && c is ' ' or ',' or ';')
+            {
+                if (name.Length > 0)
+                {
+                    yield return name.ToString();
+                    name.Clear();
+                }
+            }
+            else
+            {
+                name.Append(c);
+            }
+        }
+
+        if (name.Length > 0)
+        {
+            yield return name.ToString();
+        }
+    }
+
     [McpServerTool(Name = "guide", ReadOnly = true)]
-    [Description("The programming guide of the TVC: quick start, Z80, sjasmplus, memory map, ports, video, sound, ROM calls. Without parameters it lists the chapters with the numbers to use here; headings inside the text have other numbers.")]
+    [Description("The programming guide of the TVC: quick start, Z80, sjasmplus, memory map, ports, video, sound, ROM calls, and the BASIC compiler. Without parameters it lists the chapters with the numbers to use here; headings inside the text have other numbers.")]
     public Task<string> Guide(
         [Description("Number of a chapter")] int? chapter = null,
         [Description("Lists the lines with this text instead")] string? search = null,
@@ -774,13 +841,21 @@ public sealed partial class TvcTools : IDisposable
         var text = new StringBuilder(result.Summary);
         foreach (Diagnostic diagnostic in result.Diagnostics)
         {
-            string place = diagnostic.File is null ? string.Empty : $"{diagnostic.File}({diagnostic.Line}): ";
+            string place = diagnostic.File is null ? string.Empty : diagnostic.Line > 0 ? $"{diagnostic.File}({diagnostic.Line}): " : $"{diagnostic.File}: ";
             text.Append($"\n{place}{diagnostic.Severity.ToString().ToLowerInvariant()}: {diagnostic.Message}");
         }
 
         if (result.Success)
         {
             text.Append($"\nSegments: {string.Join(", ", result.Segments.Select(DescribeSegment))}");
+            if (result.DebugInfo is BasicDebugInfo basic)
+            {
+                text.Append($"\nLines (BASIC line=address): {string.Join(' ', basic.Lines.Take(MaxListedItems).Select(line => $"{line.Number}={line.Address:X4}"))}");
+                text.Append($"\nVariables: {(basic.Variables.Count == 0 ? "none" : string.Join(' ', basic.Variables.Select(v => v.SymbolName)))}");
+                text.Append("\nBreakpoints take a line of the .bas file (main.bas:3) or a BASIC line as L30; basic_variables reads the variables.");
+                return text.ToString();
+            }
+
             string[] labels = (result.DebugInfo?.Symbols ?? new Dictionary<string, int>())
                 .Where(symbol => result.DebugInfo!.IsLabel(symbol.Key))
                 .OrderBy(symbol => symbol.Value)

@@ -5,8 +5,9 @@ using YATE.Ide.Contracts;
 namespace YATE.Ide.Plugin.TvcBasic;
 
 /// <summary>
-/// Compiles the project's main <c>.bas</c> file in-process. Besides the code it writes the listing (<c>.lst</c>) and the
-/// tape file with the loader line (<c>.cas</c>) into the project's <c>build</c> folder.
+/// Compiles the project's main <c>.bas</c> file in-process. Besides the code it writes the listing (<c>.lst</c>), the
+/// tape file with the loader line (<c>.cas</c>) and the debug information (<c>.debug.json</c>) into the project's
+/// <c>build</c> folder.
 /// </summary>
 public sealed class TvcBasicToolchain : IToolchain
 {
@@ -34,7 +35,10 @@ public sealed class TvcBasicToolchain : IToolchain
             string cas = Path.Combine(build, name + ".cas");
             await File.WriteAllTextAsync(listing, compilation.Listing, cancellationToken);
             await File.WriteAllBytesAsync(cas, compilation.CasFile, cancellationToken);
+            string debug = Path.Combine(build, name + BasicDebugInfo.FileEnding);
+            compilation.DebugInfo?.Save(debug);
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, $"Listing: {listing}"));
+            diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, $"Debug information (lines, variables): {debug}"));
             diagnostics.Add(new Diagnostic(DiagnosticSeverity.Info, $"Tape file, starts itself after LOAD: {cas}"));
         }
 

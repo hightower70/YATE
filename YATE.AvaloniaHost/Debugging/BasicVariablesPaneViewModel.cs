@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
 using YATE.AvaloniaHost.ViewModels;
+using YATE.Basic;
 using YATE.Core.Emulation.Basic;
 
 namespace YATE.AvaloniaHost.Debugging;
@@ -41,7 +42,8 @@ public sealed class BasicVariableItem(string name) : ViewModelBase
 
 /// <summary>
 /// The variables of the BASIC 1.2 program in memory, read from the interpreter's symbol table, and watches such as
-/// <c>A</c>, <c>N$</c> or <c>B(2,3)</c>. It reads when the machine stops and never writes.
+/// <c>A</c>, <c>N$</c> or <c>B(2,3)</c>. For a compiled program it also reads the arrays, which the compiler keeps
+/// outside the symbol table. It reads when the machine stops and never writes.
 /// </summary>
 public sealed class BasicVariablesPaneViewModel : DebugPaneViewModel
 {
@@ -140,10 +142,13 @@ public sealed class BasicVariablesPaneViewModel : DebugPaneViewModel
             }
 
             Func<ushort, byte> peek = TvcBasicVariables.RamReader(memory);
-            variables = TvcBasicVariables.Read(peek);
+            BasicDebugInfo? compiled = Debugger.Program.DebugInfo as BasicDebugInfo;
+            variables = compiled?.ReadVariables(peek) ?? TvcBasicVariables.Read(peek);
             values = variables.Select(v => TvcBasicVariables.Format(peek, v)).ToArray();
             watchValues = Watches.Select(w => TvcBasicVariables.Evaluate(peek, variables, w.Name)).ToArray();
-            status = TvcBasicLines.GetCurrentLine(memory) is { } line ? $"The program runs line {line}" : "No program runs";
+            status = compiled is not null
+                ? compiled.FindLine(Debugger.Session.Core.Cpu.Registers.PC) is { } compiledLine ? $"The compiled program is in line {compiledLine.Number}" : "Compiled program"
+                : TvcBasicLines.GetCurrentLine(memory) is { } line ? $"The program runs line {line}" : "No program runs";
         }
 
         Status = $"{status}; {variables.Count} variables";

@@ -290,11 +290,17 @@ public sealed partial class CompilerDebugInfo : IDebugInfo
 public static class DebugFile
 {
     public const string Description =
-        "a listing of sjasmplus (--lst), SDCC's .noi, .cdb or .map (--debug), or z88dk's .map (-debug -m)";
+        "a listing of sjasmplus (--lst), SDCC's .noi, .cdb or .map (--debug), z88dk's .map (-debug -m), or the .debug.json of YATE's BASIC compiler";
 
     /// <exception cref="FormatException">The file is none of them.</exception>
     public static IDebugInfo Load(string path)
     {
+        string text = File.ReadAllText(path);
+        if (YATE.Basic.BasicDebugInfo.IsSavedFile(text))
+        {
+            return YATE.Basic.BasicDebugInfo.Load(path);
+        }
+
         string[] lines = File.ReadAllLines(path);
         if (lines.FirstOrDefault()?.StartsWith("|SLD.data.version", StringComparison.Ordinal) == true)
         {

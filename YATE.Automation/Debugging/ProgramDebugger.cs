@@ -91,7 +91,7 @@ public sealed class ProgramDebugger
         {
             if (value is >= 0 and <= 0xffff)
             {
-                Symbols.Add(new Symbol(name, (ushort)value, memory?.Bank is null ? null : memory.Locate((ushort)value), source, string.Empty, debugInfo!.IsLabel(name)));
+                Symbols.Add(new Symbol(name, (ushort)value, memory?.Bank is null ? null : memory.Locate((ushort)value), source, debugInfo!.DescribeSymbol(name), debugInfo.IsLabel(name)));
             }
         }
     }

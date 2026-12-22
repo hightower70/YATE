@@ -13,6 +13,7 @@ using YATE.Core.Emulation.Files;
 using YATE.Core.Emulation.States;
 using YATE.Ide.Contracts;
 using YATE.Ide.Plugin.Sjasmplus;
+using YATE.Ide.Plugin.TvcBasic;
 
 const int Ok = 0;
 const int BuildFailed = 1;
@@ -24,7 +25,8 @@ const int MaxProfileEntries = 20;
 const string SjasmplusVariable = "YATE_SJASMPLUS";
 const string Usage =
     """
-    yate build <file> [options]     Assembles a .asm file or a .yateproj project into the folder build beside it.
+    yate build <file> [options]     Assembles a .asm file or a .yateproj project, or compiles a TVC BASIC 1.2 program
+                                    (.bas) to machine code, into the folder build beside it.
     yate run <file> [options]       Runs a .asm, .yateproj, .bin, .cas, .bas or .rom file, a tape (.wav, .ttp) or a saved
                                     state (.tvcstate, WinTVC's .tvs) without a window.
     yate mcp [options]              Offers the emulator to a language model (Model Context Protocol on stdin and stdout).
@@ -421,7 +423,7 @@ async Task<int> ServeAsync(string[] arguments)
     IReadOnlyList<string> folders = options.GetAll("--folder");
     var buildOptions = new BuildOptions { PluginSettings = PluginSettings(options), AllowCommands = options.Has("--allow-commands") };
     using var tools = new TvcTools(
-        new Workspace(folders.Count > 0 ? folders : [Environment.CurrentDirectory]), new SjasmplusPlugin().ProjectTypes, buildOptions);
+        new Workspace(folders.Count > 0 ? folders : [Environment.CurrentDirectory]), ProjectTypes(), buildOptions);
     await using var transport = new StdioServerTransport("yate");
 
     // Standard output belongs to the protocol from here on.
@@ -433,8 +435,8 @@ async Task<int> ServeAsync(string[] arguments)
 
 async Task<BuildResult> BuildFileAsync(CommandLine options)
 {
-    AsmProject project = ProjectFiles.Open(options.RequiredFile);
-    IProjectType projectType = new SjasmplusPlugin().ProjectTypes.FirstOrDefault(type => type.Id == project.ProjectTypeId)
+    AsmProject project = ProjectFiles.Open(options.RequiredFile, ProjectTypes());
+    IProjectType projectType = ProjectTypes().FirstOrDefault(type => type.Id == project.ProjectTypeId)
         ?? throw new InvalidOperationException($"Projects of type '{project.ProjectTypeId}' are not supported.");
     BuildResult result = await BuildService.BuildAsync(
         project, projectType, new BuildOptions { PluginSettings = PluginSettings(options), AllowCommands = true }, PrintDiagnostic, cancellation.Token);
@@ -442,6 +444,9 @@ async Task<BuildResult> BuildFileAsync(CommandLine options)
 
     return result;
 }
+
+/// <summary>What can be built: sjasmplus projects and TVC BASIC programs.</summary>
+static IReadOnlyList<IProjectType> ProjectTypes() => [.. new SjasmplusPlugin().ProjectTypes, .. new TvcBasicPlugin().ProjectTypes];
 
 static Dictionary<string, string> PluginSettings(CommandLine options)
 {
@@ -456,7 +461,7 @@ static Dictionary<string, string> PluginSettings(CommandLine options)
 
 static void PrintDiagnostic(Diagnostic diagnostic)
 {
-    string place = diagnostic.File is null ? string.Empty : $"{diagnostic.File}({diagnostic.Line}): ";
+    string place = diagnostic.File is null ? string.Empty : diagnostic.Line > 0 ? $"{diagnostic.File}({diagnostic.Line}): " : $"{diagnostic.File}: ";
     string severity = diagnostic.Severity == DiagnosticSeverity.Info ? string.Empty : $"{diagnostic.Severity.ToString().ToLowerInvariant()}: ";
     (diagnostic.Severity == DiagnosticSeverity.Error ? Console.Error : Console.Out).WriteLine($"{place}{severity}{diagnostic.Message}");
 }

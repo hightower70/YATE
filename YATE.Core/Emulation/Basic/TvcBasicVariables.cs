@@ -94,6 +94,39 @@ public static class TvcBasicVariables
         return entries;
     }
 
+    /// <summary>
+    /// An array of a program made by the BASIC compiler, which keeps it outside the chain: a pointer at
+    /// <paramref name="slot"/> (0 until <c>DIM</c>) to the number of dimensions, the size of an element (16 bits), a 16-bit
+    /// size for each dimension, then the elements as in the interpreter's arrays.
+    /// </summary>
+    /// <param name="name">The name without parentheses; a <c>$</c> at the end makes it a string array.</param>
+    /// <returns>The array, or null before its <c>DIM</c>.</returns>
+    public static TvcBasicVariable? ReadCompiledArray(Func<ushort, byte> peek, string name, ushort slot)
+    {
+        ushort block = Word(peek, slot);
+        int dimensions = block == 0 ? 0 : peek(block);
+        if (dimensions is 0 or > 16)
+        {
+            return null;
+        }
+
+        var sizes = new int[dimensions];
+        for (int i = 0; i < dimensions; i++)
+        {
+            sizes[i] = Word(peek, (ushort)(block + 3 + 2 * i));
+        }
+
+        bool isString = name.EndsWith('$');
+        return new TvcBasicVariable(
+            name,
+            isString ? TvcBasicVariableKind.StringArray : TvcBasicVariableKind.NumberArray,
+            isString ? (byte)0x01 : (byte)0x03,
+            slot,
+            block,
+            sizes,
+            (ushort)(block + 3 + 2 * dimensions));
+    }
+
     public static TvcBasicVariable? Find(IReadOnlyList<TvcBasicVariable> variables, string name) =>
         variables.LastOrDefault(v => string.Equals(v.Name, name, StringComparison.OrdinalIgnoreCase));
 

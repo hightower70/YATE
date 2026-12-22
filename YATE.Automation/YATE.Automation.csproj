@@ -10,6 +10,7 @@
     <InternalsVisibleTo Include="YATE.Tests" />
     <ProjectReference Include="..\YATE.Core\YATE.Core.csproj" />
     <ProjectReference Include="..\YATE.Ide.Contracts\YATE.Ide.Contracts.csproj" />
+    <ProjectReference Include="..\YATE.Basic\YATE.Basic.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -18,5 +19,6 @@
 
   <ItemGroup>
     <EmbeddedResource Include="..\TVCskill.md" LogicalName="TVCskill.md" />
+    <EmbeddedResource Include="Mcp\TvcBasicGuide.md" LogicalName="TvcBasicGuide.md" />
   </ItemGroup>
 </Project>

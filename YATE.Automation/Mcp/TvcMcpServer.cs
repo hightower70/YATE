@@ -15,7 +15,8 @@ public static class TvcMcpServer
 
         Usual loop: write a .asm file (sjasmplus syntax, ORG 1A00h or higher, end with RET to return to BASIC), build it,
         load_program (which starts it and stops at its first instruction), set breakpoints, run, then look with screenshot,
-        screen_text, registers, memory or audio.
+        screen_text, registers, memory or audio. A TVC BASIC 1.2 program in a .bas file can be compiled the same way with
+        build; basic_variables then reads its variables (the last chapter of the guide is about the compiler).
 
         Addresses are hexadecimal: 1A00, or a bank with an offset such as U2:1000 or VID0:0000, or a symbol, or a source
         line such as main.asm:12. Whole-number parameters are decimal. The TVC runs 50 frames per second.

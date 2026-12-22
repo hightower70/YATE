@@ -49,7 +49,7 @@ public sealed partial class McpTests : IAsyncLifetime
 
         Assert.Equal(
             [
-                "audio", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
+                "audio", "basic_variables", "breakpoints", "build", "disassemble", "go_back", "guide", "io_state", "joystick", "load_program", "machine", "memory",
                 "memory_picture", "port_log", "press_keys", "profile", "registers", "run", "screen_text", "screenshot", "state", "step", "symbols", "tape", "trace", "type_text", "video"
             ],
             tools.Select(tool => tool.Name).Order());

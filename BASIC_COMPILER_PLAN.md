@@ -700,6 +700,44 @@ Found on the way:
 *Done when:* an MCP client can compile a `.bas`, set a breakpoint on a BASIC line, run to it, read a variable by name,
 and fix a compile error from the returned diagnostics — covered by tests like `McpTests`.
 
+**Done (Phase 4).** `YATE.Tests/BasicMcpTests.cs` drives the MCP server as a client does: `build` of a `.bas` with an
+error (`prog.bas(7): error: Line 70: …`), the fixed `build`, `load_program`, a breakpoint on `prog.bas:4` and on `L60`,
+`run`, `step` by line, `basic_variables` with names (`A I N$ T(1)`) and without, `symbols`. Other tests load the `.cas`
+with its saved debug file and stop on a line, read the saved file back, and read compiled arrays and the symbols'
+comments.
+
+- **Debug information** (`BasicDebugInfo`): lines (BASIC number, text line, address), variables with their kind
+  (number, string, number array, string array) and address, the `L`*n* and `rt_…` labels. Arrays are in the symbols as
+  `T()`, at their pointer. `IDebugInfo` gained `DescribeSymbol`, a default method, so the Symbols pane and the MCP
+  `symbols` tool say "BASIC number variable (6 bytes)", "BASIC string variable: maximum length (18), length,
+  characters", "BASIC number array: pointer set by DIM", "BASIC line 60" or "BASIC runtime".
+- **Saved debug map**: the toolchain writes `build/main.debug.json` beside `main.lst` and `main.cas` (JSON, the `.bas`
+  relative to it; the SLD layout has no place for the variables' kinds). `DebugFile.Load` reads it, so `load_program`
+  with `debug_info` (and `yate run --debug-info`) can debug a compiled program loaded from its `.cas`. The `.lst` was
+  already written in Phase 1.
+- **Variables.** Numbers and strings of a compiled program are in BASIC's chain while it runs, so the debugger
+  session's reader (`TvcBasicVariables`) reads them as for the interpreter; `TvcBasicVariables.ReadCompiledArray` reads
+  the compiler's arrays (pointer → dimensions, element size, sizes, elements) and `BasicDebugInfo.ReadVariables` puts
+  both together. The **BASIC Variables** pane uses it when the loaded program is compiled, and says which line the
+  compiled program is in. The **Watches** pane shows a compiled program's variables and elements by name (`A`, `N$`,
+  `T(2)`) with their BASIC values, and `expression,basic` reads the 6 bytes at any address as a BASIC number. This
+  closes the Phase 2 follow-up about string variables.
+- **MCP**: `build` takes a `.bas` (and `source` for it); a single file's project type is chosen by the extension of the
+  types' main file (`ProjectFiles.Open(path, projectTypes)`). For BASIC the report lists the lines with their addresses
+  and the variables instead of the runtime's labels. `load_program` without a path loads the build and refuses it with a
+  clear message on a machine without ROM 1.2. New read-only tool `basic_variables`: the variables with decoded values,
+  or the ones named; it works for interpreted programs too. The server instructions mention the compiler; `guide` has
+  a last chapter, "Compiling BASIC programs" (`YATE.Automation/Mcp/TvcBasicGuide.md`, embedded), so `TVCskill.md` is
+  unchanged.
+- **CLI**: `yate build program.bas` (and `run`, `debug`, `mcp`) know the BASIC project type. `yate run program.bas` still
+  gives the text to the interpreter. Diagnostics without a line no longer print `(0)`.
+- **Step by BASIC line** in the UI is the existing step by source line of the code editor (Phase 1 debug info), and for
+  interpreted programs the debugger session's Step line. Stepping by line from `NEXT` stops first in the `FOR` line, at
+  the loop's restart code (which sets the line for error messages again), then in the loop's first line.
+
+Not done: a "BASIC number" format in the **Memory** pane (section 8 mentions it; the Watches' `,basic` covers reading
+one). The app's panes were not tried by hand; the tests cover the readers they use.
+
 ### Phase 5: Files and the rest
 
 - `OPEN`, `CLOSE`, `INPUT #`, `PRINT #`, `OUTPUT`, `GET #` through the cassette/card system calls; `PRINT USING`
