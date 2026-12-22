@@ -143,8 +143,8 @@ public sealed class ProgramDebugger
     }
 
     /// <summary>
-    /// Goes back to the source line that was executed before, or by one instruction where there is no source. Needs the
-    /// history of the session.
+    /// Goes back to the start of the source line that was executed before, or by one instruction where there is no source.
+    /// Needs the history of the session.
     /// </summary>
     /// <param name="over">Go back over a call that has returned. Calls without source are always gone over.</param>
     public DebugStop StepBackLine(bool over) => _session.StepBack(over, FindSource);

@@ -391,8 +391,8 @@ public sealed class TvcDebugger
     }
 
     /// <summary>
-    /// Goes back to before the last instruction, or, if the CPU is in a source line, to the last instruction of the line
-    /// before.
+    /// Goes back to before the last instruction, or, if the CPU is in a source line, to where the line before began, which is
+    /// where a step forward would have stopped.
     /// </summary>
     /// <param name="over">Go back over a call or an interrupt that has returned, not into it.</param>
     /// <param name="getLine">The source line of an address as for <see cref="StartStep"/>. Calls without source are always gone over.</param>
@@ -414,7 +414,8 @@ public sealed class TvcDebugger
             {
                 first = Math.Max(0, last.Segment - segments + 1);
                 IReadOnlyList<WayBack.Step> steps = ReadWayBack(history, first, last, keepsCall).Steps;
-                if (FindStepBack(steps, from, getLine) is { } place)
+                HistoryPlace? found = FindStepBack(steps, from, getLine, out bool beganEarlier);
+                if (found is { } place && (!beganEarlier || first == 0))
                 {
                     ReplayTo(history, place);
                     return CreateStop(DebugStopReason.StepCompleted);
@@ -431,8 +432,11 @@ public sealed class TvcDebugger
         return CreateStop(from is null ? DebugStopReason.StepCompleted : DebugStopReason.HistoryStart);
     }
 
-    private static HistoryPlace? FindStepBack(IReadOnlyList<WayBack.Step> steps, object? from, Func<ushort, object?>? getLine)
+    /// <param name="beganEarlier">The line began before the first of the steps, or with it.</param>
+    private static HistoryPlace? FindStepBack(
+        IReadOnlyList<WayBack.Step> steps, object? from, Func<ushort, object?>? getLine, out bool beganEarlier)
     {
+        beganEarlier = false;
         if (from is null)
         {
             return steps.Count > 0 ? steps[^1].Place : null;
@@ -453,11 +457,34 @@ public sealed class TvcDebugger
             }
             else
             {
-                return steps[i].Place;
+                int start = FindLineStart(steps, i, line, getLine);
+                beganEarlier = start == 0;
+
+                return steps[start].Place;
             }
         }
 
         return withoutSource;
+    }
+
+    /// <summary>The first of the steps that are in a line without a break. Code without source between them is no break.</summary>
+    private static int FindLineStart(IReadOnlyList<WayBack.Step> steps, int index, object line, Func<ushort, object?> getLine)
+    {
+        int start = index;
+        for (int i = index - 1; i >= 0; i--)
+        {
+            object? before = getLine(steps[i].Address);
+            if (line.Equals(before))
+            {
+                start = i;
+            }
+            else if (before is not null)
+            {
+                break;
+            }
+        }
+
+        return start;
     }
 
     /// <summary>Runs from the start of a segment to after the instruction at <paramref name="last"/>.</summary>

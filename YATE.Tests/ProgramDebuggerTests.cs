@@ -84,8 +84,10 @@ public sealed class ProgramDebuggerTests
             Assert.Equal(0, session.Core.Cpu.Registers.C);
             session.RunTo(new TvcAddress(0x4008), Second);
             Assert.Equal(13, StepBack(over: true));
-            Assert.Equal(11, StepBack(over: true));
-            Assert.Equal(10, StepBack(over: true)); // the whole loop
+            Assert.Equal(11, StepBack(over: true)); // the whole loop
+            Assert.Equal(0x4002, session.Core.Cpu.Registers.PC);
+            Assert.Equal(3, session.Core.Cpu.Registers.B);
+            Assert.Equal(10, StepBack(over: true));
             Assert.Equal(0x4000, session.Core.Cpu.Registers.PC);
             Assert.Equal(DebugStopReason.HistoryStart, program.StepBackLine(over: false).Reason);
 
@@ -95,6 +97,32 @@ public sealed class ProgramDebuggerTests
                 return program.FindSource(session.Core.Cpu.Registers.PC)!.Line;
             }
         }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_step_back_goes_to_the_start_of_a_line_that_took_longer_than_a_snapshot(bool over)
+    {
+        // line 10: NOP / line 11: LD DE,0 / loop: DEC DE : LD A,D : OR E : JR NZ,loop : DJNZ loop / line 12: JR $
+        byte[] code = [0x00, 0x11, 0, 0, 0x1b, 0x7a, 0xb3, 0x20, 0xfb, 0x10, 0xf9, 0x18, 0xfe];
+        using var session = new EmulatorSession();
+        session.Core.ColdReset();
+        var program = new ProgramDebugger(session);
+        program.Load([new LoadSegment(0x4000, code)], new Lines((0x4000, 1, 10), (0x4001, 10, 11), (0x400b, 2, 12)));
+        session.Core.Cpu.Registers.PC = 0x4000;
+        session.Core.Cpu.Registers.SP = 0x5000;
+        session.Core.Cpu.Registers.BC = 0x0600;
+        session.History.IsEnabled = true;
+        session.RunTo(new TvcAddress(0x400b), 10 * Second);
+        Assert.Equal(0x400b, session.Core.Cpu.Registers.PC);
+        Assert.True(session.Core.TotalTStates > 2 * Second);
+
+        Assert.Equal(DebugStopReason.StepCompleted, program.StepBackLine(over).Reason);
+        Assert.Equal(0x4001, session.Core.Cpu.Registers.PC);
+        Assert.Equal(6, session.Core.Cpu.Registers.B);
+        program.StepBackLine(over);
+        Assert.Equal(0x4000, session.Core.Cpu.Registers.PC);
     }
 
     [Fact]

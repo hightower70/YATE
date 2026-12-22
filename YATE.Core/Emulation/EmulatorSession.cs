@@ -357,7 +357,7 @@ public sealed class EmulatorSession : IDisposable
     /// </summary>
     /// <param name="over">Go back over a call or an interrupt that has just returned, instead of into it.</param>
     /// <param name="getLine">
-    /// If the CPU is in a source line, go back to the last instruction of the line before; see <see cref="TvcDebugger.StartStep"/>.
+    /// If the CPU is in a source line, go back to where the line before began; see <see cref="TvcDebugger.StartStep"/>.
     /// Calls without source are then always gone over.
     /// </param>
     public DebugStop StepBack(bool over = false, Func<ushort, object?>? getLine = null) =>

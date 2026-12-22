@@ -48,15 +48,18 @@ public sealed class BasicCompiledDebuggingTests
     {
         using TvcMachine machine = Start(Source, "main.bas", out BasicDebugInfo compiled);
         machine.Session.History.IsEnabled = true;
+        var stops = new Stack<(ushort, ulong)>();
         for (int i = 0; i < 9; i++)
         {
+            stops.Push((machine.Core.Cpu.Registers.PC, machine.Core.TotalTStates));
             machine.Session.Step(StepKind.Over, machine.Program.FindSource, Second);
         }
 
         var lines = new List<int?>();
-        for (int i = 0; i < 9; i++)
+        while (stops.TryPop(out (ushort, ulong) stop))
         {
             Assert.Equal(DebugStopReason.StepCompleted, machine.Program.StepBackLine(over).Reason);
+            Assert.Equal(stop, (machine.Core.Cpu.Registers.PC, machine.Core.TotalTStates)); // where the step forward began
             lines.Add(compiled.FindLine(machine.Core.Cpu.Registers.PC)?.Number);
         }
 
