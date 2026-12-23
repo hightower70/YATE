@@ -166,6 +166,29 @@ public sealed class KeyboardTests
         Assert.Equal(0xff & ~0x08, ReadRow(8));
     }
 
+    /// <summary>Programs use ALT+1..ALT+0 where PC programs have F1..F10.</summary>
+    [Theory]
+    [InlineData("Alt+5", 0, 0x01)]
+    [InlineData("Alt+0", 0, 0x08)]
+    [InlineData("Alt+9", 1, 0x04)]
+    public void Alt_and_a_digit_press_both_keys_of_the_TVC(string key, int row, int column)
+    {
+        using var session = new EmulatorSession(_core);
+        session.TypeKeys([KeyboardText.ParseKey(key, 5)]);
+        session.RunFrame();
+
+        Assert.Equal(0xff & ~column, ReadRow(row));
+        Assert.Equal(0xff & ~0x01, ReadRow(7)); // ALT
+    }
+
+    [Fact]
+    public void AltGr_and_a_digit_still_type_a_character()
+    {
+        Down(HostKey.D3, HostKeyModifiers.Alt | HostKeyModifiers.Control); // ^
+        Assert.Equal(0xff & ~0x01, ReadRow(1));
+        Assert.Equal(0xff, ReadRow(0));
+    }
+
     [Fact]
     public void A_key_can_add_or_remove_the_Shift_of_the_TVC()
     {

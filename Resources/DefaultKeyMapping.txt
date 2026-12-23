@@ -22,27 +22,27 @@
 ; 9.   In Up Do Fi Ac Ri Le    (Left external joy)
 
 ; row 0
-D4      | None        | 0 | 7 | KeepShift    ; 4 !
+D4      | None        | 0 | 7 | KeepShift,KeepAlt ; 4 !
 NumPad4 | None        | 0 | 7 | RemoveAll    ; 4
-D1      | None        | 0 | 6 | KeepShift    ; 1 '
+D1      | None        | 0 | 6 | KeepShift,KeepAlt ; 1 '
 Numpad1 | None        | 0 | 6 | RemoveAll    ; 1
 IntlBackslash| None   | 0 | 5 | KeepShift    ; í Í
-D6      | None        | 0 | 4 | KeepShift    ; 6 /
+D6      | None        | 0 | 4 | KeepShift,KeepAlt ; 6 /
 Divide  | None        | 0 | 4 | AddShift     ; /
 NumPad6 | None        | 0 | 4 | None         ; 6
-D0      | None        | 0 | 3 | None         ; 0
+D0      | None        | 0 | 3 | KeepAlt      ; 0
 NumPad0 | None        | 0 | 3 | None         ; 0
 C       | Alt,Control | 0 | 3 | AddShift     ; &
-D2      | None        | 0 | 2 | KeepShift		 ; 2 "
+D2      | None        | 0 | 2 | KeepShift,KeepAlt ; 2 "
 NumPad2 | None        | 0 | 2 | None         ; 2
-D3      | None        | 0 | 1 | KeepShift    ; 3 +
+D3      | None        | 0 | 1 | KeepShift,KeepAlt ; 3 +
 NumPad3 | None        | 0 | 1 | None         ; 3
 Add     | None        | 0 | 1 | AddShift     ; +
-D5      | None        | 0 | 0 | KeepShift    ; 5 %
+D5      | None        | 0 | 0 | KeepShift,KeepAlt ; 5 %
 NumPad5 | None        | 0 | 0 | None         ; 5
 
 ; row 1
-D7      | None        | 1 | 7 | KeepShift   ; 7 =
+D7      | None        | 1 | 7 | KeepShift,KeepAlt ; 7 =
 NumPad7 | None        | 1 | 7 | None        ; 7
 Backquote| None       | 1 | 6 | KeepShift   ; ö Ö
 Equal   | None        | 1 | 5 | KeepShift   ; ó Ó
@@ -50,9 +50,9 @@ Multiply| None        | 1 | 4 | None        ; *
 Minus   | Alt,Control | 1 | 4 | None        ; *
 X       | Alt,Control | 1 | 4 | AddShift    ; #
 Slash   | None        | 1 | 3 | KeepShift   ; Ü
-D9      | None        | 1 | 2 | KeepShift   ; 9 )
+D9      | None        | 1 | 2 | KeepShift,KeepAlt ; 9 )
 NumPad9 | None        | 1 | 2 | None        ; 9
-D8      | None        | 1 | 1 | KeepShift ; 8 )
+D8      | None        | 1 | 1 | KeepShift,KeepAlt ; 8 )
 NumPad8 | None        | 1 | 1 | None        ; 8 
 D3      | Alt,Control | 1 | 0 | None        ; ^
 D1      | Alt,Control | 1 | 0 | AddShift    ; ~
