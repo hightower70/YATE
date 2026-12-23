@@ -96,6 +96,10 @@ public partial class MainWindow
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == WindowStateProperty)
+        {
+            UpdateWindowFrame();
+        }
 
         // The system can end the full screen too.
         if (change.Property == WindowStateProperty && _stateBeforeFullScreen is not null &&

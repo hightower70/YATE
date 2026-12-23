@@ -33,7 +33,8 @@
     <!-- Pane view templates live in App.axaml (Application.DataTemplates) so floated Dock host
          windows can resolve them too; keeping them here would leave floated panes empty. -->
     <Panel>
-    <Grid Margin="0,7,0,0" Background="Transparent">
+    <!-- The icon stands out of the window at the top; UpdateWindowFrame moves it inside when maximized. -->
+    <Grid x:Name="WindowArea" Margin="0,7,0,0" Background="Transparent">
         <Border x:Name="WindowFrame"
                 Background="{DynamicResource YateWindowFrameBackgroundBrush}"
                 BorderBrush="{DynamicResource YateWindowBorderActiveBrush}"
@@ -96,7 +97,8 @@
                                   StrokeLineCap="Square"
                                   Stretch="None" />
                         </Button>
-                        <Button Grid.Column="4"
+                        <Button x:Name="CloseButton"
+                                Grid.Column="4"
                                 Classes="window-button close-button"
                                 ToolTip.Tip="Close"
                                 Click="OnCloseClick">
@@ -383,14 +385,16 @@
             </DockPanel>
         </Border>
 
-        <Rectangle Height="4" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeNorth" />
-        <Rectangle Height="4" VerticalAlignment="Bottom" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeSouth" />
-        <Rectangle Width="4" HorizontalAlignment="Left" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeWest" />
-        <Rectangle Width="4" HorizontalAlignment="Right" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeEast" />
-        <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeNorthWest" />
-        <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeNorthEast" />
-        <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
-        <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
+        <Panel x:Name="ResizeEdges">
+            <Rectangle Height="4" VerticalAlignment="Top" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeNorth" />
+            <Rectangle Height="4" VerticalAlignment="Bottom" Fill="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnResizeSouth" />
+            <Rectangle Width="4" HorizontalAlignment="Left" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeWest" />
+            <Rectangle Width="4" HorizontalAlignment="Right" Fill="Transparent" Cursor="SizeWestEast" PointerPressed="OnResizeEast" />
+            <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="Transparent" Cursor="TopLeftCorner" PointerPressed="OnResizeNorthWest" />
+            <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="Transparent" Cursor="TopRightCorner" PointerPressed="OnResizeNorthEast" />
+            <Rectangle Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomLeftCorner" PointerPressed="OnResizeSouthWest" />
+            <Rectangle Width="8" Height="8" HorizontalAlignment="Right" VerticalAlignment="Bottom" Fill="Transparent" Cursor="BottomRightCorner" PointerPressed="OnResizeSouthEast" />
+        </Panel>
     </Grid>
     <Border x:Name="FullScreenHost" Background="Black" IsVisible="False" />
     </Panel>

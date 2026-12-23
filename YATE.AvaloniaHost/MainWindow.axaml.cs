@@ -3041,6 +3041,29 @@ public partial class MainWindow : Window
             : "M0.5,0.5 H8.5 V8.5 H0.5 Z M0.5,2.5 H8.5");
     }
 
+    /// <summary>
+    /// A maximized window has nothing above it, so the icon does not stand out of it, and no edges to size it by, which
+    /// would cover the buttons in the corner of the screen.
+    /// </summary>
+    private void UpdateWindowFrame()
+    {
+        bool isMaximized = WindowState == WindowState.Maximized;
+        WindowArea.Margin = new Thickness(0, isMaximized ? 0 : 7, 0, 0);
+        WindowFrame.BorderThickness = new Thickness(isMaximized ? 0 : 1);
+        WindowIcon.Margin = isMaximized ? new Thickness(4, 0) : new Thickness(4, -7, 4, 7);
+        ResizeEdges.IsVisible = !isMaximized;
+        if (isMaximized)
+        {
+            CloseButton.CornerRadius = default; // the corner of the screen closes too
+        }
+        else
+        {
+            CloseButton.ClearValue(CornerRadiusProperty);
+        }
+
+        UpdateMaximizeIcon();
+    }
+
     private void UpdateWindowMenuState()
     {
         bool isMaximized = WindowState == WindowState.Maximized;
