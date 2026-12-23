@@ -100,6 +100,9 @@ public sealed class EmulatorSession : IDisposable
     public AudioSampleQueue AudioQueue { get; } = new(AudioQueueSampleFrames, AudioChannelCount);
     public bool IsRunning => _thread is not null;
 
+    /// <summary>It runs at the TVC's speed, not faster while a tape loads or for <see cref="RunFrames"/>.</summary>
+    public bool IsInRealTime => IsRunning && !_isFast;
+
     /// <summary>The machine runs only because <see cref="RunLiveAsync"/> or <see cref="StepLiveAsync"/> was called.</summary>
     public bool IsLiveRun => _liveRun is { StopsMachine: true };
 

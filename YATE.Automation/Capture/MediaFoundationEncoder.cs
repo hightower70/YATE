@@ -42,7 +42,6 @@ internal sealed unsafe class MediaFoundationEncoder : IVideoEncoder
     private static readonly Guid Pcm = new("00000001-0000-0010-8000-00aa00389b71");
 
     private readonly VideoPicture _picture;
-    private readonly byte[] _nv12 = new byte[VideoRecorder.Width * VideoRecorder.Height * 3 / 2];
     private readonly int _sampleRate;
     private readonly bool _isComReady;
     private nint _writer;
@@ -110,10 +109,10 @@ internal sealed unsafe class MediaFoundationEncoder : IVideoEncoder
 
     public void WriteVideo(int[] pixels)
     {
-        _picture.ToNv12(pixels, _nv12);
+        ReadOnlySpan<byte> nv12 = _picture.ToNv12(pixels);
         long start = _videoFrames * FrameSamples * 10_000_000L / _sampleRate;
         long end = (_videoFrames + 1) * FrameSamples * 10_000_000L / _sampleRate;
-        WriteSample(_videoStream, MemoryMarshal.AsBytes(_nv12.AsSpan()), start, end - start);
+        WriteSample(_videoStream, nv12, start, end - start);
         _videoFrames++;
     }
 

@@ -3,6 +3,7 @@ using System.Text;
 using Xunit;
 using YATE.Automation;
 using YATE.Automation.Capture;
+using YATE.Core.Emulation;
 
 namespace YATE.Tests;
 
@@ -62,12 +63,100 @@ public sealed class VideoRecordingTests : IDisposable
         int[] pixels = new int[width * 288];
         Array.Fill(pixels, unchecked((int)0xff_ff_ff_ff));
         pixels.AsSpan(0, width).Fill(unchecked((int)0xff_00_00_00)); // a black first line
-        var nv12 = new byte[VideoRecorder.Width * VideoRecorder.Height * 3 / 2];
-        new VideoPicture(width, 288).ToNv12(pixels, nv12);
+        var picture = new VideoPicture(width, 288);
+        byte[] nv12 = picture.ToNv12(pixels).ToArray();
 
         Assert.All(Enumerable.Range(0, 4), line => Assert.Equal(16, nv12[line * VideoRecorder.Width + 100]));
         Assert.Equal(235, nv12[4 * VideoRecorder.Width + 100]);
         Assert.Equal(128, nv12[VideoRecorder.Width * VideoRecorder.Height + 100]); // no colour
+    }
+
+    [Theory]
+    [InlineData(640)]
+    [InlineData(608)]
+    public void A_picture_converted_from_the_one_before_is_as_if_converted_alone(int width)
+    {
+        var random = new Random(1);
+        var pixels = new int[width * 288];
+        var picture = new VideoPicture(width, 288);
+        for (int i = 0; i < 4; i++)
+        {
+            for (int change = 0; change < 40; change++)
+            {
+                pixels.AsSpan(random.Next(288) * width + random.Next(width / 2), random.Next(1, width / 2)).Fill(random.Next());
+                pixels[random.Next(pixels.Length)] = random.Next();
+            }
+
+            Assert.True(picture.ToNv12(pixels).SequenceEqual(new VideoPicture(width, 288).ToNv12(pixels)), $"picture {i}");
+        }
+    }
+
+    [Fact]
+    public void A_slow_encoder_does_not_slow_down_a_machine_in_real_time()
+    {
+        using var session = new EmulatorSession();
+        var encoder = new SlowEncoder();
+        using var video = new VideoRecorder(session, Path.Combine(_folder, "slow.mp4"), encoder);
+        ulong start = session.Core.Video.FrameCounter;
+        session.Start();
+        Thread.Sleep(3000);
+        session.Stop();
+        int frames = (int)(session.Core.Video.FrameCounter - start);
+        encoder.IsSlow = false;
+        video.Stop();
+
+        Assert.InRange(frames, 100, 200); // of about 150; the encoder alone would have done 30 and queued 50
+        Assert.True(video.RepeatedPictures > 0);
+        Assert.InRange(encoder.Pictures, frames - 2, frames + 2);
+        Assert.Equal(encoder.Samples / (double)session.Core.Sound.SampleRate, video.Duration.TotalSeconds, 0.001);
+    }
+
+    [Fact]
+    public void A_machine_that_runs_as_fast_as_it_can_waits_for_a_slow_encoder()
+    {
+        using var session = new EmulatorSession();
+        var encoder = new SlowEncoder(5);
+        using var video = new VideoRecorder(session, Path.Combine(_folder, "wait.mp4"), encoder);
+        session.RunFrames(150);
+        video.Stop();
+
+        Assert.Equal(0, video.RepeatedPictures);
+        Assert.InRange(encoder.Pictures, 148, 152);
+    }
+
+    private sealed class SlowEncoder(int milliseconds = 100) : IVideoEncoderFactory, IVideoEncoder
+    {
+        public volatile bool IsSlow = true;
+
+        public string Name => "slow";
+        public int FrameSamples { get; private set; }
+        public int Pictures { get; private set; }
+        public long Samples { get; private set; }
+
+        public IVideoEncoder Create(string path, int width, int height, int sampleRate, int frameSamples)
+        {
+            FrameSamples = frameSamples;
+            return this;
+        }
+
+        public void WriteVideo(int[] pixels)
+        {
+            Pictures++;
+            if (IsSlow)
+            {
+                Thread.Sleep(milliseconds);
+            }
+        }
+
+        public void WriteAudio(short[] samples) => Samples += samples.Length / 2;
+
+        public void Finish()
+        {
+        }
+
+        public void Dispose()
+        {
+        }
     }
 
     [Fact]
