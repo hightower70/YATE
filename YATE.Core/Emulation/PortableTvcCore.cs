@@ -369,6 +369,7 @@ public sealed class PortableTvcCore : IPortableTvcState
             if (interruptTStates > 0)
             {
                 Diagnostics.TotalAcceptedInterrupts++;
+                Interrupt.Accept();
                 Cpu.TotalTState += interruptTStates;
                 AddLostTStates();
             }

@@ -23,9 +23,9 @@ public sealed class StateArchive
 
     /// <summary>
     /// 2 added the <see cref="StepSynthesizer"/>, 4 the output stage of a SID and the time of a SID card's bus, 5 the Z80's
-    /// Q.
+    /// Q, 6 whether the cursor or the sound requested the waiting interrupt.
     /// </summary>
-    public const int CurrentFormat = 5;
+    public const int CurrentFormat = 6;
 
     private byte[] _data;
     private int _length;

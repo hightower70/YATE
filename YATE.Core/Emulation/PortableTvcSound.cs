@@ -257,7 +257,7 @@ public sealed class PortableTvcSound : IPortableTvcState
     /// </summary>
     internal void RaiseInterrupt()
     {
-        _interrupt.GenerateCursorSoundInterrupt();
+        _interrupt.GenerateCursorSoundInterrupt(TvcInterruptSources.Sound);
         _interruptTimestamp += (_getCpuTicks() - _interruptTimestamp) / InterruptPeriod * InterruptPeriod;
         UpdateInterruptDue();
     }

@@ -12,7 +12,7 @@ namespace YATE.AvaloniaHost.Views;
 
 /// <summary>
 /// Marks over the picture where the beam was when the program used a port (OUT cyan, IN green) or an interrupt came
-/// (yellow). Those of the frame being drawn are hollow. Pointing at them tells what they were.
+/// (by the cursor yellow, by the sound orange, by a card magenta). Those of the frame being drawn are hollow. Pointing at them tells what they were.
 /// </summary>
 public sealed class PictureMarksLayer : Control
 {
@@ -20,7 +20,8 @@ public sealed class PictureMarksLayer : Control
 
     private static readonly IBrush[] s_brushes =
     [
-        new SolidColorBrush(Color.FromRgb(40, 220, 255)), new SolidColorBrush(Color.FromRgb(90, 230, 110)), new SolidColorBrush(Color.FromRgb(255, 220, 40))
+        new SolidColorBrush(Color.FromRgb(40, 220, 255)), new SolidColorBrush(Color.FromRgb(90, 230, 110)), new SolidColorBrush(Color.FromRgb(255, 220, 40)),
+        new SolidColorBrush(Color.FromRgb(255, 130, 30)), new SolidColorBrush(Color.FromRgb(255, 80, 220))
     ];
 
     private static readonly IPen[] s_pens = [.. s_brushes.Select(brush => (IPen)new Pen(brush, 1.5))];

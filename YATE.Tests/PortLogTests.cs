@@ -1,3 +1,4 @@
+using YATE.Core.Emulation.States;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
 using Xunit;
@@ -147,12 +148,59 @@ public sealed class PortLogTests
 
         // BASIC reads the keyboard and takes the cursor's interrupt every frame, at line 239 right of the picture.
         Assert.All(session.Debugger.InterruptLog.GetSince(0), entry => Assert.Equal(239, entry.Line));
+        Assert.All(session.Debugger.InterruptLog.GetSince(0), entry => Assert.Equal("cursor", entry.SourceText));
         Assert.Equal(3, session.Debugger.InterruptLog.GetSince(0).Count);
         Assert.True(outside >= 1, "the interrupts are outside");
         Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.In && mark.Text.Contains("IN 58h"));
         Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.Out);
         Assert.All(marks, mark => Assert.True(mark.X is >= 0 and < PortableTvcVideo.Width && mark.Row is >= 0 and < PortableTvcVideo.Height));
+    }
 
+    [Fact]
+    public void The_marks_tell_the_cursor_the_sound_and_a_card_apart()
+    {
+        // The generator at C00h with its interrupt on: about every 16 384 T-states.
+        byte[] program = [0xf3, 0x3e, 0x00, 0xd3, 0x04, 0x3e, 0x2c, 0xd3, 0x05, 0xfb, 0x18, 0xfe];
+        using EmulatorSession session = Booted();
+        PortableTvcCore core = session.Core;
+        core.Memory.Load(program, Program);
+        core.Cpu.Registers.PC = Program;
+        session.Debugger.IsLoggingPorts = true;
+        session.RunFrames(4);
+        IReadOnlyList<InterruptEntry> entries = session.Debugger.InterruptLog.GetSince(0);
+
+        Assert.Contains(entries, entry => entry.Sources == TvcInterruptSources.Cursor && entry.Line == 239);
+        Assert.True(entries.Count(entry => entry.Sources == TvcInterruptSources.Sound) >= 8, string.Join(", ", entries));
+        IReadOnlyList<PictureMark> marks = PictureMarks.Collect(core, session.Debugger, out _);
+        Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.SoundInterrupt && mark.Text.Contains("interrupt by the sound,"));
+
+        // The ROM does not answer the card, so the CPU takes its interrupt again and again.
+        core.Interrupt.SetSlotInterrupt(1, true);
+        session.RunFrames(2);
+        marks = PictureMarks.Collect(core, session.Debugger, out _);
+        Assert.Contains(marks, mark => mark.Kind == PictureMarkKind.CardInterrupt && mark.Text.Contains("interrupt by the card in slot 1,"));
+    }
+
+    [Fact]
+    public void Interrupts_that_wait_together_name_all_their_sources_also_after_a_state()
+    {
+        // DI, some NOPs, EI, JR $
+        byte[] program = [0xf3, 0x00, 0x00, 0xfb, 0x18, 0xfe];
+        using EmulatorSession session = Start(program);
+        PortableTvcCore core = session.Core;
+        session.StepInto();
+        core.Interrupt.GenerateCursorSoundInterrupt(TvcInterruptSources.Sound);
+        core.Interrupt.GenerateCursorSoundInterrupt(TvcInterruptSources.Cursor);
+        core.Interrupt.SetSlotInterrupt(2, true);
+        byte[] state = MachineStateFile.Save(core);
+        core.Interrupt.Reset();
+        MachineStateFile.Load(core, state);
+        for (int i = 0; i < 6 && session.Debugger.InterruptLog.GetSince(0).Count == 0; i++)
+        {
+            session.StepInto();
+        }
+
+        Assert.Equal("cursor and sound and card in slot 2", Assert.Single(session.Debugger.InterruptLog.GetSince(0)).SourceText);
     }
 
     private static EmulatorSession Booted()

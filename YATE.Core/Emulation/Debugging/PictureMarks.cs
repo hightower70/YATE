@@ -6,7 +6,11 @@ public enum PictureMarkKind
 {
     Out,
     In,
-    Interrupt
+    CursorInterrupt,
+    SoundInterrupt,
+
+    /// <summary>A card requested it, perhaps together with the cursor or the sound.</summary>
+    CardInterrupt
 }
 
 /// <summary>A port access or an interrupt where the beam was then, in the picture's pixels.</summary>
@@ -54,8 +58,8 @@ public static class PictureMarks
 
         foreach (InterruptEntry entry in debugger.InterruptLog.GetSince(from))
         {
-            Add(PictureMarkKind.Interrupt, entry.Line, entry.Character, entry.TStates,
-                $"line {entry.Line}, character {entry.Character}: interrupt, the program goes on at {entry.ReturnAddress:X4}",
+            Add(GetKind(entry.Sources), entry.Line, entry.Character, entry.TStates,
+                $"line {entry.Line}, character {entry.Character}: interrupt by the {entry.SourceText}, the program goes on at {entry.ReturnAddress:X4}",
                 core.Memory.Locate(entry.ReturnAddress));
         }
 
@@ -63,4 +67,9 @@ public static class PictureMarks
 
         return marks;
     }
+
+    private static PictureMarkKind GetKind(TvcInterruptSources sources) =>
+        sources >= TvcInterruptSources.Slot0 ? PictureMarkKind.CardInterrupt
+        : sources == TvcInterruptSources.Sound ? PictureMarkKind.SoundInterrupt
+        : PictureMarkKind.CursorInterrupt;
 }

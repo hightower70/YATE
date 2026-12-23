@@ -443,7 +443,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
     internal void RaiseInterrupt()
     {
         InterruptDue = ulong.MaxValue;
-        _interrupt.GenerateCursorSoundInterrupt();
+        _interrupt.GenerateCursorSoundInterrupt(TvcInterruptSources.Cursor);
         CollectInterruptMarker();
     }
 

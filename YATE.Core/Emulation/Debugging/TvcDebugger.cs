@@ -709,7 +709,8 @@ public sealed class TvcDebugger
         if (interrupted && IsLoggingPorts && !_isReplaying)
         {
             (int beamLine, int character) = _core.Video.GetBeam(_core.TotalTStates);
-            InterruptLog.Add(new InterruptEntry(_core.TotalTStates, _core.Memory.PeekWord(_core.Cpu.Registers.SP), beamLine, character));
+            InterruptLog.Add(new InterruptEntry(
+                _core.TotalTStates, _core.Memory.PeekWord(_core.Cpu.Registers.SP), beamLine, character, _core.Interrupt.AcceptedSources));
         }
 
         // Every breakpoint counts its hits; the first one that wants to stop is reported.

@@ -195,7 +195,7 @@
                                       ToolTip.Tip="Source lines and labels of a program built elsewhere, for example in C: SDCC .noi, .cdb or .map, z88dk .map, sjasmplus listing" />
                             <Separator />
                             <MenuItem x:Name="PictureMarksMenuItem" Header="_Mark Ports on the Picture" c:Shortcuts.Command="Debug.PictureMarks" Click="OnPictureMarksClick"
-                                      ToolTip.Tip="Where the beam was at each OUT (cyan), IN (green) and interrupt (yellow) of the last frame; hollow ones are of the frame being drawn. Point at one to see it. The machine runs slower while it is on" />
+                                      ToolTip.Tip="Where the beam was at each OUT (cyan), IN (green) and interrupt (by the cursor yellow, the sound orange, a card magenta) of the last frame; hollow ones are of the frame being drawn. Point at one to see it. The machine runs slower while it is on" />
                         </MenuItem>
                         <MenuItem x:Name="ConfigMenuItem" Header="_Config">
                             <MenuItem Header="TVC _Setup..." c:Shortcuts.Command="Config.Setup" Click="OnSetupMenuItemClick" />

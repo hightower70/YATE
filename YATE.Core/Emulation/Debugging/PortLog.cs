@@ -151,7 +151,37 @@ public sealed class PortFilter
 /// <param name="ReturnAddress">Where the program goes on after it.</param>
 /// <param name="Line">As <see cref="PortableTvcVideo.RasterLine"/>.</param>
 /// <param name="Character">Of the raster line, 0 to 99.</param>
-public readonly record struct InterruptEntry(ulong TStates, ushort ReturnAddress, int Line, int Character);
+/// <param name="Sources">What requested it; more than one if they waited together.</param>
+public readonly record struct InterruptEntry(ulong TStates, ushort ReturnAddress, int Line, int Character, TvcInterruptSources Sources)
+{
+    /// <summary>For example "cursor" or "sound and card in slot 1".</summary>
+    public string SourceText
+    {
+        get
+        {
+            var names = new List<string>();
+            if (Sources.HasFlag(TvcInterruptSources.Cursor))
+            {
+                names.Add("cursor");
+            }
+
+            if (Sources.HasFlag(TvcInterruptSources.Sound))
+            {
+                names.Add("sound");
+            }
+
+            for (int slot = 0, bits = (int)Sources / (int)TvcInterruptSources.Slot0; bits != 0; slot++, bits >>= 1)
+            {
+                if ((bits & 1) != 0)
+                {
+                    names.Add($"card in slot {slot}");
+                }
+            }
+
+            return string.Join(" and ", names);
+        }
+    }
+}
 
 /// <summary>The newest interrupts, noted while the ports are logged.</summary>
 public sealed class InterruptLog
