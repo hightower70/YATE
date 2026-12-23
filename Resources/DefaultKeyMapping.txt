@@ -76,8 +76,8 @@ RightBracket   | None        | 3 | 5 | KeepShift   ; ú Ú
 F              | Alt,Control | 3 | 4 | None        ; [
 B              | Alt,Control | 3 | 4 | AddShift    ; {
 LeftBracket    | None        | 3 | 3 | KeepShift   ; ő Ő
-O              | None        | 3 | 2 | KeepShift   ; o O
-I              | None        | 3 | 1 | KeepShift   ; i I
+O              | None        | 3 | 2 | KeepAll     ; o O
+I              | None        | 3 | 1 | KeepAll     ; i I
 G              | Alt,Control | 3 | 0 | None        ; ]
 N              | Alt,Control | 3 | 0 | AddShift    ; }
 

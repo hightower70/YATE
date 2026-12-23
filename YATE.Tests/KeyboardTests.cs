@@ -181,6 +181,21 @@ public sealed class KeyboardTests
         Assert.Equal(0xff & ~0x01, ReadRow(7)); // ALT
     }
 
+    /// <summary>CTRL + a letter is a control code (CTRL+I: Tab, an AGI game's inventory).</summary>
+    [Theory]
+    [InlineData("Ctrl+I", 3, 0x02)]
+    [InlineData("Ctrl+O", 3, 0x04)]
+    [InlineData("Ctrl+A", 4, 0x40)]
+    public void Ctrl_and_a_letter_press_both_keys_of_the_TVC(string key, int row, int column)
+    {
+        using var session = new EmulatorSession(_core);
+        session.TypeKeys([KeyboardText.ParseKey(key, 5)]);
+        session.RunFrame();
+
+        Assert.Equal(0xff & ~column, ReadRow(row));
+        Assert.Equal(0xff & ~0x10, ReadRow(7)); // CTRL
+    }
+
     [Fact]
     public void AltGr_and_a_digit_still_type_a_character()
     {
