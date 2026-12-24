@@ -28,6 +28,7 @@ internal sealed class AvaloniaWindowPlacementSettings
     private const string CpmDiskImageEditorWindowElementName = "CpmDiskImageEditorWindow";
     private const string CpmDiskImageEditorElementName = "CpmDiskImageEditor";
     private const string Fat12DiskImageEditorWindowElementName = "Fat12DiskImageEditorWindow";
+    private const string KeyboardWindowElementName = "KeyboardWindow";
     private const string Fat12DiskImageEditorElementName = "Fat12DiskImageEditor";
     private const string BasicEditorElementName = "BasicEditor";
     private const string DebuggerElementName = "Debugger";
@@ -190,6 +191,12 @@ internal sealed class AvaloniaWindowPlacementSettings
     {
         SaveFloatingDockWindowPlacement(Fat12DiskImageEditorWindowElementName, placement);
     }
+
+    public FloatingDockWindowPlacement LoadKeyboardWindowPlacement() =>
+        LoadFloatingDockWindowPlacement(KeyboardWindowElementName, FloatingDockWindowPlacement.KeyboardDefault);
+
+    public void SaveKeyboardWindowPlacement(FloatingDockWindowPlacement placement) =>
+        SaveFloatingDockWindowPlacement(KeyboardWindowElementName, placement);
 
     public string LoadCpmDiskImageEditorImageFileName()
     {
@@ -1403,6 +1410,9 @@ internal readonly record struct FloatingDockWindowPlacement(
 {
     public static FloatingDockWindowPlacement CpmDiskImageEditorDefault => new(false, DockWindowState.Normal, 780, 520, 160, 160);
     public static FloatingDockWindowPlacement Fat12DiskImageEditorDefault => new(false, DockWindowState.Normal, 780, 520, 180, 180);
+
+    /// <summary>In the middle of the main window.</summary>
+    public static FloatingDockWindowPlacement KeyboardDefault => new(false, DockWindowState.Normal, 1000, 590, double.NaN, double.NaN);
 }
 
 internal readonly record struct AvaloniaDockLayoutSettings(

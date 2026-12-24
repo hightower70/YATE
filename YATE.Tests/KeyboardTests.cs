@@ -72,6 +72,104 @@ public sealed class KeyboardTests
     }
 
     [Fact]
+    public void The_picture_has_every_key_of_the_matrix_once()
+    {
+        IEnumerable<(int, int)> places = TvcKeyboardLayout.Keys.Select(key => (key.Row, key.Column));
+        Assert.Equal((6, 3), Assert.Single(places.GroupBy(place => place), group => group.Count() > 1).Key); // two SHIFT keys
+
+        IEnumerable<(int, int)> matrix = Enumerable.Range(0, 64).Select(i => (i / 8, i % 8))
+            .Concat([(8, 0)])
+            .Concat(new[] { 8, 9 }.SelectMany(row => Enumerable.Range(1, 6).Select(column => (row, column))));
+        Assert.Equal(matrix.Order(), places.Distinct().Order());
+
+        foreach (IGrouping<double, TvcKey> line in TvcKeyboardLayout.Keys.GroupBy(key => key.Y))
+        {
+            TvcKey[] keys = [.. line.OrderBy(key => key.X)];
+            Assert.All(keys.Zip(keys.Skip(1)), pair => Assert.True(pair.First.X + pair.First.Width <= pair.Second.X));
+            Assert.True(keys[0].X >= 0 && keys[^1].X + keys[^1].Width <= TvcKeyboardLayout.Width);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_keys_told_for_a_TVC_key_press_it(bool byPosition)
+    {
+        KeyboardMap map = byPosition ? KeyboardMap.Positions : KeyboardMap.Characters;
+        int count = 0;
+        foreach (TvcKey key in TvcKeyboardLayout.Keys)
+        {
+            foreach (HostKeyPress press in map.GetPresses(key.Row, key.Column))
+            {
+                _core.Keyboard.Reset();
+                bool isAltGr = press.Modifiers.HasFlag(HostKeyModifiers.Control | HostKeyModifiers.Alt);
+                Hold(HostKeyModifiers.Shift, HostKey.LeftShift);
+                if (!isAltGr)
+                {
+                    Hold(HostKeyModifiers.Control, HostKey.LeftCtrl);
+                    Hold(HostKeyModifiers.Alt, HostKey.LeftAlt);
+                }
+
+                HostKeyModifiers own = press.Key switch
+                {
+                    HostKey.LeftShift or HostKey.RightShift => HostKeyModifiers.Shift,
+                    HostKey.LeftCtrl or HostKey.RightCtrl => HostKeyModifiers.Control,
+                    HostKey.LeftAlt or HostKey.RightAlt => HostKeyModifiers.Alt,
+                    _ => None
+                };
+                Down(press.Key, press.Modifiers | own, map);
+
+                byte[] expected = new byte[PortableTvcKeyboard.KeyboardRowCount];
+                expected[key.Row] |= (byte)(1 << key.Column);
+                expected[6] |= (byte)(press.WithShift ? 0x08 : 0);
+                expected[7] |= (byte)((press.WithCtrl ? 0x10 : 0) | (press.WithAlt ? 0x01 : 0));
+                Assert.True(expected.SequenceEqual(_core.Keyboard.GetPressedSwitches()), $"{key.Legend}: {press}");
+                count++;
+
+                void Hold(HostKeyModifiers modifier, HostKey modifierKey)
+                {
+                    if (press.Modifiers.HasFlag(modifier))
+                    {
+                        Down(modifierKey, modifier, map);
+                    }
+                }
+            }
+        }
+
+        Assert.True(count > 100, $"{count}");
+    }
+
+    [Fact]
+    public void A_TVC_key_tells_its_keys_in_the_order_of_the_map()
+    {
+        Assert.Equal(
+            [
+                new HostKeyPress(HostKey.D3, None, false, false, false),
+                new HostKeyPress(HostKey.D3, HostKeyModifiers.Shift, true, false, false),
+                new HostKeyPress(HostKey.NumPad3, None, false, false, false),
+                new HostKeyPress(HostKey.Add, None, true, false, false)
+            ],
+            KeyboardMap.Characters.GetPresses(0, 1));
+        Assert.Equal(
+            [new HostKeyPress(HostKey.V, HostKeyModifiers.Control | HostKeyModifiers.Alt, false, false, false),
+                new HostKeyPress(HostKey.D7, HostKeyModifiers.Control | HostKeyModifiers.Alt, true, false, false)],
+            KeyboardMap.Characters.GetPresses(2, 5));
+        Assert.Empty(KeyboardMap.Characters.GetPresses(9, 4));
+    }
+
+    [Fact]
+    public void Pressed_switches_have_the_joysticks_but_not_the_keys_that_only_seem_pressed()
+    {
+        _core.Keyboard.SetJoystickProviders(() => 0xff & ~0x02, () => 0xff & ~0x08);
+        Down(HostKey.A);
+        Down(HostKey.D);
+        Down(HostKey.E); // the TVC reads Q too
+        byte[] expected = new byte[PortableTvcKeyboard.KeyboardRowCount];
+        (expected[2], expected[4], expected[8], expected[9]) = (0x02, 0x42, 0x02, 0x08);
+        Assert.Equal(expected, _core.Keyboard.GetPressedSwitches());
+    }
+
+    [Fact]
     public void Every_key_of_the_TVC_has_a_position()
     {
         var found = new HashSet<(int, int)>();

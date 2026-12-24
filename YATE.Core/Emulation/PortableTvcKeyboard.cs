@@ -57,6 +57,19 @@ public sealed class PortableTvcKeyboard : IHostKeyboardInput, IPortableTvcState
         Array.Clear(_pressed);
     }
 
+    /// <summary>
+    /// The closed switches of each row, 1 is pressed: keys and joysticks, without the ones that only seem to be pressed
+    /// because of others.
+    /// </summary>
+    public byte[] GetPressedSwitches()
+    {
+        byte[] rows = [.. _pressed];
+        rows[8] |= (byte)~(_joystick1Provider?.Invoke() ?? 0xff);
+        rows[9] |= (byte)~(_joystick2Provider?.Invoke() ?? 0xff);
+
+        return rows;
+    }
+
     public void KeyDown(HostKey key, HostKeyModifiers modifiers) => KeyDown(key, modifiers, KeyboardMap.Characters);
 
     public void KeyDown(HostKey key, HostKeyModifiers modifiers, KeyboardMap map)

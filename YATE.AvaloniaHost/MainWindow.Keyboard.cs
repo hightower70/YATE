@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using YATE.AvaloniaHost.Configuration;
+using YATE.AvaloniaHost.Dialogs;
 using YATE.AvaloniaHost.Platform;
 using YATE.AvaloniaHost.Views;
 using YATE.Core.Emulation;
@@ -21,6 +22,7 @@ public partial class MainWindow
     /// <summary>With the key of the map that each one pressed.</summary>
     private readonly Dictionary<(PhysicalKey, Key), HostKey> _keysDownInTvc = new();
 
+    private KeyboardWindow? _keyboardWindow;
     private KeyboardMap _keyMap = KeyboardMap.Characters;
     private string _keyMapId = KeyMapStore.CharactersId;
     private string _otherKeyMapId = KeyMapStore.PositionsId;
@@ -37,6 +39,7 @@ public partial class MainWindow
             ReleaseKeysInTvc();
             _keyMap = map;
             _keyMapId = id;
+            _keyboardWindow?.ShowMap(map, KeyMapStore.GetName(id));
             if (id != KeyMapStore.CharactersId)
             {
                 _otherKeyMapId = id;
@@ -82,6 +85,8 @@ public partial class MainWindow
             return;
         }
 
+        ShowKeyboardMenuItem.Icon = _keyboardWindow is null ? null : "●";
+
         KeyMapsMenuItem.Items.Clear();
         foreach (string id in _keyMaps.GetIds())
         {
@@ -107,6 +112,47 @@ public partial class MainWindow
         }
 
         await OpenFolderAsync(_keyMaps.Folder);
+    }
+
+    // --- Picture of the keyboard --------------------------------------------------------------------
+
+    private void OnShowKeyboardClick(object? sender, RoutedEventArgs e)
+    {
+        if (_keyboardWindow is null)
+        {
+            OpenKeyboardWindow();
+        }
+        else
+        {
+            _keyboardWindow.Close();
+        }
+    }
+
+    private void OpenKeyboardWindow()
+    {
+        var window = new KeyboardWindow(_windowPlacementSettings, GetPressedSwitches);
+        window.ShowMap(_keyMap, KeyMapStore.GetName(_keyMapId));
+        window.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            HandleShortcut(window, e);
+            if (!e.Handled)
+            {
+                HandleKeyForTvc(isDown: true, e, isFromKeyboardWindow: true);
+            }
+        }, RoutingStrategies.Tunnel);
+        window.AddHandler(KeyUpEvent, (_, e) => HandleKeyForTvc(isDown: false, e, isFromKeyboardWindow: true), RoutingStrategies.Tunnel);
+        window.Deactivated += (_, _) => ReleaseKeysInTvc();
+        window.Closed += (_, _) => _keyboardWindow = null;
+        _keyboardWindow = window;
+        window.Show(this);
+    }
+
+    private byte[] GetPressedSwitches()
+    {
+        lock (_coreLock)
+        {
+            return _tvcCore.Keyboard.GetPressedSwitches();
+        }
     }
 
     // --- Keys ---------------------------------------------------------------------------------------
@@ -136,7 +182,8 @@ public partial class MainWindow
         _keysDownInTvc.Clear();
     }
 
-    private void HandleKeyForTvc(bool isDown, KeyEventArgs e)
+    /// <param name="isFromKeyboardWindow">Its keys are for the TVC whatever is in front in the main window.</param>
+    private void HandleKeyForTvc(bool isDown, KeyEventArgs e, bool isFromKeyboardWindow = false)
     {
         // A key goes up as what it went down, even if a breakpoint has shown another window or Shift has changed the
         // meaning of the number pad meanwhile.
@@ -150,7 +197,8 @@ public partial class MainWindow
                 _keysDownInTvc[id] = hostKey;
             }
 
-            if (!IsTvcInFront() || IsKeyboardFocusInEditableControl() || e is { Key: Key.F4, KeyModifiers: KeyModifiers.Alt }) // closes the window
+            if (!isFromKeyboardWindow && (!IsTvcInFront() || IsKeyboardFocusInEditableControl()) ||
+                e is { Key: Key.F4, KeyModifiers: KeyModifiers.Alt }) // closes the window
             {
                 return;
             }

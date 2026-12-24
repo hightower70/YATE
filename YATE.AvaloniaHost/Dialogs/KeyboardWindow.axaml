@@ -1,0 +1,19 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="using:YATE.AvaloniaHost.Views"
+        x:Class="YATE.AvaloniaHost.Dialogs.KeyboardWindow"
+        MinWidth="480"
+        MinHeight="260"
+        ShowInTaskbar="False"
+        ShowActivated="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource YatePanelBackgroundBrush}"
+        Title="TVC Keyboard">
+    <Grid RowDefinitions="*,Auto" Margin="12" RowSpacing="8">
+        <views:KeyboardPicture x:Name="Picture" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+        <TextBlock x:Name="LayoutText"
+                   Grid.Row="1"
+                   TextWrapping="Wrap"
+                   Foreground="{DynamicResource YateStatusTextBrush}" />
+    </Grid>
+</Window>

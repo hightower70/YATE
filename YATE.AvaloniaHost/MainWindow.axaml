@@ -155,6 +155,8 @@
                                     <MenuItem Header="By character" />
                                 </MenuItem>
                                 <MenuItem Header="_Switch Typing / Games" c:Shortcuts.Command="Emulation.SwitchKeyboard" Click="OnSwitchKeyMapClick" />
+                                <MenuItem x:Name="ShowKeyboardMenuItem" Header="Show _Keyboard" c:Shortcuts.Command="Emulation.ShowKeyboard" Click="OnShowKeyboardClick"
+                                          ToolTip.Tip="The TVC's keyboard with the PC keys that press each key" />
                                 <MenuItem Header="_Own Layouts: Open the Folder" c:Shortcuts.Command="Emulation.KeyboardFolder" Click="OnKeyMapsFolderClick" />
                             </MenuItem>
                             <MenuItem Header="So_und">

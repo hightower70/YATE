@@ -3,6 +3,9 @@ using YATE.Core.Platform;
 
 namespace YATE.Core.Emulation;
 
+/// <summary>A key of the host with what is held with it, and what the TVC sees held then.</summary>
+public sealed record HostKeyPress(HostKey Key, HostKeyModifiers Modifiers, bool WithShift, bool WithCtrl, bool WithAlt);
+
 /// <summary>
 /// Which key of the TVC a key of the host presses, read from a text. The format is explained in
 /// Resources/PositionKeyMapping.txt.
@@ -12,7 +15,10 @@ public sealed class KeyboardMap
     /// <summary>Stands for a line that holds with all modifiers.</summary>
     private const HostKeyModifiers AnyModifiers = (HostKeyModifiers)(-1);
 
+    private const HostKeyModifiers AltGr = HostKeyModifiers.Control | HostKeyModifiers.Alt;
+
     private readonly Dictionary<(HostKey Key, HostKeyModifiers Modifiers), Entry> _entries = new();
+    private readonly List<(HostKey Key, HostKeyModifiers Modifiers, Entry Entry)> _lines = [];
 
     private KeyboardMap()
     {
@@ -35,6 +41,54 @@ public sealed class KeyboardMap
 
     internal Entry? Find(HostKey key, HostKeyModifiers modifiers) =>
         _entries.TryGetValue((key, modifiers), out Entry? entry) || _entries.TryGetValue((key, AnyModifiers), out entry) ? entry : null;
+
+    /// <summary>
+    /// The keys of the host that press a key of the TVC, in the order of the text, with Shift as well where the TVC then
+    /// sees its own.
+    /// </summary>
+    public IReadOnlyList<HostKeyPress> GetPresses(int row, int column)
+    {
+        var presses = new List<HostKeyPress>();
+        foreach ((HostKey key, HostKeyModifiers lineModifiers, Entry entry) in _lines.Where(line => line.Entry.Row == row && line.Entry.Column == column))
+        {
+            HostKeyModifiers own = key switch // held by the key itself
+            {
+                HostKey.LeftShift or HostKey.RightShift => HostKeyModifiers.Shift,
+                HostKey.LeftCtrl or HostKey.RightCtrl => HostKeyModifiers.Control,
+                HostKey.LeftAlt or HostKey.RightAlt => HostKeyModifiers.Alt,
+                _ => HostKeyModifiers.None
+            };
+            bool isAny = lineModifiers == AnyModifiers;
+            HostKeyModifiers modifiers = isAny ? HostKeyModifiers.None : lineModifiers & ~own;
+            Add(modifiers);
+            if (own == HostKeyModifiers.None && !modifiers.HasFlag(HostKeyModifiers.Shift) &&
+                (entry.Modifiers.HasFlag(KeyModifiers.KeepShift) || isAny && (entry.Modifiers & (KeyModifiers.AddShift | KeyModifiers.RemoveShift)) == 0))
+            {
+                Add(modifiers | HostKeyModifiers.Shift);
+            }
+
+            void Add(HostKeyModifiers held)
+            {
+                // Ctrl and Alt together are AltGr, which is there to find a character and not for the TVC.
+                HostKeyModifiers forTvc = held.HasFlag(AltGr) ? held & ~AltGr : held;
+                var press = new HostKeyPress(
+                    key,
+                    held,
+                    IsHeld(HostKeyModifiers.Shift, KeyModifiers.AddShift, KeyModifiers.RemoveShift),
+                    IsHeld(HostKeyModifiers.Control, KeyModifiers.AddCtrl, KeyModifiers.RemoveCtrl),
+                    IsHeld(HostKeyModifiers.Alt, KeyModifiers.AddAlt, KeyModifiers.RemoveAlt));
+                if (!presses.Contains(press))
+                {
+                    presses.Add(press);
+                }
+
+                bool IsHeld(HostKeyModifiers modifier, KeyModifiers add, KeyModifiers remove) =>
+                    (entry.Modifiers & add) != 0 || forTvc.HasFlag(modifier) && (entry.Modifiers & remove) == 0;
+            }
+        }
+
+        return presses;
+    }
 
     /// <exception cref="InvalidDataException">The message has the number of the wrong line.</exception>
     public static KeyboardMap Parse(string text)
@@ -105,6 +159,7 @@ public sealed class KeyboardMap
         }
 
         Add(hostModifiers);
+        _lines.Add((hostKey, hostModifiers, new Entry(row, column, modifiers)));
         if (isAny)
         {
             return;

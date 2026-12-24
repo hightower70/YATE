@@ -206,6 +206,11 @@ public partial class MainWindow : Window
             {
                 OnRunClick(null, new RoutedEventArgs());
             }
+
+            if (_windowPlacementSettings.LoadKeyboardWindowPlacement().Floating)
+            {
+                OpenKeyboardWindow();
+            }
         };
     }
 
