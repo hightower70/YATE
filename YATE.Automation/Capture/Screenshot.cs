@@ -30,7 +30,8 @@ public sealed class Screenshot
 
     /// <summary>
     /// Between two frames this is the last frame as the raster drew it. In the middle of a frame, as after a
-    /// breakpoint, it is what the video memory shows now.
+    /// breakpoint, it is what the video memory shows now, each line in the mode and colours the beam gave it: this
+    /// frame's above the beam, the last frame's below it.
     /// </summary>
     public static Screenshot Take(PortableTvcCore core)
     {

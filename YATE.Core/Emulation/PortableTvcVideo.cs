@@ -111,6 +111,16 @@ public sealed class PortableTvcVideo : IPortableTvcState
     private int _interruptMarkerCount;
     private TvcInterruptMarkerMode _interruptMarkerMode = TvcInterruptMarkerMode.LeftArrow;
 
+    // Where in the frame the mode, the palette and the border changed, so a picture drawn in the middle of a frame
+    // (RenderStill) has the colours of every line: this frame's changes above the beam, the last frame's below it.
+    private const int MaxColourChanges = 256;
+    private ColourChange[] _colourChanges = new ColourChange[MaxColourChanges];
+    private ColourChange[] _lastFrameColourChanges = new ColourChange[MaxColourChanges];
+    private int _colourChangeCount;
+    private int _lastFrameColourChangeCount;
+    private ColourChange _frameStartColours;
+    private bool _frameStartColoursKnown;
+
     public PortableTvcVideo(PortableTvcMemory memory, PortableTvcPorts ports, PortableTvcInterrupt interrupt, Func<ulong> getWriteTime)
     {
         _memory = memory;
@@ -169,6 +179,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         _renderNextFrame = false;
         _frameRenderStarted = false;
         _finalValid = false;
+        ForgetColourChanges();
     }
 
     /// <summary>
@@ -203,13 +214,18 @@ public sealed class PortableTvcVideo : IPortableTvcState
     }
 
     /// <summary>
-    /// Draws the whole screen from the current video memory and registers into a separate buffer. The raster
-    /// position, the interrupts and the frame being drawn are not touched.
+    /// Draws the whole screen from the current video memory and 6845 registers into a separate buffer. The raster
+    /// position, the interrupts and the frame being drawn are not touched. Each line gets the mode, palette and border
+    /// it had: in the middle of a frame those of this frame above the beam and of the last frame below it.
     /// </summary>
     public HostVideoFrame RenderStill()
     {
         int[] framePixels = _framePixels;
         var state = (_line, _scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount);
+        ColourChange colours = CurrentColours(0, 0);
+        List<ColourChange> changes = CollectFrameColours(out ColourChange startColours);
+        SetColours(startColours);
+        int next = 0;
         int[] markers = (int[])_interruptMarkerScanlines.Clone();
         if (_videoRegistersDirty)
         {
@@ -224,6 +240,12 @@ public sealed class PortableTvcVideo : IPortableTvcState
         for (_scanlineIndex = ScanlineVSyncBackPorch - 1; _scanlineIndex < _cachedTotalVerticalLines; _scanlineIndex++)
         {
             StartLine();
+            while (next < changes.Count && changes[next].Scanline <= _scanlineIndex)
+            {
+                DrawTo(changes[next].Scanline < _scanlineIndex ? 0 : changes[next].Character);
+                SetColours(changes[next++]);
+            }
+
             DrawTo(LineCharacters);
             if (FindCursor() >= 0)
             {
@@ -237,6 +259,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
             BlitOverlay(_overlaySource, _stillPixels);
         }
 
+        SetColours(colours);
         _framePixels = framePixels;
         (_line, _scanlineIndex, _ra, _ma, _renderThisFrame, _renderingEnabled, _interruptMarkerCount) = state;
         markers.CopyTo(_interruptMarkerScanlines, 0);
@@ -273,6 +296,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
             }
 
             RebuildRendererCache();
+            ForgetColourChanges();
         }
     }
 
@@ -387,6 +411,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
             BeforeChange();
             _borderColorPort = data;
             UpdateBorderColor();
+            RecordColourChange();
         }
     }
 
@@ -397,6 +422,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
         {
             BeforeChange();
             _graphicsModePort = mode;
+            RecordColourChange();
         }
     }
 
@@ -433,6 +459,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
             BeforeChange();
             _palettePorts[index] = data;
             UpdatePalette();
+            RecordColourChange();
         }
     }
 
@@ -528,6 +555,7 @@ public sealed class PortableTvcVideo : IPortableTvcState
 
         _renderThisFrame = false;
         _frameRenderStarted = false;
+        StartColourFrame();
     }
 
     public HostVideoFrame GetCompletedFrame()
@@ -1147,6 +1175,123 @@ public sealed class PortableTvcVideo : IPortableTvcState
         public int FirstPixel;
         public int PictureCharacters; // 0 in the upper and lower border
         public int Beam;              // the characters drawn so far
+    }
+
+    /// <summary>The colours from a place in the frame on: scanline index and character, and the ports' values.</summary>
+    private struct ColourChange
+    {
+        public int Scanline;
+        public int Character;
+        public byte Mode;
+        public byte Border;
+        public uint Palette;          // ports 60h to 63h, 60h lowest
+
+        public readonly int Position => Scanline * (LineCharacters + 1) + Character;
+    }
+
+    private ColourChange CurrentColours(int scanline, int character) => new()
+    {
+        Scanline = scanline,
+        Character = character,
+        Mode = _graphicsModePort,
+        Border = _borderColorPort,
+        Palette = (uint)(_palettePorts[0] | _palettePorts[1] << 8 | _palettePorts[2] << 16 | _palettePorts[3] << 24)
+    };
+
+    private void SetColours(in ColourChange colours)
+    {
+        _graphicsModePort = colours.Mode;
+        _borderColorPort = colours.Border;
+        for (int i = 0; i < PaletteColorCount; i++)
+        {
+            _palettePorts[i] = (byte)(colours.Palette >> (8 * i));
+        }
+
+        UpdateBorderColor();
+        UpdatePalette();
+    }
+
+    /// <summary>Where the beam is now: the scanline index of the line it draws (or the next one) and the character.</summary>
+    private (int Scanline, int Character) GetBeamPosition()
+    {
+        if (!_isLineActive)
+        {
+            return (_scanlineIndex, 0);
+        }
+
+        int scanline = (_scanlineIndex == 0 ? _cachedTotalVerticalLines : _scanlineIndex) - 1;
+
+        return (scanline, GetCharactersAt(_getWriteTime()));
+    }
+
+    /// <summary>After a port changed the mode, the palette or the border.</summary>
+    private void RecordColourChange()
+    {
+        if (_colourChangeCount < MaxColourChanges)
+        {
+            (int scanline, int character) = GetBeamPosition();
+            _colourChanges[_colourChangeCount++] = CurrentColours(scanline, character);
+        }
+    }
+
+    /// <summary>The frame has ended: its changes are what the next one will probably do.</summary>
+    private void StartColourFrame()
+    {
+        (_colourChanges, _lastFrameColourChanges) = (_lastFrameColourChanges, _colourChanges);
+        _lastFrameColourChangeCount = _colourChangeCount;
+        _colourChangeCount = 0;
+        _frameStartColours = CurrentColours(0, 0);
+        _frameStartColoursKnown = true;
+    }
+
+    private void ForgetColourChanges()
+    {
+        _colourChangeCount = 0;
+        _lastFrameColourChangeCount = 0;
+        _frameStartColoursKnown = false;
+    }
+
+    /// <summary>
+    /// The colour changes of a whole frame as far as they are known, in order: this frame's so far, then the last frame's
+    /// below the beam. Their state at the start in <paramref name="start"/>; empty if nothing is known.
+    /// </summary>
+    private List<ColourChange> CollectFrameColours(out ColourChange start)
+    {
+        var changes = new List<ColourChange>();
+        if (!_frameStartColoursKnown)
+        {
+            start = CurrentColours(0, 0);
+
+            return changes;
+        }
+
+        start = _frameStartColours;
+        (int scanline, int character) = GetBeamPosition();
+        int now = new ColourChange { Scanline = scanline, Character = character }.Position;
+        for (int i = 0; i < _colourChangeCount; i++)
+        {
+            changes.Add(_colourChanges[i]);
+        }
+
+        // The last frame's later changes, each from the colours they set then on; what this frame has changed since the
+        // last change before the beam stays (the colours now).
+        bool first = true;
+        for (int i = 0; i < _lastFrameColourChangeCount; i++)
+        {
+            ColourChange change = _lastFrameColourChanges[i];
+            if (change.Position > now || change.Position == now && _colourChangeCount == 0 && now == 0)
+            {
+                if (first)
+                {
+                    changes.Add(CurrentColours(scanline, character));
+                    first = false;
+                }
+
+                changes.Add(change);
+            }
+        }
+
+        return changes;
     }
 }
 

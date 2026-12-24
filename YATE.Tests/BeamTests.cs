@@ -203,6 +203,43 @@ public sealed class BeamTests
         Assert.Equal(core.RenderFrame().Int32Pixels.ToArray(), Picture(core));
     }
 
+    /// <summary>
+    /// A picture in the middle of a frame keeps the mode of every line: this frame's above the beam, the last frame's
+    /// below it. A program that splits the screen every frame looks the same at any instant.
+    /// </summary>
+    [Fact]
+    public void A_picture_in_the_middle_of_a_frame_keeps_the_mode_of_every_line()
+    {
+        PortableTvcCore core = CreateCore();
+        for (int i = 0; i < 0x3c00; i++)
+        {
+            core.Memory.Write((ushort)(Video + i), (byte)(i * 7));
+        }
+
+        core.Memory.Load([0x3e, 0x02, 0xd3, 0x06], Program + (100 * LineTStates + 132) / 4); // 16 colours from line 101 (in the border)
+        core.Memory.Load([0xaf, 0xd3, 0x06], Program + (200 * LineTStates + 132) / 4); // 2 colours from line 201
+        for (int frame = 0; frame < 3; frame++)
+        {
+            core.Cpu.Registers.PC = Program;
+            core.RunFrame();
+        }
+
+        int[] frameDrawn = Picture(core);
+        core.Cpu.Registers.PC = Program;
+        for (int step = 0; step < 150 * LineTStates / 4; step++)
+        {
+            core.StepInstruction(); // to line 150, in 16 colours
+        }
+
+        Assert.False(core.IsFrameBoundary);
+        AssertSamePicture(frameDrawn, core.RenderFrame().Int32Pixels.ToArray());
+
+        core.RunFrame();
+        core.StepInstruction(); // just after the end of the frame
+        Assert.False(core.IsFrameBoundary);
+        AssertSamePicture(frameDrawn, core.RenderFrame().Int32Pixels.ToArray());
+    }
+
     /// <summary>A state has no pixels and no place in the line, but the program must go on in the same way.</summary>
     [Fact]
     public void A_state_can_be_saved_in_the_middle_of_a_line()
@@ -270,6 +307,12 @@ public sealed class BeamTests
     {
         core.Ports.Write(0x70, register);
         core.Ports.Write(0x71, value);
+    }
+
+    private static void AssertSamePicture(int[] expected, int[] actual)
+    {
+        int at = Enumerable.Range(0, expected.Length).FirstOrDefault(i => expected[i] != actual[i], -1);
+        Assert.True(at < 0, $"first difference at row {at / Width}, x {at % Width}");
     }
 
     private static int[] Picture(PortableTvcCore core) => core.Video.GetCompletedFrame().Int32Pixels.ToArray();
