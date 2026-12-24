@@ -322,8 +322,17 @@ public sealed class StateTests
         EmulatorSession session = BootedSession(PortableTvcRomVersion.Basic22);
         session.RunFrames(60 * 50);
         string now = Values(session.Core);
-        using var cancellation = new CancellationTokenSource(100);
+        // Given up after 0.1 s by a thread of its own: a timer of the thread pool can come too late, after the whole run
+        // back, when the test suite keeps the pool busy.
+        using var cancellation = new CancellationTokenSource();
+        var giveUp = new Thread(() =>
+        {
+            Thread.Sleep(100);
+            cancellation.Cancel();
+        });
+        giveUp.Start();
         Assert.Throws<OperationCanceledException>(() => session.RunBack(cancellation.Token));
+        giveUp.Join();
         Assert.Equal(now, Values(session.Core));
 
         Stopwatch time = Stopwatch.StartNew();

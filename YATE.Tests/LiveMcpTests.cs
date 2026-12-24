@@ -198,15 +198,21 @@ public sealed class LiveMcpTests : IAsyncLifetime
     [InlineData(WithoutSessions)]
     public async Task CancellingACallStopsTheMachine(string protocol)
     {
+        const int frames = 30000; // the longest run: it must not end by itself while the test waits
         await using McpClient client = await Connect(protocol);
         using var cancellation = new CancellationTokenSource();
-        Task run = client.CallToolAsync("run", new Dictionary<string, object?> { ["frames"] = 3000 }, cancellationToken: cancellation.Token).AsTask();
-        await WaitFor(() => _session.IsRunning);
+        ulong start = _session.Core.Diagnostics.TotalFrames;
+        Task run = client.CallToolAsync("run", new Dictionary<string, object?> { ["frames"] = frames }, cancellationToken: cancellation.Token).AsTask();
+        await WaitFor(() => _session.IsRunning, seconds: 30);
 
         await cancellation.CancelAsync();
 
+        // The client only closes the connection; the server notices when a keep-alive cannot be written, which takes
+        // two of them (4 s) on a quiet machine. With the whole test suite running, the thread pool can be so busy that
+        // this takes many times longer, so there is time; that the run was given up shows in the frames it ran.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run);
-        await WaitFor(() => !_session.IsRunning, seconds: 10); // the server notices at its next sign of life
+        await WaitFor(() => !_session.IsRunning, seconds: 60);
+        Assert.True(_session.Core.Diagnostics.TotalFrames - start < frames / 2, "The run was not given up.");
     }
 
     [Fact]

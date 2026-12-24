@@ -171,10 +171,19 @@ public sealed class SDDualTests : IDisposable
         PowerOn(Rom, new SdSocketSettings(SdCardMode.Folder, folder, false));
         Type("LOAD \"PROG\"");
         WriteProgram(Path.Combine(folder, "LATER.CAS"), "10 PRINT 777\n");
-        Thread.Sleep(300); // Windows tells about it a little later
-        _machine.Session.RunFrames(150);
-        Type("LOAD \"LATER\"", "RUN");
-        Assert.Contains(" 777", _machine.ReadTextScreen());
+
+        // Windows tells about it a little later, on a busy machine up to seconds later: until then the card has not
+        // been built again and the file is not found.
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        do
+        {
+            Thread.Sleep(200);
+            _machine.Session.RunFrames(150);
+            Type("CLS", "LOAD \"LATER\"", "RUN");
+        }
+        while (!_machine.ReadTextScreen().Any(row => row.Contains(" 777")) && time.Elapsed.TotalSeconds < 20);
+
+        Assert.Contains(_machine.ReadTextScreen(), row => row.Contains(" 777"));
     }
 
     // --- The hardware ---
