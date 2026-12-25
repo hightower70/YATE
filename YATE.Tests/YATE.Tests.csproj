@@ -19,6 +19,7 @@
     <ProjectReference Include="..\YATE.Expansion.HBE\YATE.Expansion.HBE.csproj" />
     <ProjectReference Include="..\YATE.Expansion.HBF\YATE.Expansion.HBF.csproj" />
     <ProjectReference Include="..\YATE.Expansion.HBS\YATE.Expansion.HBS.csproj" />
+    <ProjectReference Include="..\YATE.Expansion.HBU\YATE.Expansion.HBU.csproj" />
     <ProjectReference Include="..\YATE.Expansion.KiloCart\YATE.Expansion.KiloCart.csproj" />
     <ProjectReference Include="..\YATE.Expansion.MegaCart\YATE.Expansion.MegaCart.csproj" />
     <ProjectReference Include="..\YATE.Expansion.MultiCart\YATE.Expansion.MultiCart.csproj" />

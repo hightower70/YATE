@@ -8,6 +8,7 @@ using YATE.Expansion.GameCard;
 using YATE.Expansion.HBE;
 using YATE.Expansion.HBF;
 using YATE.Expansion.HBS;
+using YATE.Expansion.HBU;
 using YATE.Expansion.NanoSD;
 using YATE.Expansion.SAA1099;
 using YATE.Expansion.SDCart;
@@ -37,7 +38,7 @@ public sealed class CardStateTests
     private const int SdCartStart = 0xf800;
 
     public static TheoryData<string> Cards => new(
-        "SAA1099", "SoundQuartet", "SoundMagic", "GameCard", "GameCard with mice", "HBE", "HBF", "HBS",
+        "SAA1099", "SoundQuartet", "SoundMagic", "GameCard", "GameCard with mice", "HBE", "HBF", "HBS", "HBU",
         "SDCart", "SDCart directory", "SDDual", "SID", "2dfx", "NanoSD", "TVC256k", "TVC256k with mouse", "TVC256k files", "TVC256k disk image");
 
     [Theory]
@@ -345,6 +346,11 @@ public sealed class CardStateTests
                 program.Out(8, 0x10).WriteRound(0xd123).Read(0xd123, 1).Read(0xc000, 8);
                 break;
 
+            case "HBU":
+                program.Out(3, 0x8a, 0x01).Loop();
+                program.OutRound(0).In(0).Out(3, 0x03, 0x00).In(2).Out(3, 0x01, 0x02).In(2).In(1).In(4).In(8);
+                break;
+
             case "HBS":
                 program.Out(1, 0x4e, 0x27).Loop().In(1).In(0, 40).In(1).Wait(5);
                 break;
@@ -559,6 +565,10 @@ public sealed class CardStateTests
                     Assert.NotEqual(FolderFiles.CreateDisk(), disk);
                     break;
 
+                case "HBU":
+                    Assert.Equal([0xe2, 0xe1, 0x00, 0xff, 0xff], results[1..6]);
+                    break;
+
                 case "HBS":
                     Assert.Contains(results[..32], value => value is not 0 and not 0xff);
                     break;
@@ -649,6 +659,9 @@ public sealed class CardStateTests
                     settings.Drive1Settings.DiskImageFile = Files["disk.img"];
 
                     return new HbfExpansion(Slot, settings, Files);
+
+                case "HBU":
+                    return new HbuExpansion(Slot);
 
                 case "HBS":
                     return new HbsExpansion(Slot, HbsOperationMode.MousePort, HbsMouseProtocol.Microsoft, "", 1, 1);

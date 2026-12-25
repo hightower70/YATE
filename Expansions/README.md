@@ -15,6 +15,7 @@ Current Avalonia expansion projects:
 - `YATE.Expansion.HBE`
 - `YATE.Expansion.HBF`
 - `YATE.Expansion.HBM`
+- `YATE.Expansion.HBU`
 - `YATE.Expansion.KiloCart`
 - `YATE.Expansion.MegaCart`
 - `YATE.Expansion.MultiCart`

@@ -32,6 +32,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `SavedGameTests` | Named saves of each game, any name as a file name, the volume |
 | `CardStateTests` | The same for every expansion card, with its files, disks, mice and joysticks |
 | `CardHardwareTests` | Cards as a program sees the real ones: disk sectors, gamepads, YM3812, SID, long names on the NanoSD, flash memory |
+| `HbuTests` | The parallel interface card after its manual: directions, inverted lines, the handshake, open inputs, each pin in the pane |
 | `CardFileTests` | File names that lead out of a card's folder, and damaged data |
 | `Tvc256kTests` | The TVC256k++ card as in its firmware v0.25: files, drawing, calculations, registers, the overlay line by line, resets |
 | `SDDualTests` | The SD Dual cartridge with card images and with folders, and the folder as a FAT16 card; new empty card images and cards saved as images |

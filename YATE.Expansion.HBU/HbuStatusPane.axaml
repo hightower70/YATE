@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:YATE.Expansion.HBU"
+             x:DataType="local:HbuStatusPaneViewModel"
+             x:Class="YATE.Expansion.HBU.HbuStatusPane">
+    <UserControl.Styles>
+        <Style Selector="Border.pin">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Padding" Value="0,3" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource YateSeparatorBorderBrush}" />
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.pin.high">
+            <Setter Property="Background" Value="#FFB030" />
+        </Style>
+        <Style Selector="Border.pin TextBlock">
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource YatePrimaryTextBrush}" />
+        </Style>
+        <Style Selector="Border.pin.high TextBlock">
+            <Setter Property="Foreground" Value="#202020" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" Spacing="8" MaxWidth="520" HorizontalAlignment="Left">
+            <TextBlock Text="{Binding State}" TextWrapping="Wrap" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+            <TextBlock Text="{Binding Mode}" TextWrapping="Wrap" Foreground="{DynamicResource YatePrimaryTextBrush}" />
+            <TextBlock Text="{Binding Ports}" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource YateRegisterHexBrush}" />
+            <TextBlock Text="The pins of the connector: name, level and number"
+                       TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" />
+            <ItemsControl ItemsSource="{Binding Groups}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="local:HbuPinGroup">
+                        <StackPanel Spacing="3" Margin="0,0,0,8">
+                            <TextBlock Text="{Binding Title}" Foreground="{DynamicResource YateRegisterNameBrush}" />
+                            <ItemsControl ItemsSource="{Binding Pins}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel ItemSpacing="3" LineSpacing="3" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="local:HbuPin">
+                                        <Border Classes="pin" Classes.high="{Binding IsHigh}" ToolTip.Tip="{Binding Tip}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="11" />
+                                                <TextBlock Text="{Binding Level}" FontSize="15" FontWeight="SemiBold" />
+                                                <TextBlock Text="{Binding Number}" FontSize="9" Opacity="0.85" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>
