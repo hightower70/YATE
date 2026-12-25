@@ -20,6 +20,7 @@ class Program
 
         try
         {
+            Configuration.AvaloniaSettingsPathProvider.Choose(args);
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         catch (Exception ex)

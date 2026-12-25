@@ -43,6 +43,8 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsSerialPortMode));
                 OnPropertyChanged(nameof(IsMousePortMode));
                 OnPropertyChanged(nameof(IsTcpLine));
+                OnPropertyChanged(nameof(IsListenLine));
+                OnPropertyChanged(nameof(IsConnectLine));
                 OnPropertyChanged(nameof(IsSerialPortLine));
             }
         }
@@ -126,8 +128,8 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
     [
         new(SerialPeerKind.Unplugged, "Nothing (unplugged)"),
         new(SerialPeerKind.Host, "YATE: send files and text, capture what the TVC sends"),
-        new(SerialPeerKind.Listen, "A program that connects to a TCP port"),
-        new(SerialPeerKind.Connect, "A program that waits on a TCP port"),
+        new(SerialPeerKind.Listen, "TCP: wait for a client"),
+        new(SerialPeerKind.Connect, "TCP: connect to server"),
         new(SerialPeerKind.SerialPort, "A serial port of this computer")
     ];
 
@@ -141,6 +143,8 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
                 _selectedLine = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsTcpLine));
+                OnPropertyChanged(nameof(IsListenLine));
+                OnPropertyChanged(nameof(IsConnectLine));
                 OnPropertyChanged(nameof(IsSerialPortLine));
             }
         }
@@ -174,6 +178,19 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
     }
 
     public bool IsTcpLine => IsSerialPortMode && SelectedLine.Kind is SerialPeerKind.Listen or SerialPeerKind.Connect;
+    public bool IsListenLine => IsSerialPortMode && SelectedLine.Kind == SerialPeerKind.Listen;
+    public bool IsConnectLine => IsSerialPortMode && SelectedLine.Kind == SerialPeerKind.Connect;
+
+    /// <summary>The computer to connect to.</summary>
+    public string? Host { get; set; } = SerialLine.ThisComputer;
+
+    /// <summary>Other computers can connect when YATE waits for a client.</summary>
+    public bool AllowsNetwork { get; set; }
+
+    public string Addresses { get; } = SerialLine.GetAddresses() is { Count: > 0 } addresses
+        ? "This computer's address: " + string.Join(", ", addresses)
+        : "This computer is not on a network now.";
+
     public bool IsSerialPortLine => IsSerialPortMode && SelectedLine.Kind == SerialPeerKind.SerialPort;
     public bool IsSerialPortMode => Mode == HbsOperationMode.SerialPort;
     public bool IsMousePortMode => Mode == HbsOperationMode.MousePort;
@@ -243,6 +260,16 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
             viewModel.RtsFlow = flow;
         }
 
+        if (settings.TryGetValue(HbsExpansion.HostSettingName, out string? host) && !string.IsNullOrWhiteSpace(host))
+        {
+            viewModel.Host = host;
+        }
+
+        if (settings.TryGetValue(HbsExpansion.AllowsNetworkSettingName, out string? networkValue) && bool.TryParse(networkValue, out bool allowsNetwork))
+        {
+            viewModel.AllowsNetwork = allowsNetwork;
+        }
+
         return viewModel;
     }
 
@@ -257,6 +284,8 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
         settings[HbsExpansion.LineSettingName] = SelectedLine.Kind.ToString();
         settings[HbsExpansion.TcpPortSettingName] = TcpPort.ToString();
         settings[HbsExpansion.RtsFlowSettingName] = RtsFlow.ToString();
+        settings[HbsExpansion.HostSettingName] = string.IsNullOrWhiteSpace(Host) ? SerialLine.ThisComputer : Host.Trim();
+        settings[HbsExpansion.AllowsNetworkSettingName] = AllowsNetwork.ToString();
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;

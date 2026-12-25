@@ -48,7 +48,7 @@ public sealed class Mux8Expansion : IPortableTvcExpansion, IPortableTvcState
 
     public void Install(PortableTvcCore core)
     {
-        // Together, as a program that does not answer takes seconds.
+        // Together, as a serial port can take seconds.
         Task.WaitAll([.. Enumerable.Range(0, LineCount).Select(i => Task.Run(() => SetUpLine(i)))]);
         for (int i = 0; i < LineCount; i++)
         {
@@ -92,7 +92,7 @@ public sealed class Mux8Expansion : IPortableTvcExpansion, IPortableTvcState
         _errors[index] = null;
         try
         {
-            line.SetPeer(settings.Peer, settings.TcpPort, settings.SerialPortName);
+            line.SetPeer(settings.Peer, settings.TcpPort, settings.SerialPortName, settings.Host, settings.AllowsNetwork);
         }
         catch (SocketException exception)
         {
@@ -109,12 +109,17 @@ public sealed class Mux8Expansion : IPortableTvcExpansion, IPortableTvcState
 
 /// <summary>What is at the far end of a line.</summary>
 /// <param name="RtsFlow">The other end sends only while the TVC receives from this line, and the TVC is told when it cannot take data.</param>
-public sealed record Mux8LineSettings(SerialPeerKind Peer, int TcpPort, string SerialPortName = "", bool RtsFlow = true)
+/// <param name="Host">The computer to connect to.</param>
+/// <param name="AllowsNetwork">Other computers can connect. All lines of the card share it.</param>
+public sealed record Mux8LineSettings(SerialPeerKind Peer, int TcpPort, string SerialPortName = "", bool RtsFlow = true,
+    string Host = SerialLine.ThisComputer, bool AllowsNetwork = false)
 {
     private const string PeerName = "Line";
     private const string TcpPortName = "TcpPort";
     private const string SerialPortSettingName = "SerialPort";
     private const string RtsFlowName = "RtsFlow";
+    private const string HostName = "Host";
+    private const string AllowsNetworkName = "AllowsNetwork";
 
     public static Mux8LineSettings GetDefault(int index) => new(SerialPeerKind.Unplugged, SerialLine.DefaultPort + index);
 
@@ -141,6 +146,16 @@ public sealed record Mux8LineSettings(SerialPeerKind Peer, int TcpPort, string S
             line = line with { RtsFlow = rtsFlow };
         }
 
+        if (settings.TryGetValue(HostName + index, out string? host) && !string.IsNullOrWhiteSpace(host))
+        {
+            line = line with { Host = host };
+        }
+
+        if (settings.TryGetValue(AllowsNetworkName, out string? networkText) && bool.TryParse(networkText, out bool allowsNetwork))
+        {
+            line = line with { AllowsNetwork = allowsNetwork };
+        }
+
         return line;
     }
 
@@ -150,5 +165,7 @@ public sealed record Mux8LineSettings(SerialPeerKind Peer, int TcpPort, string S
         settings[TcpPortName + index] = TcpPort.ToString();
         settings[SerialPortSettingName + index] = SerialPortName;
         settings[RtsFlowName + index] = RtsFlow.ToString();
+        settings[HostName + index] = Host;
+        settings[AllowsNetworkName] = AllowsNetwork.ToString();
     }
 }

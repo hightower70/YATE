@@ -129,6 +129,11 @@ public partial class MainWindow : Window
         ConfigureJoysticks();
 
         InitializeComponent();
+        if (AvaloniaSettingsPathProvider.ChosenFile is { } settingsFile)
+        {
+            Title += " - " + Path.GetFileNameWithoutExtension(settingsFile); // to tell two windows apart
+        }
+
         LoadWindowPlacement();
         _displayPane = new DisplayPaneViewModel();
         _displayPane.MouseInput += OnDisplayMouseInput;
@@ -200,8 +205,15 @@ public partial class MainWindow : Window
         InitializeEverydayControls();
         LoadKeyMap();
         LoadShortcuts();
-        Opened += (_, _) =>
+        Opened += async (_, _) =>
         {
+            if (AvaloniaSettingsPathProvider.ChosenFileError is { } error
+                && !await new ConfirmationDialog("Settings file", error, "Use the usual settings", "Quit").ShowDialog<bool>(this))
+            {
+                Close();
+                return;
+            }
+
             if (!_isRunning)
             {
                 OnRunClick(null, new RoutedEventArgs());

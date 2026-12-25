@@ -36,7 +36,7 @@
                               DisplayMemberBinding="{Binding Name}"
                               IsEnabled="{Binding IsSerialPortMode}" />
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="TCP port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding !IsSerialPortLine}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="TCP:" VerticalAlignment="Top" Margin="0,7,0,0" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsTcpLine}" />
                     <TextBlock Grid.Row="3" Grid.Column="0" Text="Serial port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsSerialPortLine}" />
                     <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" IsVisible="{Binding IsSerialPortLine}">
                         <ComboBox Width="180" ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SelectedSerialPort, Mode=TwoWay}"
@@ -44,11 +44,20 @@
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
                                    Text="It takes over the speed and format the TVC sets. With RTS below, CTS and DSR also tell when the other end can take data; turn it off for a cable with only the data wires." />
                     </StackPanel>
-                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSerialPortLine}">
-                        <NumericUpDown Width="130" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
-                                       Value="{Binding TcpPort, Mode=TwoWay}" IsEnabled="{Binding IsTcpLine}" />
-                        <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
-                                   Text="On 127.0.0.1: only programs on this computer can connect, and they need no password." />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" IsVisible="{Binding IsTcpLine}">
+                        <Grid ColumnDefinitions="*,Auto,80" ColumnSpacing="8">
+                            <TextBox PlaceholderText="Name or IP address" Text="{Binding Host, Mode=TwoWay}" IsVisible="{Binding IsConnectLine}"
+                                     ToolTip.Tip="The name or IP address of the computer to connect to; 127.0.0.1 is this one" />
+                            <CheckBox Content="Other computers can connect" IsChecked="{Binding AllowsNetwork, Mode=TwoWay}" IsVisible="{Binding IsListenLine}" />
+                            <TextBlock Grid.Column="1" Text="Port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                            <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                           Value="{Binding TcpPort, Mode=TwoWay}" />
+                        </Grid>
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsConnectLine}"
+                                   Text="The computer where another YATE or program waits; 127.0.0.1 is this one. YATE goes on trying until it is there." />
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsListenLine}" Text="{Binding Addresses}" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsListenLine}"
+                                   Text="Let others connect only on a network you trust: there is no password, and nothing is encrypted. The firewall may ask to let YATE through." />
                     </StackPanel>
 
                     <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsEnabled="{Binding IsSerialPortMode}"

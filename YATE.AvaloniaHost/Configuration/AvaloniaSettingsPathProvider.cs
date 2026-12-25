@@ -11,8 +11,32 @@ internal static class AvaloniaSettingsPathProvider
     private const string ApplicationName = "YATE";
     private const string SettingsFileValueName = "SettingsFile";
 
+    /// <summary>The file of the <c>--config</c> option, or null.</summary>
+    public static string? ChosenFile { get; private set; }
+
+    /// <summary>Why the file of the option could not be used, or null.</summary>
+    public static string? ChosenFileError { get; private set; }
+
+    /// <summary>Call it once, before the settings are used.</summary>
+    public static void Choose(string[] args)
+    {
+        try
+        {
+            ChosenFile = SettingsFileOption.GetFile(args, GetConfigFileName());
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            ChosenFileError = exception.Message;
+        }
+    }
+
     public static string GetConfigFileName()
     {
+        if (ChosenFile is not null)
+        {
+            return ChosenFile;
+        }
+
         if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
         {
             string? registryPath = GetWindowsRegistryConfigFileName();

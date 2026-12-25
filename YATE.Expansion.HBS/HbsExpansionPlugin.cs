@@ -72,7 +72,11 @@ public sealed class HbsExpansionPlugin : IAvaloniaTvcExpansionPlugin
 
         bool rtsFlow = !settings.TryGetValue(HbsExpansion.RtsFlowSettingName, out string? flowValue) || !bool.TryParse(flowValue, out bool parsedFlow) || parsedFlow;
 
-        return new HbsExpansion(slotIndex, mode, mouseProtocol, serialPortName, mouseSensitivityDivisorX, mouseSensitivityDivisorY, peer, tcpPort, rtsFlow);
+        settings.TryGetValue(HbsExpansion.HostSettingName, out string? host);
+        bool allowsNetwork = settings.TryGetValue(HbsExpansion.AllowsNetworkSettingName, out string? networkValue) && bool.TryParse(networkValue, out bool parsedNetwork) && parsedNetwork;
+
+        return new HbsExpansion(slotIndex, mode, mouseProtocol, serialPortName, mouseSensitivityDivisorX, mouseSensitivityDivisorY, peer, tcpPort, rtsFlow,
+            host: host ?? SerialLine.ThisComputer, allowsNetwork: allowsNetwork);
     }
 
     public IEnumerable<AvaloniaSetupPageInfo> GetSetupPages()

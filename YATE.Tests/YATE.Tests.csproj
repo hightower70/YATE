@@ -36,6 +36,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="..\YATE.AvaloniaHost\Configuration\SettingsFileOption.cs" Link="SettingsFileOption.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Commands\ShortcutMap.cs" Link="ShortcutMap.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureRenderer.cs" Link="PictureRenderer.cs" />
     <Compile Include="..\YATE.AvaloniaHost\Platform\PictureSettings.cs" Link="PictureSettings.cs" />

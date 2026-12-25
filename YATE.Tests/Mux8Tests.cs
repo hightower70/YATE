@@ -300,10 +300,12 @@ public sealed class Mux8Tests : IDisposable
         page.Lines[7].Peer = page.Lines[7].Peers.First(peer => peer.Kind == SerialPeerKind.SerialPort);
         page.Lines[7].SerialPortName = "COM3";
         page.Lines[7].RtsFlow = false;
+        page.Lines[7].Host = "tvc2";
+        page.AllowsNetwork = true;
         page.Save(settings);
 
-        Assert.Equal(new Mux8LineSettings(SerialPeerKind.SerialPort, SerialLine.DefaultPort + 7, "COM3", false), Mux8LineSettings.Read(settings, 7));
-        Assert.Equal(Mux8LineSettings.GetDefault(0), Mux8LineSettings.Read(settings, 0));
+        Assert.Equal(new Mux8LineSettings(SerialPeerKind.SerialPort, SerialLine.DefaultPort + 7, "COM3", false, "tvc2", true), Mux8LineSettings.Read(settings, 7));
+        Assert.Equal(Mux8LineSettings.GetDefault(0) with { AllowsNetwork = true }, Mux8LineSettings.Read(settings, 0)); // the card's
 
         // A port that is not there now stays chosen.
         page = Mux8ConfigurationViewModel.FromSettings(settings, []);

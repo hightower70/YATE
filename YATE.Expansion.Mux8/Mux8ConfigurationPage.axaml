@@ -11,23 +11,30 @@
                 <ItemsControl ItemsSource="{Binding Lines}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="local:Mux8LineViewModel">
-                            <Grid ColumnDefinitions="48,*,92,62" ColumnSpacing="8" Margin="0,0,0,6">
+                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="48,*,92,62" ColumnSpacing="8" Margin="0,0,0,6">
                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                                 <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
                                           ItemsSource="{Binding Peers}" SelectedItem="{Binding Peer, Mode=TwoWay}" DisplayMemberBinding="{Binding Name}" />
                                 <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0" ShowButtonSpinner="False"
-                                               Value="{Binding TcpPort, Mode=TwoWay}" IsVisible="{Binding IsTcp}" ToolTip.Tip="The TCP port on 127.0.0.1" />
+                                               Value="{Binding TcpPort, Mode=TwoWay}" IsVisible="{Binding IsTcp}" ToolTip.Tip="The TCP port" />
                                 <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" PlaceholderText="Port"
                                           ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SerialPortName, Mode=TwoWay}"
                                           IsVisible="{Binding IsSerialPort}" />
                                 <CheckBox Grid.Column="3" Content="RTS" MinWidth="0" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsVisible="{Binding IsPlugged}"
                                           ToolTip.Tip="The other end sends only while the TVC listens to it. On a serial port, CTS and DSR also tell when the other end can take data." />
+                                <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,4,0,0" PlaceholderText="Name or IP address of the other computer"
+                                         Text="{Binding Host, Mode=TwoWay}" IsVisible="{Binding IsConnect}"
+                                         ToolTip.Tip="The name or IP address of the computer to connect to; 127.0.0.1 is this one" />
                             </Grid>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
-                           Text="TCP is on 127.0.0.1: only programs on this computer can connect, and they need no password. Another YATE with a serial card can be at the other end." />
+                           Text="Another YATE with a serial card can be at the other end of a TCP line. The one that connects goes on trying until the other one is there; 127.0.0.1 is this computer." />
+                <CheckBox IsChecked="{Binding AllowsNetwork, Mode=TwoWay}" Content="Other computers can connect to the lines that wait" />
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" Text="{Binding Addresses}" />
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
+                           Text="Use it only on a network you trust: there is no password, and nothing is encrypted. The firewall may ask to let YATE through." />
                 <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
                            Text="A serial port takes over the speed and format the TVC sets. Turn RTS off for a cable with only the data wires." />
             </StackPanel>

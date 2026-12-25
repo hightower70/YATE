@@ -54,7 +54,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `Z80SingleStepTests` | The CPU against 97 files of SingleStepTests/z80, 97 000 single instructions from random states: every register (WZ, R and Q too), memory, the ports written and the T-states. One known difference: YATE keeps PC on a HALT |
 | `VideoRecordingTests` | MP4 recording with Windows' encoders and with ffmpeg (when YATE_FFMPEG or the PATH has one): the tracks, size, frame rate and length read from the file; the picture's lines and video colours; a slow encoder does not slow down a machine in real time |
 | `FrameBlendingTests` | Blending the two frames around each refresh: even steps at 60, 75 and 144 Hz with late frames, no blending at 50 and 100 Hz, sharpness, a stopped machine, mixing in light |
-| `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client, a serial port (a stand-in) |
+| `SerialLineTests` | The serial card's 8251A on the bus clock (timing, flow control, overrun, state) and its cable: `LIST #6`, `SAVE #6` to `LOAD #6` on a second TVC, unplugged, a TCP client, a server that comes and goes, clients of other computers, a serial port (a stand-in) |
+| `SettingsFileOptionTests` | The window's `--config` option: names, paths, the copy of the usual settings, a missing name |
 | `RemoteDebugTests` | The text monitor, the GDB stub and the DeZog server: stepping, breakpoints, watchpoints, traces, conditions and ignore counts changed later, pausing, files, states, connections |
 | `LiveMcpTests` | The MCP server over HTTP and a person at one running machine: token, pause, stop, cancelled calls, unsaved files |
 

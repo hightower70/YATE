@@ -18,6 +18,8 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     public const string LineSettingName = "Line";
     public const string TcpPortSettingName = "TcpPort";
     public const string RtsFlowSettingName = "RtsFlow";
+    public const string HostSettingName = "Host";
+    public const string AllowsNetworkSettingName = "AllowsNetwork";
     public const string MouseSensitivityDivisorXSettingName = "MouseSensitivityDivisorX";
     public const string MouseSensitivityDivisorYSettingName = "MouseSensitivityDivisorY";
     // Legacy single-axis key kept for backward compatibility.
@@ -31,12 +33,16 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     private readonly SerialPeerKind _peer;
     private readonly int _tcpPort;
     private readonly bool _rtsFlow;
+    private readonly string _host;
+    private readonly bool _allowsNetwork;
     private readonly Func<string, IHostSerialPort>? _openSerialPort;
 
     public HbsExpansion(int slotIndex, HbsOperationMode mode, HbsMouseProtocol mouseProtocol, string serialPortName, int mouseSensitivityDivisorX, int mouseSensitivityDivisorY,
         SerialPeerKind peer = SerialPeerKind.Unplugged, int tcpPort = SerialLine.DefaultPort, bool rtsFlow = true,
-        Func<string, IHostSerialPort>? openSerialPort = null)
+        Func<string, IHostSerialPort>? openSerialPort = null, string host = SerialLine.ThisComputer, bool allowsNetwork = false)
     {
+        _host = host;
+        _allowsNetwork = allowsNetwork;
         _openSerialPort = openSerialPort;
         _peer = peer;
         _tcpPort = tcpPort;
@@ -67,7 +73,7 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
             Line = new SerialLine(_openSerialPort) { WaitsForRequestToSend = _rtsFlow };
             try
             {
-                Line.SetPeer(_peer, _tcpPort, _serialPortName);
+                Line.SetPeer(_peer, _tcpPort, _serialPortName, _host, _allowsNetwork);
             }
             catch (System.Net.Sockets.SocketException exception)
             {

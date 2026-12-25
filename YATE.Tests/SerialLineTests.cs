@@ -143,11 +143,11 @@ public sealed class SerialLineTests : IDisposable
     // --- With BASIC ---
 
     private (TvcMachine Machine, SerialLine Line) PowerOn(SerialPeerKind peer, int port = 0, string serialPortName = "",
-        Func<string, IHostSerialPort>? open = null)
+        Func<string, IHostSerialPort>? open = null, string host = SerialLine.ThisComputer, bool allowsNetwork = false)
     {
         var machine = new TvcMachine();
         _machines.Add(machine);
-        var card = new HbsExpansion(1, HbsOperationMode.SerialPort, HbsMouseProtocol.Microsoft, serialPortName, 4, 4, peer, port, openSerialPort: open);
+        var card = new HbsExpansion(1, HbsOperationMode.SerialPort, HbsMouseProtocol.Microsoft, serialPortName, 4, 4, peer, port, openSerialPort: open, host: host, allowsNetwork: allowsNetwork);
         machine.Core.Expansions.SetInstalledExpansions([card]);
         machine.Session.ColdReset();
         machine.Session.CompleteFastBoot();
@@ -260,6 +260,96 @@ public sealed class SerialLineTests : IDisposable
         page = HbsConfigurationViewModel.FromSettings(settings, []); // the adapter is not in now
         Assert.True(page.IsSerialPortLine);
         Assert.Equal("COM4", page.SelectedSerialPort?.PortName);
+    }
+
+    private static async Task WaitFor(Func<bool> isDone)
+    {
+        for (int i = 0; i < 2000 && !isDone(); i++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(isDone());
+    }
+
+    [Fact]
+    public async Task A_server_is_tried_until_it_is_there_and_again_after_it_has_gone()
+    {
+        using var server = new SerialLine();
+        server.SetPeer(SerialPeerKind.Listen, 0);
+        int port = server.Port;
+        server.SetPeer(SerialPeerKind.Unplugged);
+
+        (TvcMachine machine, SerialLine line) = PowerOn(SerialPeerKind.Connect, port, host: "localhost");
+        await WaitFor(() => line.Describe().Contains("trying again"));
+        Assert.Contains($"localhost, TCP port {port}: ", line.Describe());
+        Assert.False(line.IsConnected);
+        Type(machine, "10 REM X", "LIST #6"); // it waits for the cable
+
+        for (int round = 0; round < 2; round++)
+        {
+            server.SetPeer(SerialPeerKind.Listen, port);
+            await WaitFor(() => line.IsConnected && server.IsConnected);
+            Assert.Contains("connected to localhost", line.Describe());
+            for (int i = 0; i < 100 && !server.Kept.Contains("REM X") && server.QueuedCount < 9; i++)
+            {
+                machine.Session.RunFrames(10);
+                await Task.Delay(10);
+            }
+
+            Assert.Contains("REM X", SerialText.Show(string.Concat(server.Take(1000).Select(value => (char)value))));
+            server.SetPeer(SerialPeerKind.Unplugged);
+            await WaitFor(() => !line.IsConnected);
+            Type(machine, "LIST #6");
+        }
+    }
+
+    [Fact]
+    public async Task A_computer_that_is_not_there_is_told()
+    {
+        using var line = new SerialLine();
+        line.SetPeer(SerialPeerKind.Connect, 6585, host: "no such computer.invalid");
+        await WaitFor(() => line.Describe().Contains("no such computer, trying again"));
+        line.SetPeer(SerialPeerKind.Host);
+        Assert.StartsWith("YATE", line.Describe());
+        await Task.Delay(1200); // the tries are over
+        Assert.StartsWith("YATE", line.Describe());
+    }
+
+    [Fact]
+    public async Task Other_computers_can_connect_only_if_they_may()
+    {
+        string? address = SerialLine.GetAddresses().FirstOrDefault();
+        if (address is null)
+        {
+            return; // no network here
+        }
+
+        using var server = new SerialLine();
+        using var client = new SerialLine();
+        server.SetPeer(SerialPeerKind.Listen, 0);
+        client.SetPeer(SerialPeerKind.Connect, server.Port, host: address);
+        await WaitFor(() => client.Describe().Contains("trying again"));
+        Assert.False(server.IsConnected);
+
+        server.SetPeer(SerialPeerKind.Listen, server.Port, allowsNetwork: true);
+        await WaitFor(() => client.IsConnected && server.IsConnected);
+        Assert.Contains($"a client from {address}", server.Describe());
+    }
+
+    [Fact]
+    public void The_settings_page_keeps_the_address()
+    {
+        var settings = new Dictionary<string, string>();
+        HbsConfigurationViewModel page = HbsConfigurationViewModel.FromSettings(settings, []);
+        Assert.Equal(SerialLine.ThisComputer, page.Host);
+        Assert.False(page.AllowsNetwork);
+        page.Host = " tvc2 ";
+        page.AllowsNetwork = true;
+        page.Save(settings);
+        page = HbsConfigurationViewModel.FromSettings(settings, []);
+        Assert.Equal("tvc2", page.Host);
+        Assert.True(page.AllowsNetwork);
     }
 
     [Fact]
