@@ -1,0 +1,36 @@
+<setup:AvaloniaSetupPageBase xmlns="https://github.com/avaloniaui"
+                             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                             xmlns:setup="clr-namespace:YATE.AvaloniaExpansion;assembly=YATE.AvaloniaExpansion"
+                             xmlns:local="clr-namespace:YATE.Expansion.Mux8"
+                             x:Class="YATE.Expansion.Mux8.Mux8ConfigurationPage"
+                             x:DataType="local:Mux8ConfigurationViewModel">
+    <Border Background="{DynamicResource YatePanelBackgroundBrush}" Padding="18">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="10">
+                <TextBlock Text="What the lines go to" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource YateHeadingTextBrush}" />
+                <ItemsControl ItemsSource="{Binding Lines}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="local:Mux8LineViewModel">
+                            <Grid ColumnDefinitions="48,*,92,62" ColumnSpacing="8" Margin="0,0,0,6">
+                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                                <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
+                                          ItemsSource="{Binding Peers}" SelectedItem="{Binding Peer, Mode=TwoWay}" DisplayMemberBinding="{Binding Name}" />
+                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                               Value="{Binding TcpPort, Mode=TwoWay}" IsVisible="{Binding IsTcp}" ToolTip.Tip="The TCP port on 127.0.0.1" />
+                                <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" PlaceholderText="Port"
+                                          ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SerialPortName, Mode=TwoWay}"
+                                          IsVisible="{Binding IsSerialPort}" />
+                                <CheckBox Grid.Column="3" Content="RTS" MinWidth="0" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsVisible="{Binding IsPlugged}"
+                                          ToolTip.Tip="The other end sends only while the TVC listens to it. On a serial port, CTS and DSR also tell when the other end can take data." />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
+                           Text="TCP is on 127.0.0.1: only programs on this computer can connect, and they need no password. Another YATE with a serial card can be at the other end." />
+                <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
+                           Text="A serial port takes over the speed and format the TVC sets. Turn RTS off for a cable with only the data wires." />
+            </StackPanel>
+        </ScrollViewer>
+    </Border>
+</setup:AvaloniaSetupPageBase>

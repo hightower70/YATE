@@ -142,11 +142,12 @@ public sealed class SerialLineTests : IDisposable
 
     // --- With BASIC ---
 
-    private (TvcMachine Machine, SerialLine Line) PowerOn(SerialPeerKind peer, int port = 0)
+    private (TvcMachine Machine, SerialLine Line) PowerOn(SerialPeerKind peer, int port = 0, string serialPortName = "",
+        Func<string, IHostSerialPort>? open = null)
     {
         var machine = new TvcMachine();
         _machines.Add(machine);
-        var card = new HbsExpansion(1, HbsOperationMode.SerialPort, HbsMouseProtocol.Microsoft, string.Empty, 4, 4, peer, port);
+        var card = new HbsExpansion(1, HbsOperationMode.SerialPort, HbsMouseProtocol.Microsoft, serialPortName, 4, 4, peer, port, openSerialPort: open);
         machine.Core.Expansions.SetInstalledExpansions([card]);
         machine.Session.ColdReset();
         machine.Session.CompleteFastBoot();
@@ -199,6 +200,66 @@ public sealed class SerialLineTests : IDisposable
         second.Session.RunFrames(200);
         Type(second, "RUN");
         Assert.Contains("FROM 42", Screen(second));
+    }
+
+    [Fact]
+    public void A_serial_port_follows_the_TVC()
+    {
+        var port = new FakeSerialPort("COM7");
+        (TvcMachine machine, SerialLine line) = PowerOn(SerialPeerKind.SerialPort, serialPortName: "COM7", open: name => name == port.Name ? port : throw new IOException());
+        Type(machine, "POKE 2921,7", "POKE 2922,126", "10 REM X", "OPEN #6:OUTPUT", "LIST #6"); // 9600 baud, even parity, 1 stop bit
+        machine.Session.RunFrames(50);
+        Assert.Empty(port.Written); // CTS and DSR are off
+        Assert.Equal(0, machine.Core.Ports.Read(0x21) & 0x80);
+
+        // That the other end is busy is in the state.
+        byte[] state = machine.Session.SaveState();
+        port.IsPeerReady = true;
+        machine.Session.RunFrames(50);
+        Assert.Contains("REM X", Encoding.Latin1.GetString([.. port.Written]));
+        Assert.Equal(new SerialFormat(9600, 8, true, true, 2), port.Format);
+        Assert.Equal(0x80, machine.Core.Ports.Read(0x21) & 0x80);
+        machine.Session.LoadState(state);
+        Assert.Equal(0, machine.Core.Ports.Read(0x21) & 0x80);
+        machine.Session.RunFrames(50);
+
+        Type(machine, "NEW", "10 GET #6:A$", "20 PRINT \"GOT \";A$", "RUN");
+        Assert.True(port.RequestToSend);
+        port.IsPeerReady = false; // it can still send
+        port.Receive((byte)'Q');
+        machine.Session.RunFrames(30);
+        Assert.Contains("GOT Q", Screen(machine));
+
+        port.Unplug();
+        Assert.False(line.IsConnected);
+        Assert.True(port.IsDisposed);
+    }
+
+    [Theory]
+    [InlineData("NOSUCHPORT", "NOSUCHPORT")]
+    [InlineData("", "chosen")]
+    public void A_serial_port_that_cannot_be_used_is_told(string name, string expected)
+    {
+        var card = new HbsExpansion(1, HbsOperationMode.SerialPort, HbsMouseProtocol.Microsoft, name, 4, 4, SerialPeerKind.SerialPort);
+        var core = new YATE.Core.Emulation.PortableTvcCore();
+        core.Expansions.SetInstalledExpansions([card]);
+        Assert.Contains(expected, card.LineError);
+        Assert.False(card.Line!.IsConnected);
+        core.Expansions.SetInstalledExpansions([]);
+    }
+
+    [Fact]
+    public void The_settings_page_keeps_the_serial_port()
+    {
+        var settings = new Dictionary<string, string>();
+        HbsConfigurationViewModel page = HbsConfigurationViewModel.FromSettings(settings, [new("COM3", "COM3"), new("COM4", "COM4")]);
+        page.SelectedLine = page.Lines.First(line => line.Kind == SerialPeerKind.SerialPort);
+        page.SelectedSerialPort = page.SerialPorts[1];
+        page.Save(settings);
+
+        page = HbsConfigurationViewModel.FromSettings(settings, []); // the adapter is not in now
+        Assert.True(page.IsSerialPortLine);
+        Assert.Equal("COM4", page.SelectedSerialPort?.PortName);
     }
 
     [Fact]

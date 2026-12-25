@@ -36,19 +36,26 @@
                               DisplayMemberBinding="{Binding Name}"
                               IsEnabled="{Binding IsSerialPortMode}" />
 
-                    <TextBlock Grid.Row="6" Grid.Column="0" Text="TCP port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
-                    <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="TCP port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding !IsSerialPortLine}" />
+                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Serial port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsSerialPortLine}" />
+                    <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" IsVisible="{Binding IsSerialPortLine}">
+                        <ComboBox Width="180" ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SelectedSerialPort, Mode=TwoWay}"
+                                  DisplayMemberBinding="{Binding DisplayName}" PlaceholderText="Port" />
+                        <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
+                                   Text="It takes over the speed and format the TVC sets. With RTS below, CTS and DSR also tell when the other end can take data; turn it off for a cable with only the data wires." />
+                    </StackPanel>
+                    <StackPanel Grid.Row="3" Grid.Column="1" Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsSerialPortLine}">
                         <NumericUpDown Width="130" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
                                        Value="{Binding TcpPort, Mode=TwoWay}" IsEnabled="{Binding IsTcpLine}" />
                         <TextBlock VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}"
                                    Text="On 127.0.0.1: only programs on this computer can connect, and they need no password." />
                     </StackPanel>
 
-                    <CheckBox Grid.Row="7" Grid.Column="1" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsEnabled="{Binding IsSerialPortMode}"
+                    <CheckBox Grid.Row="4" Grid.Column="1" IsChecked="{Binding RtsFlow, Mode=TwoWay}" IsEnabled="{Binding IsSerialPortMode}"
                               Content="The other end sends only while the TVC is ready to receive (RTS), as with Videoton's cable" />
 
-                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Sensitivity X:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
-                    <Grid Grid.Row="3" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
+                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Sensitivity X:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <Grid Grid.Row="5" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
                         <NumericUpDown Grid.Column="0"
                                        Minimum="1"
                                        Maximum="32"
@@ -61,8 +68,8 @@
                                    TextWrapping="Wrap" />
                     </Grid>
 
-                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Sensitivity Y:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
-                    <Grid Grid.Row="4" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
+                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Sensitivity Y:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
+                    <Grid Grid.Row="6" Grid.Column="1" ColumnDefinitions="110,*" ColumnSpacing="10">
                         <NumericUpDown Grid.Column="0"
                                        Minimum="1"
                                        Maximum="32"
@@ -75,7 +82,7 @@
                                    TextWrapping="Wrap" />
                     </Grid>
 
-                    <TextBlock Grid.Row="5" Grid.Column="1"
+                    <TextBlock Grid.Row="7" Grid.Column="1"
                                Text="Mouse-port mode converts TVC display pointer events into UART bytes using the selected Microsoft or Logitech protocol."
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource YateStatusTextBrush}" />

@@ -31,10 +31,13 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     private readonly SerialPeerKind _peer;
     private readonly int _tcpPort;
     private readonly bool _rtsFlow;
+    private readonly Func<string, IHostSerialPort>? _openSerialPort;
 
     public HbsExpansion(int slotIndex, HbsOperationMode mode, HbsMouseProtocol mouseProtocol, string serialPortName, int mouseSensitivityDivisorX, int mouseSensitivityDivisorY,
-        SerialPeerKind peer = SerialPeerKind.Unplugged, int tcpPort = SerialLine.DefaultPort, bool rtsFlow = true)
+        SerialPeerKind peer = SerialPeerKind.Unplugged, int tcpPort = SerialLine.DefaultPort, bool rtsFlow = true,
+        Func<string, IHostSerialPort>? openSerialPort = null)
     {
+        _openSerialPort = openSerialPort;
         _peer = peer;
         _tcpPort = tcpPort;
         _rtsFlow = rtsFlow;
@@ -60,14 +63,19 @@ public sealed class HbsExpansion : IPortableTvcExpansion, IPortableTvcDisplayMou
     {
         if (_mode == HbsOperationMode.SerialPort)
         {
-            Line = new SerialLine { WaitsForRequestToSend = _rtsFlow };
+            LineError = null;
+            Line = new SerialLine(_openSerialPort) { WaitsForRequestToSend = _rtsFlow };
             try
             {
-                Line.SetPeer(_peer, _tcpPort);
+                Line.SetPeer(_peer, _tcpPort, _serialPortName);
             }
             catch (System.Net.Sockets.SocketException exception)
             {
                 LineError = $"TCP port {_tcpPort} cannot be used: {exception.Message}";
+            }
+            catch (IOException exception)
+            {
+                LineError = exception.Message;
             }
 
             HbsSerialLineStore.Error = LineError;
@@ -134,10 +142,14 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
     private const int MaxMouseBytes = 8192; // as many as the UART keeps
     private const int MaxLineBytes = 256; // taken from the host ahead of the UART
 
+    // The first bit was a bool in older states.
+    private const byte LineWaits = 1; // the peer sends only while RTS is on
+    private const byte LineIsBusy = 2; // the peer is there but cannot take data
+
     private readonly Queue<byte> _lineBytes = new(); // from the peer, part of the state
     private readonly Func<byte[]> _pollLine;
     private bool _isLineConnected;
-    private bool _lineWaitsForRts = true;
+    private byte _lineFlags = LineWaits;
     private ulong _lastClockEdges;
 
     private readonly HbsOperationMode _mode;
@@ -170,7 +182,10 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
     public Func<ulong>? Now { get; set; }
 
     bool II8251Line.IsConnected => _mode == HbsOperationMode.MousePort || _isLineConnected;
-    bool II8251Line.WaitsForRequestToSend => _mode == HbsOperationMode.SerialPort && _lineWaitsForRts;
+    bool II8251Line.WaitsForRequestToSend => _mode == HbsOperationMode.SerialPort && (_lineFlags & LineWaits) != 0;
+
+    /// <summary>With Videoton's cable the RTS of the other end comes to DSR, and CTS is always on.</summary>
+    private bool IsDataSetReady => _mode == HbsOperationMode.MousePort || (_isLineConnected && (_lineFlags & LineIsBusy) == 0);
 
     bool II8251Line.TryTake(out byte value)
     {
@@ -193,21 +208,22 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
     }
 
     /// <summary>
-    /// What changed at the host since the last look: empty if nothing, else the flags (connected, waits for RTS) and the
+    /// What changed at the host since the last look: empty if nothing, else the flags (connected, then those of the line) and the
     /// bytes that came.
     /// </summary>
     private byte[] PollLine()
     {
         SerialLine? line = Line;
         bool isConnected = line?.IsConnected == true;
-        bool waitsForRts = line?.WaitsForRequestToSend ?? true;
+        line?.FollowUsart(_uart, CalculateEffectiveBaudRate(Sound?.CurrentBaudRate ?? 0));
+        byte flags = (byte)((line?.WaitsForRequestToSend ?? true ? LineWaits : 0) | (isConnected && !line!.IsReady ? LineIsBusy : 0));
         byte[] bytes = isConnected ? line!.Take(MaxLineBytes - _lineBytes.Count) : [];
-        if (bytes.Length == 0 && isConnected == _isLineConnected && waitsForRts == _lineWaitsForRts)
+        if (bytes.Length == 0 && isConnected == _isLineConnected && flags == _lineFlags)
         {
             return [];
         }
 
-        return [(byte)((isConnected ? 1 : 0) | (waitsForRts ? 2 : 0)), .. bytes];
+        return [(byte)((isConnected ? 1 : 0) | (flags << 1)), .. bytes];
     }
 
     /// <summary>Runs the UART up to now on the bus clock.</summary>
@@ -231,7 +247,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
             _uart.Control,
             _uart.Command,
             _uart.Flow,
-            (byte)(_uart.InterruptFlags | (((II8251Line)this).IsConnected ? 0x80 : 0)),
+            (byte)(_uart.InterruptFlags | (IsDataSetReady ? 0x80 : 0)),
             _uart.IsModeWritePending,
             _uart.BaudRateFactor,
             _uart.RequestToSend,
@@ -347,7 +363,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
     public void PortRead(ushort address, ref byte data)
     {
         CatchUp();
-        data = _uart.PortRead((ushort)(address & 0x07), ((II8251Line)this).IsConnected);
+        data = _uart.PortRead((ushort)(address & 0x07), IsDataSetReady);
     }
 
     public void PortWrite(ushort address, byte data)
@@ -375,7 +391,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
             if (answer.Length > 0)
             {
                 _isLineConnected = (answer[0] & 1) != 0;
-                _lineWaitsForRts = (answer[0] & 2) != 0;
+                _lineFlags = (byte)(answer[0] >> 1);
                 foreach (byte value in answer.AsSpan(1))
                 {
                     _lineBytes.Enqueue(value);
@@ -412,7 +428,7 @@ internal sealed class HbsCard : IPortableTvcCard, IPortableTvcState, II8251Line
         }
 
         archive.Sync(ref _isLineConnected);
-        archive.Sync(ref _lineWaitsForRts);
+        archive.Sync(ref _lineFlags);
         byte[] lineBytes = archive.Sync(_lineBytes.ToArray(), MaxLineBytes);
         if (archive.IsLoading)
         {

@@ -2,6 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.Serial;
 using YATE.Core.Emulation.States;
 using YATE.Core.Platform;
 using YATE.Expansion.GameCard;
@@ -9,6 +10,7 @@ using YATE.Expansion.HBE;
 using YATE.Expansion.HBF;
 using YATE.Expansion.HBS;
 using YATE.Expansion.HBU;
+using YATE.Expansion.Mux8;
 using YATE.Expansion.NanoSD;
 using YATE.Expansion.SAA1099;
 using YATE.Expansion.SDCart;
@@ -38,7 +40,7 @@ public sealed class CardStateTests
     private const int SdCartStart = 0xf800;
 
     public static TheoryData<string> Cards => new(
-        "SAA1099", "SoundQuartet", "SoundMagic", "GameCard", "GameCard with mice", "HBE", "HBF", "HBS", "HBU",
+        "SAA1099", "SoundQuartet", "SoundMagic", "GameCard", "GameCard with mice", "HBE", "HBF", "HBS", "HBU", "Mux8",
         "SDCart", "SDCart directory", "SDDual", "SID", "2dfx", "NanoSD", "TVC256k", "TVC256k with mouse", "TVC256k files", "TVC256k disk image");
 
     [Theory]
@@ -346,6 +348,12 @@ public sealed class CardStateTests
                 program.Out(8, 0x10).WriteRound(0xd123).Read(0xd123, 1).Read(0xc000, 8);
                 break;
 
+            case "Mux8":
+                // The pitch is outside the card's ports. Each round receives from another line and sends to others.
+                program.Out(4 - 16 * (Slot + 1), 0xfc).Out(5 - 16 * (Slot + 1), 0x0f).Out(1, 0x4e, 0x27).Loop();
+                program.OutRound(4).OutRound(8).OutRound(0).In(1).Wait(5).In(0).In(1).Wait(5).In(0).In(1);
+                break;
+
             case "HBU":
                 program.Out(3, 0x8a, 0x01).Loop();
                 program.OutRound(0).In(0).Out(3, 0x03, 0x00).In(2).Out(3, 0x01, 0x02).In(2).In(1).In(4).In(8);
@@ -497,6 +505,11 @@ public sealed class CardStateTests
             HasMice = card is "GameCard with mice" or "TVC256k with mouse" or "HBS";
             _expansion = Create(card.Split(' ')[0], HasMice);
             Session.Core.Expansions.SetInstalledExpansions([_expansion]);
+            for (int i = 0; _ownsFiles && _expansion is Mux8Expansion multiplexer && i < Mux8Expansion.LineCount; i++)
+            {
+                multiplexer.Lines[i]!.Queue(Enumerable.Repeat((byte)(0x20 + i), 200).ToArray());
+            }
+
             Session.Core.Memory.Load(program ?? WriteProgram(card), CardProgram.Start);
             Session.Core.Cpu.Registers.PC = CardProgram.Start;
             Session.Core.Cpu.Registers.SP = 0x6f00;
@@ -563,6 +576,11 @@ public sealed class CardStateTests
                     int sector = (18 + 1) * 512;
                     Assert.Equal(disk[sector..(sector + 512)], memory[0x7800..0x7a00]);
                     Assert.NotEqual(FolderFiles.CreateDisk(), disk);
+                    break;
+
+                case "Mux8":
+                    Assert.Contains(results[..5], value => value is >= 0x20 and < 0x28);
+                    Assert.All(((Mux8Expansion)_expansion).Lines, line => Assert.NotEqual(0, line!.SentCount));
                     break;
 
                 case "HBU":
@@ -659,6 +677,9 @@ public sealed class CardStateTests
                     settings.Drive1Settings.DiskImageFile = Files["disk.img"];
 
                     return new HbfExpansion(Slot, settings, Files);
+
+                case "Mux8":
+                    return new Mux8Expansion(Slot, [.. Enumerable.Repeat(new Mux8LineSettings(SerialPeerKind.Host, 0), 8)]);
 
                 case "HBU":
                     return new HbuExpansion(Slot);

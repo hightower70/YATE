@@ -3,6 +3,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using YATE.Core.Emulation.Chips;
 
 namespace YATE.Core.Emulation.Serial;
 
@@ -19,7 +20,10 @@ public enum SerialPeerKind
     Listen,
 
     /// <summary>YATE connects to a TCP server on this computer.</summary>
-    Connect
+    Connect,
+
+    /// <summary>A serial port of this computer.</summary>
+    SerialPort
 }
 
 /// <summary>
@@ -39,9 +43,21 @@ public sealed class SerialLine : IDisposable
     private CancellationTokenSource? _stop;
     private FileStream? _capture;
     private bool _isDisposed;
+    private readonly Func<string, IHostSerialPort> _openSerialPort;
+    private IHostSerialPort? _serialPort;
+    private SerialFormat _format = SerialFormat.Default;
+    private (byte Mode, double BaudRate) _lastSetting;
+    private bool _requestToSend;
+
+    /// <param name="openSerialPort">Opens a serial port by its name, or null for those of this computer.</param>
+    public SerialLine(Func<string, IHostSerialPort>? openSerialPort = null)
+    {
+        _openSerialPort = openSerialPort ?? (name => new HostSerialPort(name));
+    }
 
     public SerialPeerKind Kind { get; private set; }
     public int Port { get; private set; }
+    public string SerialPortName { get; private set; } = string.Empty;
 
     /// <summary>The peer sends only while the TVC's RTS is on, as with the factory cable. Off: whenever the card can take a byte.</summary>
     public bool WaitsForRequestToSend { get; set; } = true;
@@ -59,7 +75,19 @@ public sealed class SerialLine : IDisposable
         {
             lock (_lock)
             {
-                return Kind == SerialPeerKind.Host || _client is not null;
+                return Kind == SerialPeerKind.Host || _client is not null || _serialPort is not null;
+            }
+        }
+    }
+
+    /// <summary>The peer can take data. Only a serial port can tell that it cannot, and only with flow control.</summary>
+    public bool IsReady
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return IsConnected && (_serialPort is null || !WaitsForRequestToSend || _serialPort.IsPeerReady);
             }
         }
     }
@@ -76,14 +104,18 @@ public sealed class SerialLine : IDisposable
         }
     }
 
-    /// <summary>Changes the peer. A TCP port that cannot be used throws, and the line is then unplugged.</summary>
-    public void SetPeer(SerialPeerKind kind, int port = DefaultPort)
+    /// <summary>
+    /// Changes the peer. A TCP port that cannot be used throws a <see cref="SocketException"/>, a serial port an
+    /// <see cref="IOException"/>, and the line is then unplugged.
+    /// </summary>
+    public void SetPeer(SerialPeerKind kind, int port = DefaultPort, string serialPortName = "")
     {
-        StopTcp();
+        StopPeer();
         lock (_lock)
         {
             Kind = kind;
             Port = port;
+            SerialPortName = serialPortName;
             _incoming.Clear();
         }
 
@@ -110,16 +142,25 @@ public sealed class SerialLine : IDisposable
                 _stop = new CancellationTokenSource();
                 Attach(client, _stop.Token);
             }
+            else if (kind == SerialPeerKind.SerialPort)
+            {
+                Attach(serialPortName.Length > 0 ? _openSerialPort(serialPortName) : throw new IOException("No serial port is chosen."));
+            }
         }
-        catch (Exception exception) when (exception is SocketException or AggregateException)
+        catch (Exception exception) when (exception is SocketException or AggregateException or IOException)
         {
-            StopTcp();
+            StopPeer();
             lock (_lock)
             {
                 Kind = SerialPeerKind.Unplugged;
             }
 
             Changed?.Invoke();
+            if (exception is IOException)
+            {
+                throw;
+            }
+
             throw exception as SocketException ?? exception.InnerException as SocketException ?? new SocketException();
         }
 
@@ -190,6 +231,8 @@ public sealed class SerialLine : IDisposable
             {
                 SerialPeerKind.Host => "YATE",
                 SerialPeerKind.Listen => _client is null ? $"waiting for a client on TCP port {Port}" : $"a client on TCP port {Port}",
+                SerialPeerKind.SerialPort => _serialPort is null ? $"{SerialPortName}, closed"
+                    : $"{SerialPortName}, {_format}" + (IsReady ? string.Empty : ", not ready to receive"),
                 SerialPeerKind.Connect => _client is null ? $"TCP port {Port}, closed" : $"the server on TCP port {Port}",
                 _ => "unplugged"
             };
@@ -219,6 +262,38 @@ public sealed class SerialLine : IDisposable
         }
     }
 
+    /// <summary>
+    /// For the card: what the 8251A tells the other end. It reaches a serial port only, which takes over the speed and
+    /// format of the TVC.
+    /// </summary>
+    /// <param name="baudRate">The rate the 8251A runs at now.</param>
+    /// <param name="isReceived">The TVC receives from this line.</param>
+    public void FollowUsart(I8251 usart, double baudRate, bool isReceived = true)
+    {
+        lock (_lock)
+        {
+            bool requestToSend = (isReceived && usart.RequestToSend) || !WaitsForRequestToSend;
+            if (_requestToSend != requestToSend)
+            {
+                _requestToSend = requestToSend;
+                _serialPort?.SetRequestToSend(requestToSend);
+            }
+
+            var setting = (usart.Control, baudRate);
+            if (setting == _lastSetting || usart.IsModeWritePending)
+            {
+                return;
+            }
+
+            _lastSetting = setting;
+            if (baudRate > 0 && SerialFormat.FromUsart(usart.Control, baudRate) is { } format && format != _format)
+            {
+                _format = format;
+                _serialPort?.SetFormat(format);
+            }
+        }
+    }
+
     /// <summary>For the card: a character the TVC sent.</summary>
     public void Send(byte value)
     {
@@ -241,6 +316,7 @@ public sealed class SerialLine : IDisposable
             {
             }
 
+            _serialPort?.Write(value);
             stream = _client?.GetStream();
         }
 
@@ -284,6 +360,33 @@ public sealed class SerialLine : IDisposable
         }
     }
 
+    private void Attach(IHostSerialPort port)
+    {
+        lock (_lock)
+        {
+            _serialPort = port;
+            port.SetFormat(_format);
+            port.SetRequestToSend(_requestToSend);
+        }
+
+        port.Closed += () =>
+        {
+            lock (_lock)
+            {
+                if (_serialPort != port)
+                {
+                    return;
+                }
+
+                _serialPort = null;
+            }
+
+            port.Dispose();
+            Changed?.Invoke();
+        };
+        port.Received += bytes => Queue(bytes);
+    }
+
     private void Attach(TcpClient client, CancellationToken stop)
     {
         lock (_lock)
@@ -325,13 +428,16 @@ public sealed class SerialLine : IDisposable
         }
     }
 
-    private void StopTcp()
+    private void StopPeer()
     {
         TcpClient? client;
+        IHostSerialPort? serialPort;
         lock (_lock)
         {
             client = _client;
             _client = null;
+            serialPort = _serialPort;
+            _serialPort = null;
         }
 
         _stop?.Cancel();
@@ -340,12 +446,13 @@ public sealed class SerialLine : IDisposable
         _listener?.Stop();
         _listener = null;
         client?.Dispose();
+        serialPort?.Dispose();
     }
 
     public void Dispose()
     {
         _isDisposed = true;
-        StopTcp();
+        StopPeer();
         lock (_lock)
         {
             _capture?.Dispose();

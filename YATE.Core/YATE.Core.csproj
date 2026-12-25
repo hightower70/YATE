@@ -7,6 +7,10 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="System.IO.Ports" Version="10.0.16" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Compile Include="..\Emulator\Z80CPU\*.cs" Link="Emulation\Z80CPU\%(Filename)%(Extension)" />
   </ItemGroup>
 

@@ -1,0 +1,26 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="YATE.AvaloniaExpansion.Controls.SerialLineView">
+    <Border Padding="8"
+            Background="{DynamicResource YateRegisterSectionBackgroundBrush}"
+            BorderBrush="{DynamicResource YateSeparatorBorderBrush}"
+            BorderThickness="1">
+        <StackPanel Spacing="6">
+            <TextBlock Name="LineTextBlock" TextWrapping="Wrap" />
+            <TextBlock Name="CaptureTextBlock" TextWrapping="Wrap" Foreground="{DynamicResource YateMutedTextBrush}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                <TextBox Name="SendTextBox" KeyDown="OnSendTextKeyDown"
+                         PlaceholderText="Text for the TVC; Enter sends it with CR" ToolTip.Tip="\r, \n, \t and \xNN are control codes" />
+                <Button Grid.Column="1" Content="Send" Click="OnSendTextClick" />
+            </Grid>
+            <WrapPanel ItemSpacing="6" LineSpacing="6">
+                <Button Content="Send a file..." Click="OnSendFileClick" />
+                <Button Name="CaptureButton" Click="OnCaptureClick" />
+                <Button Content="Clear" Click="OnClearClick" ToolTip.Tip="Clears the text below" />
+            </WrapPanel>
+            <TextBlock Text="What the TVC sent:" Foreground="{DynamicResource YateMutedTextBrush}" />
+            <TextBox Name="SentTextBox" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap"
+                     Height="160" FontFamily="Consolas, Cascadia Mono, monospace" />
+        </StackPanel>
+    </Border>
+</UserControl>

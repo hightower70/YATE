@@ -19,6 +19,7 @@ Current Avalonia expansion projects:
 - `YATE.Expansion.KiloCart`
 - `YATE.Expansion.MegaCart`
 - `YATE.Expansion.MultiCart`
+- `YATE.Expansion.Mux8`
 - `YATE.Expansion.SAA1099`
 - `YATE.Expansion.SoundQuartet`
 

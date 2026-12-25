@@ -43,6 +43,7 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
                 OnPropertyChanged(nameof(IsSerialPortMode));
                 OnPropertyChanged(nameof(IsMousePortMode));
                 OnPropertyChanged(nameof(IsTcpLine));
+                OnPropertyChanged(nameof(IsSerialPortLine));
             }
         }
     }
@@ -126,7 +127,8 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
         new(SerialPeerKind.Unplugged, "Nothing (unplugged)"),
         new(SerialPeerKind.Host, "YATE: send files and text, capture what the TVC sends"),
         new(SerialPeerKind.Listen, "A program that connects to a TCP port"),
-        new(SerialPeerKind.Connect, "A program that waits on a TCP port")
+        new(SerialPeerKind.Connect, "A program that waits on a TCP port"),
+        new(SerialPeerKind.SerialPort, "A serial port of this computer")
     ];
 
     public HbsLineChoice SelectedLine
@@ -139,6 +141,7 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
                 _selectedLine = value;
                 OnPropertyChanged();
                 OnPropertyChanged(nameof(IsTcpLine));
+                OnPropertyChanged(nameof(IsSerialPortLine));
             }
         }
     }
@@ -171,6 +174,7 @@ public sealed class HbsConfigurationViewModel : INotifyPropertyChanged
     }
 
     public bool IsTcpLine => IsSerialPortMode && SelectedLine.Kind is SerialPeerKind.Listen or SerialPeerKind.Connect;
+    public bool IsSerialPortLine => IsSerialPortMode && SelectedLine.Kind == SerialPeerKind.SerialPort;
     public bool IsSerialPortMode => Mode == HbsOperationMode.SerialPort;
     public bool IsMousePortMode => Mode == HbsOperationMode.MousePort;
 

@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:YATE.AvaloniaExpansion.Controls;assembly=YATE.AvaloniaExpansion"
+             xmlns:local="clr-namespace:YATE.Expansion.Mux8"
+             x:DataType="local:Mux8StatusPaneViewModel"
+             x:Class="YATE.Expansion.Mux8.Mux8StatusPane">
+    <UserControl.Styles>
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="36" />
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource YateSeparatorBorderBrush}" />
+            <Setter Property="VerticalAlignment" Value="Top" />
+        </Style>
+        <Style Selector="Border.mark.on">
+            <Setter Property="Background" Value="#FFB030" />
+        </Style>
+        <Style Selector="Border.mark TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource YateMutedTextBrush}" />
+        </Style>
+        <Style Selector="Border.mark.on TextBlock">
+            <Setter Property="Foreground" Value="#202020" />
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="4" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="8" Spacing="8" MaxWidth="520" HorizontalAlignment="Stretch">
+            <TextBlock Text="{Binding State}" TextWrapping="Wrap" />
+            <TextBlock Text="{Binding Registers}" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource YateRegisterHexBrush}" />
+            <TextBlock Text="{Binding Uart}" TextWrapping="Wrap" FontFamily="Consolas, Cascadia Mono, monospace" Foreground="{DynamicResource YateRegisterHexBrush}" />
+            <ListBox ItemsSource="{Binding Lines}" SelectedItem="{Binding SelectedLine, Mode=TwoWay}" Background="Transparent">
+                <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="local:Mux8LineRow">
+                        <Grid ColumnDefinitions="14,Auto,Auto,Auto,*" ColumnSpacing="4">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource YateRegisterNameBrush}" />
+                            <Border Grid.Column="1" Classes="mark" Classes.on="{Binding IsSentTo}" ToolTip.Tip="The line gets what the TVC sends">
+                                <TextBlock Text="send" />
+                            </Border>
+                            <Border Grid.Column="2" Classes="mark" Classes.on="{Binding IsReceived}" ToolTip.Tip="The TVC receives from this line">
+                                <TextBlock Text="recv" />
+                            </Border>
+                            <Border Grid.Column="3" Classes="mark" Classes.on="{Binding IsReady}" ToolTip.Tip="The other end is there and can take data">
+                                <TextBlock Text="ready" />
+                            </Border>
+                            <TextBlock Grid.Column="4" Text="{Binding Description}" TextWrapping="Wrap" FontSize="12" />
+                        </Grid>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Name="LineTitle" Foreground="{DynamicResource YateRegisterNameBrush}" />
+            <controls:SerialLineView Name="LineView" />
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

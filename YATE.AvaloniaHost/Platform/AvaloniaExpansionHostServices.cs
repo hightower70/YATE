@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using YATE.AvaloniaExpansion;
 using YATE.AvaloniaHost.Configuration;
 using YATE.Core.Emulation.Files;
+using YATE.Core.Emulation.Serial;
 using YATE.Core.Platform;
 
 namespace YATE.AvaloniaHost.Platform;
@@ -22,7 +24,7 @@ internal sealed class AvaloniaExpansionHostServices : IExpansionHostServices
 
     public IReadOnlyList<ExpansionSerialPortInfo> GetAvailableSerialPorts()
     {
-        return Array.Empty<ExpansionSerialPortInfo>();
+        return [.. HostSerialPort.GetNames().Select(name => new ExpansionSerialPortInfo(name, name))];
     }
 
     public Func<byte[]?>? CpmDiskImageAccessor { get; set; }
