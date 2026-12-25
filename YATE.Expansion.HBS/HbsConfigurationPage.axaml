@@ -45,12 +45,12 @@
                                    Text="It takes over the speed and format the TVC sets. With RTS below, CTS and DSR also tell when the other end can take data; turn it off for a cable with only the data wires." />
                     </StackPanel>
                     <StackPanel Grid.Row="3" Grid.Column="1" Spacing="6" IsVisible="{Binding IsTcpLine}">
-                        <Grid ColumnDefinitions="*,Auto,80" ColumnSpacing="8">
+                        <Grid ColumnDefinitions="*,Auto,92" ColumnSpacing="8">
                             <TextBox PlaceholderText="Name or IP address" Text="{Binding Host, Mode=TwoWay}" IsVisible="{Binding IsConnectLine}"
                                      ToolTip.Tip="The name or IP address of the computer to connect to; 127.0.0.1 is this one" />
                             <CheckBox Content="Other computers can connect" IsChecked="{Binding AllowsNetwork, Mode=TwoWay}" IsVisible="{Binding IsListenLine}" />
                             <TextBlock Grid.Column="1" Text="Port:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
-                            <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                            <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
                                            Value="{Binding TcpPort, Mode=TwoWay}" />
                         </Grid>
                         <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource YateStatusTextBrush}" IsVisible="{Binding IsConnectLine}"

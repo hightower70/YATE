@@ -1,0 +1,81 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+>
+    <!--
+      The up and down buttons of a NumericUpDown, small and one above the other. The Fluent theme has them side by side,
+      each as wide as a normal button.
+    -->
+    <ControlTheme x:Key="YateSpinButton" TargetType="RepeatButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}" />
+        <Setter Property="IsTabStop" Value="False" />
+        <Setter Property="Width" Value="22" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border x:Name="Face" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                    <ContentPresenter x:Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                      HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#Face">
+            <Setter Property="Background" Value="{DynamicResource ButtonBackgroundPointerOver}" />
+        </Style>
+        <Style Selector="^:pressed /template/ Border#Face">
+            <Setter Property="Background" Value="{DynamicResource ButtonBackgroundPressed}" />
+        </Style>
+        <Style Selector="^:disabled">
+            <Setter Property="Opacity" Value="0.35" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type ButtonSpinner}" TargetType="ButtonSpinner">
+        <Setter Property="Foreground" Value="{DynamicResource TextControlForeground}" />
+        <Setter Property="Background" Value="{DynamicResource TextControlBackground}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrush}" />
+        <Setter Property="BorderThickness" Value="{DynamicResource TextControlBorderThemeThickness}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        <Setter Property="MinHeight" Value="{DynamicResource TextControlThemeMinHeight}" />
+        <Setter Property="Padding" Value="10,0,0,0" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Focusable" Value="True" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <DataValidationErrors>
+                    <Border x:Name="border" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}" ClipToBounds="True">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <ContentPresenter x:Name="PART_ContentPresenter" Padding="{TemplateBinding Padding}"
+                                              Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                            <Border Grid.Column="1" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1,0,0,0"
+                                    IsVisible="{TemplateBinding ShowButtonSpinner}">
+                                <Grid RowDefinitions="*,*">
+                                    <RepeatButton x:Name="PART_IncreaseButton" Theme="{StaticResource YateSpinButton}" VerticalAlignment="Stretch">
+                                        <Path Data="M0,4 L4,0 L8,4" Width="8" Height="4" StrokeThickness="1.2"
+                                              Stroke="{Binding $parent[RepeatButton].Foreground}" />
+                                    </RepeatButton>
+                                    <RepeatButton x:Name="PART_DecreaseButton" Grid.Row="1" Theme="{StaticResource YateSpinButton}" VerticalAlignment="Stretch">
+                                        <Path Data="M0,0 L4,4 L8,0" Width="8" Height="4" StrokeThickness="1.2"
+                                              Stroke="{Binding $parent[RepeatButton].Foreground}" />
+                                    </RepeatButton>
+                                </Grid>
+                            </Border>
+                        </Grid>
+                    </Border>
+                </DataValidationErrors>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover /template/ Border#border">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushPointerOver}" />
+        </Style>
+        <Style Selector="^:focus-within /template/ Border#border">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextControlBorderBrushFocused}" />
+        </Style>
+        <Style Selector="^:error /template/ Border#border">
+            <Setter Property="BorderBrush" Value="{DynamicResource SystemControlErrorTextForegroundBrush}" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

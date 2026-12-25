@@ -15,7 +15,7 @@
                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                                 <ComboBox Grid.Column="1" HorizontalAlignment="Stretch"
                                           ItemsSource="{Binding Peers}" SelectedItem="{Binding Peer, Mode=TwoWay}" DisplayMemberBinding="{Binding Name}" />
-                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0" ShowButtonSpinner="False"
+                                <NumericUpDown Grid.Column="2" Minimum="1" Maximum="65535" Increment="1" FormatString="0"
                                                Value="{Binding TcpPort, Mode=TwoWay}" IsVisible="{Binding IsTcp}" ToolTip.Tip="The TCP port" />
                                 <ComboBox Grid.Column="2" HorizontalAlignment="Stretch" PlaceholderText="Port"
                                           ItemsSource="{Binding SerialPorts}" SelectedItem="{Binding SerialPortName, Mode=TwoWay}"
