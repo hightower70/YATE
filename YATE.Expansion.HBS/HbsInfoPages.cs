@@ -11,13 +11,9 @@ public sealed class HbsInformationPage : AvaloniaSetupPageBase
     {
         Content = HbsPageContent.Create(
             "Serial Interface Card",
-            "HBS provides an RS232 serial interface built around Intel 8251 UART logic, and can also act as a mouse-port adapter over the same UART path.\n\n" +
-            "Current Avalonia status:\n" +
-            "- Card plugin registered\n" +
-            "- Slot-based card routing connected\n" +
-            "- I8251 source migrated to YATE.Core\n" +
-            "- Configuration exposes serial-port and mouse-port modes\n" +
-            "- Full transport backend will be completed later.");
+            "An RS232 serial interface with an 8251A. BASIC uses it as #6, for example LIST #6, SAVE #6 and LOAD #6.\n\n" +
+            "The cable can go to YATE itself, which sends text and files and shows or captures what the TVC sends, to another YATE or program over TCP, or to a serial port of this computer. Windows > Expansions > HBS shows the line.\n\n" +
+            "In mouse port mode a Microsoft or Logitech mouse is at the card instead, moved by the mouse over the TVC's picture.");
     }
 }
 

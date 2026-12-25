@@ -316,7 +316,7 @@ public sealed class SerialLineTests : IDisposable
         Assert.StartsWith("YATE", line.Describe());
     }
 
-    [Fact]
+    [NetworkFact]
     public async Task Other_computers_can_connect_only_if_they_may()
     {
         string? address = SerialLine.GetAddresses().FirstOrDefault();
@@ -390,5 +390,17 @@ public sealed class SerialLineTests : IDisposable
         }
 
         Assert.Contains("GOT HELLO", Screen(machine));
+    }
+}
+
+/// <summary>Skipped unless YATE_NETWORK_TESTS is set: Windows' firewall asks about a program that others can connect to.</summary>
+public sealed class NetworkFactAttribute : FactAttribute
+{
+    public NetworkFactAttribute()
+    {
+        if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("YATE_NETWORK_TESTS")))
+        {
+            Skip = "It opens a port to the network, so the firewall may ask. Set YATE_NETWORK_TESTS to 1 to run it.";
+        }
     }
 }

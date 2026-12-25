@@ -61,6 +61,8 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 
 Tests of the real assembler are skipped unless `YATE_SJASMPLUS` has the path of sjasmplus (tested with 1.24.1) or it is on the PATH.
 
+`SerialLineTests.Other_computers_can_connect_only_if_they_may` is skipped unless `YATE_NETWORK_TESTS` is set: it opens a port to the network, so Windows' firewall may ask about `testhost`. Cancel is fine; the test connects from this computer.
+
 `Z80SingleStepTests` is skipped unless `YATE_SST_DIR` names a folder with the `v1` JSON files of [SingleStepTests/z80](https://github.com/SingleStepTests/z80) (MIT, commit `ebe1875d48f374bcfd4b505d8eb8ee751568b5f7`). It needs only the 97 files it lists, the ones FreeTVC runs (about 77 MB):
 
 ```powershell
