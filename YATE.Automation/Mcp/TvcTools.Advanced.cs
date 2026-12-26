@@ -110,17 +110,20 @@ public sealed partial class TvcTools
     }, cancellationToken);
 
     [McpServerTool(Name = "profile")]
-    [Description("Measures where the time goes. Call it with start, then run, then with report.")]
+    [Description("Measures where the time goes. Call it with start, then run, then with report. Self is the time of a place itself, total is with everything it has called; interrupts count for themselves. After load_program it begins anew with the program.")]
     public Task<string> Profile(
-        [Description("start (from zero), stop or report")] string action = "report",
-        [Description("For report: routine (from label to label; local labels belong to their routine), line (of the source) or instruction")] string by = "routine",
+        [Description("start (from zero), stop, report, or calls (who calls a routine, and what it calls)")] string action = "report",
+        [Description("For report: routine (from label to label; local labels belong to their routine; also C functions), line (of the source), basic (lines of a BASIC program, interpreted with BASIC 1.2 or compiled) or instruction")] string by = "routine",
         [Description("For report: number of entries, the slowest first")] int count = 20,
+        [Description("For report: self or total, what to sort by")] string order = "self",
+        [Description("For calls: the name of the routine as in the report")] string? routine = null,
+        [Description("For report: also save all entries to this file as CSV")] string? path = null,
         CancellationToken cancellationToken = default) => Do(() =>
     {
         switch (action)
         {
             case "start":
-                Debugger.Profiler.Clear();
+                Debugger.ClearProfile();
                 Debugger.IsProfiling = true;
 
                 return "Measuring. Use run, then report.";
@@ -135,7 +138,19 @@ public sealed partial class TvcTools
                     throw new ArgumentException($"Unknown value '{by}'.");
                 }
 
-                return _machine.Program.DescribeProfile(grouping, count);
+                if (!Enum.TryParse(order, ignoreCase: true, out ProfileOrder sorted) || !Enum.IsDefined(sorted))
+                {
+                    throw new ArgumentException($"Unknown value '{order}'. order is self or total.");
+                }
+
+                if (path is not null)
+                {
+                    Save(path, ".csv", System.Text.Encoding.UTF8.GetBytes(_machine.Program.Profile.ToCsv(grouping)));
+                }
+
+                return _machine.Program.Profile.Describe(grouping, count, sorted);
+            case "calls":
+                return _machine.Program.Profile.DescribeCalls(routine ?? throw new ArgumentException("calls needs the name of a routine."));
             default:
                 throw new ArgumentException($"Unknown action '{action}'.");
         }

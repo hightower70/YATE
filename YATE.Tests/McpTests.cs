@@ -108,6 +108,25 @@ public sealed partial class McpTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Profile_ShowsCallsAndBasicLinesAndSavesATable()
+    {
+        // 6000: DI / CALL 6010 / JR 6001; 6010: LD B,0 / DJNZ $ / RET
+        await Text("memory", ("action", "write"), ("address", "6000"), ("data", "F3 CD 10 60 18 FB"));
+        await Text("memory", ("action", "write"), ("address", "6010"), ("data", "06 00 10 FE C9"));
+        await Text("registers", ("set", "PC=6000"));
+        await Text("profile", ("action", "start"));
+        await Text("run", ("frames", 10));
+
+        string report = await Text("profile", ("order", "total"), ("path", "times.csv"));
+        Assert.Contains("U1:2010", report);
+        Assert.StartsWith("name,address,", File.ReadAllText(Path.Combine(_folder.Path, "times.csv")));
+        string calls = await Text("profile", ("action", "calls"), ("routine", "U1:2010"));
+        Assert.Contains("of 3340 T on average, 3340 to 3340", calls);
+        Assert.Matches(@"No line of a BASIC program|BASIC 1\.2 only", await Text("profile", ("by", "basic")));
+        Assert.True((await _client.CallToolAsync("profile", new Dictionary<string, object?> { ["action"] = "calls" })).IsError);
+    }
+
+    [Fact]
     public async Task PortLog_ShowsWhatTheProgramWrites()
     {
         // 6000: DI / LD A,0Ch / OUT (70h),A / LD A,3 / OUT (71h),A / IN A,(58h) / JR $

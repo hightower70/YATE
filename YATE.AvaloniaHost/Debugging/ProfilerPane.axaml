@@ -18,28 +18,80 @@
             <Setter Property="Padding" Value="8,2" />
         </Style>
     </d:DebugPaneView.Styles>
-    <Grid RowDefinitions="Auto,*" Background="{DynamicResource YatePanelBackgroundBrush}">
+    <d:DebugPaneView.Resources>
+        <DataTemplate x:Key="CallTemplate" DataType="d:ProfilerCallItem">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding Percent}" Width="60" TextAlignment="Right" />
+                <TextBlock Text="{Binding Count}" Width="80" TextAlignment="Right" Classes="muted" />
+                <TextBlock Text="{Binding Name}" Classes="address" />
+            </StackPanel>
+        </DataTemplate>
+    </d:DebugPaneView.Resources>
+    <Grid RowDefinitions="Auto,*,Auto" Background="{DynamicResource YatePanelBackgroundBrush}">
         <Border BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,0,0,1" Padding="6,4">
             <WrapPanel ItemSpacing="8" LineSpacing="4">
-                <CheckBox Content="Measure" IsChecked="{Binding IsMeasuring}" MinHeight="20" />
-                <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" MinWidth="110" ToolTip.Tip="Add up the time of" />
+                <CheckBox Content="Measure" IsChecked="{Binding IsMeasuring}" MinHeight="20"
+                          ToolTip.Tip="Measure while the TVC runs. A program that is started begins from zero" />
+                <ComboBox ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" MinWidth="120"
+                          DisplayMemberBinding="{Binding Name, DataType=d:ProfileGroupingChoice}" ToolTip.Tip="Add up the time of" />
+                <ComboBox ItemsSource="{Binding Orders}" SelectedItem="{Binding Order}" MinWidth="130"
+                          DisplayMemberBinding="{Binding Name, DataType=d:ProfileOrderChoice}"
+                          ToolTip.Tip="Sort by the time of the place itself, or with everything it has called. The editors show the same" />
+                <CheckBox Content="In the editors" IsChecked="{Binding MarksEditors}" MinHeight="20"
+                          ToolTip.Tip="Show the times beside the lines in the editors" />
                 <Button Classes="emulator-command" Content="Clear" Click="OnClearClick" />
+                <Button Classes="emulator-command" Content="Save..." Click="OnSaveClick" ToolTip.Tip="Save everything as a CSV table" />
                 <TextBlock Text="{Binding StatusText}" Classes="muted" />
             </WrapPanel>
         </Border>
-        <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Items}" DoubleTapped="OnDoubleTapped"
-                 Background="Transparent" ToolTip.Tip="Double-click shows the code">
-            <ListBox.ItemTemplate>
-                <DataTemplate DataType="d:ProfilerItem">
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <TextBlock Text="{Binding PercentText}" Width="60" TextAlignment="Right" />
-                        <ProgressBar Value="{Binding Share}" Width="80" MinWidth="0" Height="8" />
-                        <TextBlock Text="{Binding Name}" Classes="address" MinWidth="130" />
-                        <TextBlock Text="{Binding Details}" MinWidth="260" />
-                        <TextBlock Text="{Binding Source}" Classes="muted" />
-                    </StackPanel>
-                </DataTemplate>
-            </ListBox.ItemTemplate>
-        </ListBox>
+        <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+            <Grid RowDefinitions="Auto,*">
+                <StackPanel Orientation="Horizontal" Spacing="10" Margin="8,3">
+                    <TextBlock Text="Itself" Width="60" TextAlignment="Right" Classes="muted" ToolTip.Tip="The time of the place itself" />
+                    <TextBlock Text="With calls" Width="80" TextAlignment="Right" Classes="muted" ToolTip.Tip="With everything it has called, without interrupts" />
+                    <Panel Width="80" />
+                    <TextBlock Text="{Binding Grouping.CountTitle}" Width="90" TextAlignment="Right" Classes="muted" />
+                    <TextBlock Text="T per call" Width="90" TextAlignment="Right" Classes="muted" IsVisible="{Binding IsRoutine}" ToolTip.Tip="T-states of a call on average, with what it calls" />
+                    <TextBlock Text="Longest" Width="90" TextAlignment="Right" Classes="muted" IsVisible="{Binding IsRoutine}" ToolTip.Tip="T-states of the longest call" />
+                    <TextBlock Text="Place" Classes="muted" />
+                </StackPanel>
+                <ListBox x:Name="List" Grid.Row="1" ItemsSource="{Binding Items}" SelectedItem="{Binding SelectedItem}" DoubleTapped="OnDoubleTapped"
+                         Background="Transparent" ToolTip.Tip="Double-click shows the code">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate DataType="d:ProfilerItem">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <TextBlock Text="{Binding Self}" Width="60" TextAlignment="Right" />
+                                <TextBlock Text="{Binding Total}" Width="80" TextAlignment="Right" />
+                                <ProgressBar Value="{Binding Share}" Width="80" MinWidth="0" Height="8" />
+                                <TextBlock Text="{Binding Count}" Width="90" TextAlignment="Right" />
+                                <TextBlock Text="{Binding Average}" Width="90" TextAlignment="Right"
+                                           IsVisible="{Binding $parent[d:DebugPaneView].((d:ProfilerPaneViewModel)DataContext).IsRoutine}" />
+                                <TextBlock Text="{Binding Longest}" Width="90" TextAlignment="Right"
+                                           IsVisible="{Binding $parent[d:DebugPaneView].((d:ProfilerPaneViewModel)DataContext).IsRoutine}" />
+                                <TextBlock Text="{Binding Name}" Classes="address" MinWidth="130" />
+                                <TextBlock Text="{Binding Source}" Classes="muted" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Grid>
+        </ScrollViewer>
+        <Border Grid.Row="2" BorderBrush="{DynamicResource YateSeparatorBorderBrush}" BorderThickness="0,1,0,0" Padding="6,4" IsVisible="{Binding HasDetails}">
+            <StackPanel Spacing="4">
+                <TextBlock Text="{Binding Details}" TextWrapping="Wrap" />
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding HasCalls}">
+                    <DockPanel IsVisible="{Binding IsRoutine}">
+                        <TextBlock DockPanel.Dock="Top" Text="Called by" Classes="muted" />
+                        <ListBox ItemsSource="{Binding Callers}" ItemTemplate="{StaticResource CallTemplate}" MaxHeight="120"
+                                 Background="Transparent" DoubleTapped="OnCallDoubleTapped" ToolTip.Tip="Double-click selects the routine" />
+                    </DockPanel>
+                    <DockPanel Grid.Column="1">
+                        <TextBlock DockPanel.Dock="Top" Text="Calls" Classes="muted" />
+                        <ListBox ItemsSource="{Binding Callees}" ItemTemplate="{StaticResource CallTemplate}" MaxHeight="120"
+                                 Background="Transparent" DoubleTapped="OnCallDoubleTapped" ToolTip.Tip="Double-click selects the routine" />
+                    </DockPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
     </Grid>
 </d:DebugPaneView>

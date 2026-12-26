@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.Reflection;
+using System.Text.RegularExpressions;
 
 namespace YATE.Core.Emulation.Debugging;
 
@@ -17,7 +18,7 @@ public sealed record Symbol(string Name, ushort Address, TvcAddress? Home, strin
 /// Names of addresses: ROM and system variables, and those of the user's program. When two sources clash, the one
 /// loaded last wins. The file format and the ROM files come from FreeTVC (GPL-3.0-or-later).
 /// </summary>
-public sealed class SymbolTable
+public sealed partial class SymbolTable
 {
     private readonly record struct Placement(TvcBank Bank, ushort Base, ushort First, ushort Last);
 
@@ -96,6 +97,7 @@ public sealed class SymbolTable
     public Func<TvcAddress, string?> CreateRoutineLookup()
     {
         var labels = _byLocation.Values
+            .Where(symbol => !CompilerLabelPattern().IsMatch(symbol.Name))
             .Select(symbol => (symbol.Name, symbol.Source, Location: ToRamBank(symbol.Location)))
             .Where(label => label.Location.Bank is TvcBank.Sys or TvcBank.Ext || !label.Source.StartsWith("rom:", StringComparison.Ordinal))
             .GroupBy(label => label.Location.Bank)
@@ -121,12 +123,26 @@ public sealed class SymbolTable
         ? new TvcAddress((ushort)(location.Address & (PortableTvcMemory.PageLength - 1)), TvcBank.U0 + location.Address / PortableTvcMemory.PageLength)
         : location;
 
-    private static string RoutineName(string label)
+    /// <summary>The label a local one belongs to: <c>draw</c> for <c>draw.loop</c>, but <c>screen.draw</c> stays if screen is a module.</summary>
+    private string RoutineName(string label)
     {
-        int dot = label.IndexOf('.');
+        int dot = label.LastIndexOf('.');
+        while (dot > 0)
+        {
+            if (_byName.TryGetValue(label[..dot], out Symbol? owner) && owner.IsLabel)
+            {
+                label = label[..dot];
+            }
 
-        return dot > 0 ? label[..dot] : label;
+            dot = label.LastIndexOf('.', dot - 1);
+        }
+
+        return label;
     }
+
+    /// <summary>The labels SDCC makes inside a function, as z88dk's map lists them: <c>l_main_00103</c>.</summary>
+    [GeneratedRegex(@"^l_.+_\d{5}\$?$")]
+    private static partial Regex CompilerLabelPattern();
 
     /// <summary>
     /// Loads lines <c>name = value</c>, <c>name EQU value</c> or <c>name: EQU value</c>; a semicolon starts a comment.

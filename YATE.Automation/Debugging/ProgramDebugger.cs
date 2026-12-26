@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using YATE.Basic;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Debugging;
 using YATE.Ide.Contracts;
@@ -25,10 +26,14 @@ public sealed class ProgramDebugger
         _session = session;
         SourceBreakpoints = new SourceBreakpoints(this, session.Debugger);
         BasicBreakpoints = new CompiledBasicBreakpoints(this, session.Debugger);
+        Profile = new ProgramProfile(this, session);
     }
 
     public SourceBreakpoints SourceBreakpoints { get; }
     public CompiledBasicBreakpoints BasicBreakpoints { get; }
+
+    /// <summary>What <see cref="TvcDebugger.Profiler"/> has measured, by the names and lines of the program.</summary>
+    public ProgramProfile Profile { get; }
 
     /// <summary>Source lines of the program loaded by <see cref="Load"/>.</summary>
     public IDebugInfo? DebugInfo { get; private set; }
@@ -57,8 +62,7 @@ public sealed class ProgramDebugger
         }
 
         Unload();
-        DebugInfo = debugInfo;
-        _sourceFiles = debugInfo is null ? [] : FindSourceFiles(debugInfo);
+        SetDebugInfo(debugInfo);
         AddSymbols(debugInfo, ProgramSymbols);
         SourceBreakpoints.Resolve();
         BasicBreakpoints.Synchronize();
@@ -71,8 +75,7 @@ public sealed class ProgramDebugger
     public void Attach(IDebugInfo debugInfo)
     {
         Unload();
-        DebugInfo = debugInfo;
-        _sourceFiles = FindSourceFiles(debugInfo);
+        SetDebugInfo(debugInfo);
         AddSymbols(debugInfo, ProgramSymbols);
         SourceBreakpoints.Resolve();
         BasicBreakpoints.Synchronize();
@@ -83,9 +86,17 @@ public sealed class ProgramDebugger
     {
         SourceBreakpoints.Unresolve();
         BasicBreakpoints.Unresolve();
-        DebugInfo = null;
-        _sourceFiles = [];
+        SetDebugInfo(null);
         Symbols.RemoveSource(ProgramSymbols);
+    }
+
+    private void SetDebugInfo(IDebugInfo? debugInfo)
+    {
+        DebugInfo = debugInfo;
+        _sourceFiles = debugInfo is null ? [] : FindSourceFiles(debugInfo);
+        _session.Debugger.BasicProfiler.CompiledLines = (debugInfo as BasicDebugInfo)?.Lines
+            .GroupBy(line => (ushort)line.Address)
+            .ToDictionary(lines => lines.Key, lines => lines.Last().Number); // a line without code is where the next one starts
     }
 
     /// <param name="memory">Where the program is, if it is not simply in the memory the CPU sees.</param>
@@ -133,13 +144,19 @@ public sealed class ProgramDebugger
 
     /// <summary>
     /// Calls machine code as BASIC does, by typing <c>PRINT USR(address)</c>, so a RET ends in BASIC. Stops at its first
-    /// instruction. The machine must be at the BASIC prompt.
+    /// instruction, where the profiler begins anew. The machine must be at the BASIC prompt.
     /// </summary>
     public DebugStop Start(ushort address, CancellationToken cancellationToken = default)
     {
         _session.TypeKeys(KeyboardText.Parse($"PRINT USR({address})\n"));
 
-        return _session.RunTo(new TvcAddress(address), StartLimit, cancellationToken);
+        DebugStop stop = _session.RunTo(new TvcAddress(address), StartLimit, cancellationToken);
+        lock (_session.SyncRoot)
+        {
+            _session.Debugger.ClearProfile();
+        }
+
+        return stop;
     }
 
     /// <summary>
@@ -159,36 +176,6 @@ public sealed class ProgramDebugger
         >= TvcBank.U0 and <= TvcBank.U3 => FindSource((ushort)((location.Bank.Value - TvcBank.U0) * PortableTvcMemory.PageLength + location.Address)),
         _ => null
     };
-
-    /// <summary>What the profiler has measured, the slowest first. Without a name or a line, an address stands for itself.</summary>
-    public IReadOnlyList<ProfileEntry> GetProfile(ProfileGrouping grouping, int maxCount) => _session.Debugger.Profiler.GetEntries(maxCount, grouping switch
-    {
-        ProfileGrouping.Routine => Symbols.CreateRoutineLookup(),
-        ProfileGrouping.Line => location => FindSource(location)?.ToString(),
-        _ => null
-    });
-
-    /// <summary>The same as a table for reading.</summary>
-    public string DescribeProfile(ProfileGrouping grouping, int maxCount)
-    {
-        Profiler profiler = _session.Debugger.Profiler;
-        if (profiler.TotalInstructions == 0)
-        {
-            return "Nothing was measured.";
-        }
-
-        var text = new StringBuilder();
-        text.Append(CultureInfo.InvariantCulture, $"{profiler.TotalTStates} T-states in {profiler.TotalInstructions} instructions.\n");
-        text.Append("   Time   T-states  Instructions  Where");
-        foreach (ProfileEntry entry in GetProfile(grouping, maxCount))
-        {
-            string location = entry.Name == entry.Location.ToString() ? string.Empty : $"  ({entry.Location})";
-            string code = grouping == ProfileGrouping.Line ? $"  {FindSource(entry.Location)?.ReadText()}" : string.Empty;
-            text.Append(CultureInfo.InvariantCulture, $"\n{entry.Percent,6:0.0}% {entry.TStates,10} {entry.Instructions,13}  {entry.Name}{location}{code}");
-        }
-
-        return text.ToString();
-    }
 
     public string DescribePorts(PortFilter filter, int maxCount)
     {

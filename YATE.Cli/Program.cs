@@ -49,6 +49,11 @@ const string Usage =
                             z88dk's .map (-debug -m), or a sjasmplus listing (--lst).
       --clock-stretching    The CPU waits for the video memory, as in the real machine.
       --profile             Print the routines that took the most time.
+      --profile-by <what>   The same for routine, line (of the source), basic (BASIC lines; --rom 1.2) or instruction.
+      --profile-order <o>   Sort by self (default) or total, the time with everything that was called.
+      --profile-calls <name>
+                            Print who calls a routine and what it calls.
+      --profile-csv <file>  Save everything that was measured, for a spreadsheet.
       --save-state <file>   Save the machine at the end, to go on from there with yate run.
       --screenshot <png>    Save the picture at the end.
       --wav <wav>           Save the sound.
@@ -134,7 +139,8 @@ async Task<int> RunAsync(string[] arguments)
 {
     var options = new CommandLine(
         arguments,
-        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette", "--debug-info", "--video", "--encoder", "--ffmpeg"],
+        ["--sjasmplus", "--frames", "--until", "--type", "--address", "--entry", "--rom", "--model", "--screenshot", "--wav", "--save-state", "--cassette", "--debug-info", "--video", "--encoder", "--ffmpeg",
+         "--profile-by", "--profile-order", "--profile-calls", "--profile-csv"],
         ["--text", "--notes", "--clock-stretching", "--profile"]);
     int frames = options.GetNumber("--frames", 250);
     VideoEncoderKind encoder = options.Get("--encoder") switch
@@ -144,13 +150,15 @@ async Task<int> RunAsync(string[] arguments)
         "windows" => VideoEncoderKind.Windows,
         { } other => throw new UsageException($"--encoder is auto, ffmpeg or windows, not {other}.")
     };
+    ProfileGrouping profileBy = GetChoice<ProfileGrouping>(options, "--profile-by");
+    ProfileOrder profileOrder = GetChoice<ProfileOrder>(options, "--profile-order");
     using TvcMachine? machine = await CreateMachineAsync(options, options.RequiredFile);
     if (machine is null)
     {
         return BuildFailed;
     }
 
-    machine.Debugger.IsProfiling = options.Has("--profile");
+    machine.Debugger.IsProfiling = Measures(options);
 
     using VideoRecorder? video = options.Get("--video") is { } mp4
         ? VideoRecorder.Start(machine.Session, mp4, encoder, options.Get("--ffmpeg"))
@@ -189,9 +197,19 @@ async Task<int> RunAsync(string[] arguments)
         Console.WriteLine(SoundReport.DescribeSound(sound, machine.Sound.StartTime, MaxNotes));
     }
 
-    if (options.Has("--profile"))
+    if (PrintsProfile(options))
     {
-        Console.WriteLine(machine.Program.DescribeProfile(ProfileGrouping.Routine, MaxProfileEntries));
+        Console.WriteLine(machine.Program.Profile.Describe(profileBy, MaxProfileEntries, profileOrder));
+    }
+
+    if (options.Get("--profile-calls") is { } routine)
+    {
+        Console.WriteLine(machine.Program.Profile.DescribeCalls(routine));
+    }
+
+    if (options.Get("--profile-csv") is { } csv)
+    {
+        File.WriteAllText(csv, machine.Program.Profile.ToCsv(profileBy));
     }
 
     if (options.Get("--save-state") is { } state)
@@ -206,6 +224,23 @@ async Task<int> RunAsync(string[] arguments)
     }
 
     return Ok;
+}
+
+static bool PrintsProfile(CommandLine options) => options.Has("--profile") || options.Has("--profile-by") || options.Has("--profile-order");
+
+static bool Measures(CommandLine options) => PrintsProfile(options) || options.Has("--profile-calls") || options.Has("--profile-csv");
+
+static T GetChoice<T>(CommandLine options, string name)
+    where T : struct, Enum
+{
+    if (options.Get(name) is not { } text)
+    {
+        return default;
+    }
+
+    return Enum.GetNames<T>().Contains(text, StringComparer.OrdinalIgnoreCase)
+        ? Enum.Parse<T>(text, ignoreCase: true)
+        : throw new UsageException($"{name} is {string.Join(", ", Enum.GetNames<T>()).ToLowerInvariant()}, not {text}.");
 }
 
 async Task<int> DebugAsync(string[] arguments)
@@ -389,6 +424,7 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
             Attach(machine, debugInfo);
             if (!autoStart)
             {
+                machine.Debugger.IsProfiling = Measures(options); // from the first line on
                 machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
             }
         }
@@ -396,6 +432,7 @@ async Task<TvcMachine?> CreateMachineAsync(CommandLine options, string? file)
         {
             machine.LoadBasic(file);
             Attach(machine, debugInfo);
+            machine.Debugger.IsProfiling = Measures(options); // from the first line on
             machine.Type(KeyboardText.Parse("RUN\n"), cancellation.Token);
         }
         else

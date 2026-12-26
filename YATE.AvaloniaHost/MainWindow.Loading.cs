@@ -207,6 +207,8 @@ public partial class MainWindow
             {
                 throw new InvalidOperationException("BASIC is not running. Remove the cartridge or card that starts instead of it.");
             }
+
+            _session.Debugger.ClearProfile(); // it measures the program, not the start of the TVC
         }
     }
 

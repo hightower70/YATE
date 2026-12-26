@@ -19,6 +19,7 @@ internal sealed class BasicEditorDebugMarks : AbstractMargin, IBackgroundRendere
     private const double MarginWidth = 20;
 
     private readonly TextEditor _editor;
+    private readonly ProfileMargin _profileMargin;
     private BasicEditorDebugState? _state;
 
     public BasicEditorDebugMarks(TextEditor editor)
@@ -27,6 +28,7 @@ internal sealed class BasicEditorDebugMarks : AbstractMargin, IBackgroundRendere
         Cursor = new Cursor(StandardCursorType.Arrow);
         ToolTip.SetTip(this, "Click to set or remove a breakpoint on the BASIC line");
         editor.TextArea.LeftMargins.Insert(0, this);
+        _profileMargin = new ProfileMargin(editor, () => _state);
         editor.TextArea.TextView.BackgroundRenderers.Add(this);
         editor.TextArea.TextView.VisualLinesChanged += (_, _) => InvalidateVisual();
     }
@@ -39,15 +41,30 @@ internal sealed class BasicEditorDebugMarks : AbstractMargin, IBackgroundRendere
         if (_state is not null)
         {
             _state.Changed -= OnChanged;
+            _state.TimesChanged -= _profileMargin.Refresh;
+            _state.LineWanted -= ShowWantedLine;
         }
 
         _state = state;
         if (_state is not null)
         {
             _state.Changed += OnChanged;
+            _state.TimesChanged += _profileMargin.Refresh;
+            _state.LineWanted += ShowWantedLine;
+            Avalonia.Threading.Dispatcher.UIThread.Post(ShowWantedLine, Avalonia.Threading.DispatcherPriority.Background); // when it has its text
         }
 
+        _profileMargin.Refresh();
         Refresh();
+    }
+
+    private void ShowWantedLine()
+    {
+        if (_state?.TakeWantedLine() is { } line && FindTextLine(line) is { } textLine)
+        {
+            _editor.TextArea.Caret.Offset = textLine.Offset;
+            _editor.ScrollToLine(textLine.LineNumber);
+        }
     }
 
     private void OnChanged()

@@ -40,6 +40,7 @@ The quick tests take a few seconds. Without the filter the Z80 exercisers run to
 | `MultiCartImageTests` | New MultiCart images: the built-in firmware, the directory, the block map and chains, refusals, the firmware's menu listing them; a 1 MB file holding both flash chips |
 | `SidCardTests` | The registers and the sound of the SID card; the pitch on a 6581 and an 8580 at several clocks; the 6581's click on a volume change and its fading; the 8580's filter; the data bus fading sooner on a 6581; a state needs the same chip and clock |
 | `TwoDfxTests` | The 2dfx card: place and colours of its picture, commands, sprites, 3D, packed data, raster interrupts |
+| `ProfilerTests` | The profiler: calls and totals of machine code, C lines and BASIC lines |
 | `TimingTests` | The waits for the video memory, by bus cycle, and the profiler |
 | `CassetteTests` | LOAD and SAVE with the host's files, parts of programs, full speed while a tape moves, the printer's ready signal |
 | `TapeTests` | The ROM loads from and saves to the tape signal; CAS, TTP and WAV files |

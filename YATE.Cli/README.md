@@ -16,6 +16,7 @@ yate run game.asm --frames 500 --screenshot game.png --wav game.wav --notes
 yate run game.asm --until gameover --frames 3000
 yate run game.wav --save-state game.tvcstate
 yate run game.tvcstate --frames 500 --profile
+yate run game.asm --frames 500 --profile-by line --profile-order total
 yate run game.tvs --frames 500 --screenshot game.png
 yate mcp --folder D:\Projects\MyGame
 yate debug game.asm --gdb --dezog --monitor
@@ -26,6 +27,26 @@ yate debug game.asm --gdb --dezog --monitor
 A program finds its other parts beside its file, also inside the same ZIP file or disk image. With `--cassette <folder>` LOAD and SAVE use the CAS files of that folder.
 
 The emulator runs as fast as it can, and the same input always gives the same result.
+
+## Where the time goes
+
+`--profile` prints the routines that took the most time, after a run. The time begins with the first instruction of an assembled program, or with RUN.
+
+| Option | |
+|---|---|
+| `--profile-by routine\|line\|basic\|instruction` | What to add up. `line` needs the debug information of the program (its own build, or `--debug-info` for C); `basic` needs `--rom 1.2` |
+| `--profile-order self\|total` | Sort by the time of the place itself, or with everything it has called |
+| `--profile-calls <routine>` | Who calls a routine and what it calls |
+| `--profile-csv <file>` | Save everything as a table |
+
+```text
+   Self  Total  Self T-states      Calls  T per call (longest)  Where
+  45.3%  45.3%       6246080      20960           298 (298)          multiply  (U0:1A48)
+  37.3% 100.0%       5147584          0                              main  (U0:1A00)
+   9.8%  55.1%       1355850        655         11606 (11606)        draw  (U0:1A39)
+```
+
+Interrupts are counted for themselves. A routine that calls itself counts once in its total. A BASIC line's total has the time of its GOSUBs. After more than 20 000 different ways through the calls new ones are not followed; the report says so, and the totals are then too small.
 
 ## Videos
 
@@ -52,7 +73,7 @@ To watch a model work, or to use the machine together, let it use the emulator w
 | `registers`, `memory`, `disassemble`, `symbols`, `io_state` | Look inside, and change registers and RAM |
 | `screenshot`, `screen_text`, `audio` | What a person would see and hear; notes and a spectrogram for models that cannot listen |
 | `go_back`, `state` | Undo instructions or time, find the last write to an address; save and load the whole machine, load WinTVC's snapshots |
-| `profile` | Where the time goes, by routine, source line or instruction |
+| `profile` | Where the time goes, by routine, source line, BASIC line or instruction; who calls whom |
 | `memory_picture` | Memory as graphics: hidden video pages, sprites, character sets |
 | `port_log` | Every IN and OUT with its time, raster position and meaning |
 | `video` | Record the picture and sound into an MP4 file for people to watch |

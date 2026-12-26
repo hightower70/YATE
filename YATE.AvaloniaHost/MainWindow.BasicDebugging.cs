@@ -15,6 +15,12 @@ public partial class MainWindow
             if (_basicLineDebugger is null)
             {
                 _basicLineDebugger = new BasicLineDebugger(_debugger, _basicEditorPane);
+                _debugger.ReadBasicEditor = _basicEditorPane.GetText;
+                _debugger.ShowBasicLine = line =>
+                {
+                    ActivateDockable(_basicEditorTool);
+                    _basicEditorPane.Debug.ShowLine(line);
+                };
                 BasicVariablesPaneViewModel pane = _basicLineDebugger.VariablesPane;
                 if (_windowPlacementSettings.LoadDebuggerSettings().Panes.GetValueOrDefault(pane.Id).State is { } watches)
                 {

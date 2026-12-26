@@ -27,6 +27,7 @@ public partial class AsmEditorPane : UserControl
     private const string DefaultExtension = ".asm";
 
     private readonly EditorDebugMarks _debugMarks;
+    private readonly ProfileMargin _profileMargin;
     private bool _isLoading;
 
     public AsmEditorPane()
@@ -42,6 +43,7 @@ public partial class AsmEditorPane : UserControl
             }
         };
         _debugMarks = new EditorDebugMarks(Editor, () => ViewModel);
+        _profileMargin = new ProfileMargin(Editor, () => ViewModel);
         Editor.TextArea.KeyDown += OnEditorKeyDown;
     }
 
@@ -67,7 +69,12 @@ public partial class AsmEditorPane : UserControl
         viewModel.TextProvider = () => Editor.Text;
         viewModel.HighlightingApplier = ApplyHighlighting;
         viewModel.CaretMover = GoToLine;
-        viewModel.MarksRefresher = _debugMarks.Refresh;
+        viewModel.MarksRefresher = () =>
+        {
+            _debugMarks.Refresh();
+            _profileMargin.Refresh();
+        };
+        _profileMargin.Refresh();
 
         // This view instance may be freshly created by the docking system — restore text + highlighting.
         viewModel.RehydrateView();

@@ -294,9 +294,27 @@ There is also `yate`, a program without a window for scripts and AI assistants. 
 - **Breakpoints** stop the program at an address, or when it uses a memory address or a port.
 - **Watches**, **Call Stack**, **Symbols** and **BASIC Variables** show what the program is doing.
 - **Port Log** and **Video Memory** show what goes to the hardware and to the screen.
-- **Profiler** shows where the time goes.
+- **Profiler** shows where the time goes; see below.
 
 **F11** runs one instruction, **F10** steps over a call, and **Ctrl+F11** goes one step *back*.
+
+### Finding what is slow: the profiler
+
+![The profiler: the time of each routine, and of each line in the editor](docs/images/profiler.png)
+
+1. Open **Windows > Debugger > Profiler** and tick **Measure**.
+2. Start the program (**Ctrl+F5** in assembly, or run it from the BASIC editor). Measuring begins from zero with the program.
+3. Choose what to add up: **Routines** (also C functions), **Source lines**, **BASIC lines** or **Instructions**.
+
+- **Itself** is the time of the place alone. **With calls** also has the time of everything it called. A routine with a small first and a large second number is slow because of what it calls.
+- Click a routine to see how much of each picture (1/50 s) it takes, who calls it and what it calls. Double-click shows its code.
+- The editors show the same percentages beside the lines; the stronger the colour, the slower. **In the editors** switches this off.
+- Interrupts are counted for themselves, not for the routine they interrupted.
+- For C, load the program's debug file first (Debug > *Load Debug Information*).
+- For BASIC, it works with BASIC 1.2 and with compiled programs. The time of a GOSUB counts for the line that called it.
+- **Save...** writes everything into a CSV file for a spreadsheet.
+
+### Other programs
 
 *Remote Debugging* and *Language Model* in the same menu let other programs control YATE: debuggers such as gdb, and AI assistants. Both are off until you turn them on.
 

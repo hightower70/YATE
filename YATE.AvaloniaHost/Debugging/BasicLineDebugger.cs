@@ -32,6 +32,7 @@ public sealed class BasicLineDebugger
         editor.Debug.StepRequested += Step;
         debugger.Refreshed += Update;
         debugger.ExplainStop = Explain;
+        debugger.BasicTimesChanged += editor.Debug.SetTimes;
     }
 
     public BasicVariablesPaneViewModel VariablesPane { get; }

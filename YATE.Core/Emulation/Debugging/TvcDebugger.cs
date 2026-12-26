@@ -31,6 +31,7 @@ public sealed class TvcDebugger
 
     private const int LogCapacity = 1000;
     private const int MaxRasterLine = 319;
+    private const byte HaltOpcode = 0x76;
 
     private readonly PortableTvcCore _core;
     private readonly AccessMonitor _monitor;
@@ -77,6 +78,16 @@ public sealed class TvcDebugger
 
     /// <summary>Where the time goes. It keeps its numbers when <see cref="IsProfiling"/> is switched off.</summary>
     public Profiler Profiler { get; } = new();
+
+    /// <summary>The time of the lines of a BASIC program, measured together with <see cref="Profiler"/>.</summary>
+    public BasicProfiler BasicProfiler { get; } = new();
+
+    /// <summary>Forgets what the profilers have measured; they go on if they are switched on.</summary>
+    public void ClearProfile()
+    {
+        Profiler.Clear();
+        BasicProfiler.Clear();
+    }
 
     /// <summary>Count the time of every instruction in <see cref="Profiler"/>. Going back does not count.</summary>
     public bool IsProfiling { get; set; }
@@ -698,14 +709,17 @@ public sealed class TvcDebugger
         }
 
         _monitor.BeginInstruction();
-        TvcAddress location = IsProfiling ? _core.Memory.Locate(pc) : default;
-        ulong tStates = _core.StepWithoutSnapshots(out frameCompleted);
+        bool interrupted;
         if (IsProfiling && !_isReplaying)
         {
-            Profiler.Add(location, tStates);
+            ExecuteMeasured(pc, stack, interrupts, out frameCompleted, out interrupted);
+        }
+        else
+        {
+            _core.StepWithoutSnapshots(out frameCompleted);
+            interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
         }
 
-        bool interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
         if (interrupted && IsLoggingPorts && !_isReplaying)
         {
             (int beamLine, int character) = _core.Video.GetBeam(_core.TotalTStates);
@@ -746,6 +760,26 @@ public sealed class TvcDebugger
         }
 
         return hit is null ? CheckGoal(registers, stack, calls, returns, interrupted) : CreateStop(DebugStopReason.Breakpoint, hit, hitAccess);
+    }
+
+    private void ExecuteMeasured(ushort pc, ushort stack, ulong interrupts, out bool frameCompleted, out bool interrupted)
+    {
+        PortableTvcMemory memory = _core.Memory;
+        Z80Registers registers = _core.Cpu.Registers;
+        TvcAddress location = memory.Locate(pc);
+        ushort? afterCall = IsCall(pc) ? AfterCall(pc) : null;
+        bool returns = IsReturn(pc) || _core.Cassette.IsAtCall;
+        bool waits = memory.Peek(pc) == HaltOpcode;
+        ulong start = _core.TotalTStates;
+        BasicProfiler.BeforeInstruction(_core, pc, location);
+        ulong tStates = _core.StepWithoutSnapshots(out frameCompleted);
+        interrupted = _core.Diagnostics.TotalAcceptedInterrupts != interrupts;
+        ushort next = interrupted ? memory.PeekWord(registers.SP) : registers.PC;
+        ushort after = (ushort)(registers.SP + (interrupted ? 2 : 0));
+        Profiler.Add(new ProfiledInstruction(
+            location, pc, start, tStates, stack, after, afterCall, returns, waits, next, afterCall is null ? default : memory.Locate(next),
+            interrupted ? memory.Locate(registers.PC) : null));
+        BasicProfiler.Add(start, tStates);
     }
 
     /// <param name="before">The stack before the instruction.</param>
@@ -996,6 +1030,6 @@ public sealed class TvcDebugger
     {
         byte opcode = _core.Memory.Peek(address);
 
-        return opcode == 0x76 || opcode == 0xed && (_core.Memory.Peek((ushort)(address + 1)) & 0xf4) == 0xb0;
+        return opcode == HaltOpcode || opcode == 0xed && (_core.Memory.Peek((ushort)(address + 1)) & 0xf4) == 0xb0;
     }
 }

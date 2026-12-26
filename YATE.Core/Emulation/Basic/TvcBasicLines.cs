@@ -30,6 +30,9 @@ public static partial class TvcBasicLines
     /// <summary>The interpreter's flags; bit 2 is set while a program runs.</summary>
     public const ushort FlagsAddress = 0x1700;
 
+    /// <summary>The bit of <see cref="FlagsAddress"/> that is set while a program runs.</summary>
+    public const byte RunningFlag = 0x04;
+
     /// <summary>The second instruction of the statement start, DB81h, where the line breakpoints are.</summary>
     public static readonly TvcAddress StatementStart = new(0x1b81, TvcBank.Sys);
 
@@ -56,7 +59,7 @@ public static partial class TvcBasicLines
 
     /// <summary>A program runs (it may wait in INPUT, or stand at a breakpoint).</summary>
     public static bool IsProgramRunning(PortableTvcMemory memory) =>
-        IsSupported(memory) && (TvcBasicVariables.RamReader(memory)(FlagsAddress) & 0x04) != 0 && Word(memory, LineAddress) >= Word(memory, ProgramAddress);
+        IsSupported(memory) && (TvcBasicVariables.RamReader(memory)(FlagsAddress) & RunningFlag) != 0 && Word(memory, LineAddress) >= Word(memory, ProgramAddress);
 
     /// <summary>The number of the line the program runs, or null when no program runs.</summary>
     public static int? GetCurrentLine(PortableTvcMemory memory) =>

@@ -213,6 +213,7 @@ public sealed partial class TvcTools : IDisposable
 
                     if (start)
                     {
+                        Debugger.ClearProfile();
                         await _machine.TypeAsync(KeyboardText.Parse("RUN\n"), 0, cancellationToken);
                     }
 

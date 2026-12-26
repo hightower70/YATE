@@ -3,7 +3,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text;
 using System.Threading.Tasks;
+using AvaloniaEdit.Document;
 using YATE.Automation.Debugging;
+using YATE.AvaloniaHost.Debugging;
+using YATE.Core.Emulation.Debugging;
 
 namespace YATE.AvaloniaHost.ViewModels;
 
@@ -12,7 +15,7 @@ namespace YATE.AvaloniaHost.ViewModels;
 /// control) so it survives the view being recreated by the docking system when the pane is moved, floated
 /// or re-docked. The live control is reached through the delegates the view wires up on data-context change.
 /// </summary>
-public sealed class AsmEditorPaneViewModel : ViewModelBase
+public sealed class AsmEditorPaneViewModel : ViewModelBase, IProfiledLines
 {
     private string _text = string.Empty;
     private string? _currentFile;
@@ -20,6 +23,7 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     private string _extension = ".asm";
     private string _savedText = string.Empty;
     private int? _executionLine;
+    private IReadOnlyDictionary<int, ProfileEntry> _times = new Dictionary<int, ProfileEntry>();
 
     public string StatusText
     {
@@ -81,6 +85,22 @@ public sealed class AsmEditorPaneViewModel : ViewModelBase
     {
         Breakpoints = breakpoints;
         MarksRefresher?.Invoke();
+    }
+
+    public bool HasTimes => _times.Count > 0;
+    public bool ShowsTotal { get; private set; }
+
+    public ProfileEntry? FindTimes(TextDocument document, DocumentLine line) => _times.GetValueOrDefault(line.LineNumber);
+
+    /// <summary>What the profiler has measured for the lines of the open file.</summary>
+    public void SetTimes(IReadOnlyDictionary<int, ProfileEntry> times, bool showsTotal)
+    {
+        if (times.Count > 0 || HasTimes)
+        {
+            _times = times;
+            ShowsTotal = showsTotal;
+            MarksRefresher?.Invoke();
+        }
     }
 
     public void ToggleBreakpoint(int line) => BreakpointToggleRequested?.Invoke(line);

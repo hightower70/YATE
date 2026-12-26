@@ -41,12 +41,15 @@ public sealed class DebuggerController
     private const int DisassemblyCount = 2;
     private const int MemoryCount = 3;
     private static readonly TimeSpan LiveInterval = TimeSpan.FromMilliseconds(250);
+    private const int ProfileTicks = 4; // it is much to add up, so once a second
     private static readonly string[] RegisterNames = ["AF", "BC", "DE", "HL", "IX", "IY", "SP", "PC"];
 
     private readonly IDebuggerHost _host;
     private readonly IdeController _ide;
     private readonly DispatcherTimer _liveTimer;
     private readonly DebugPaneViewModel[] _livePanes;
+    private readonly ProfilerPaneViewModel _profiler;
+    private int _ticks;
 
     public DebuggerController(EmulatorSession session, IdeController ide, IDebuggerHost host)
     {
@@ -60,17 +63,17 @@ public sealed class DebuggerController
             .Select(i => new MemoryPaneViewModel(this, $"Memory{i}", $"Memory {i}")).ToArray();
         var breakpoints = new BreakpointsPaneViewModel(this);
         var watches = new WatchesPaneViewModel(this);
-        var profiler = new ProfilerPaneViewModel(this);
+        _profiler = new ProfilerPaneViewModel(this);
         var portLog = new PortLogPaneViewModel(this);
         var videoMemory = new VideoMemoryPaneViewModel(this);
         Panes =
         [
             .. disassemblies, new ListingPaneViewModel(this), .. memories, videoMemory,
-            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), profiler, portLog,
+            breakpoints, new CallStackPaneViewModel(this), watches, new SymbolsPaneViewModel(this), _profiler, portLog,
             new HistoryPaneViewModel(this)
         ];
 
-        _livePanes = [.. memories, videoMemory, watches, breakpoints, profiler, portLog];
+        _livePanes = [.. memories, videoMemory, watches, breakpoints, portLog];
         _liveTimer = new DispatcherTimer { Interval = LiveInterval };
         _liveTimer.Tick += (_, _) => RefreshLivePanes();
 
@@ -78,6 +81,7 @@ public sealed class DebuggerController
         ide.EditorViewModel.RunToLineRequested += RunToSourceLine;
         ide.EditorViewModel.LinesMoved += OnLinesMoved;
         ide.EditorViewModel.FileChanged += UpdateEditorMarks;
+        ide.EditorViewModel.FileChanged += UpdateProfileMarks;
         ide.FileMoved += (oldFile, newFile) => Program.SourceBreakpoints.RenameFile(oldFile, newFile);
     }
 
@@ -94,6 +98,15 @@ public sealed class DebuggerController
     /// shown; or null.
     /// </summary>
     public Func<DebugStop, string?>? ExplainStop { get; set; }
+
+    /// <summary>Shows a line of a BASIC program, by its number, in the BASIC editor.</summary>
+    public Action<int>? ShowBasicLine { get; set; }
+
+    /// <summary>The program in the BASIC editor, for one that was compiled there without being saved.</summary>
+    public Func<string>? ReadBasicEditor { get; set; }
+
+    /// <summary>The times of the BASIC lines for the BASIC editor, by number, and whether to show those with calls.</summary>
+    public event Action<IReadOnlyDictionary<int, ProfileEntry>, bool>? BasicTimesChanged;
 
     // --- Running ------------------------------------------------------------------------------------
 
@@ -463,7 +476,32 @@ public sealed class DebuggerController
         }
 
         UpdateEditorMarks();
+        UpdateProfileMarks();
         Refreshed?.Invoke();
+    }
+
+    /// <summary>Shows the times of the profiler beside the lines in the editors.</summary>
+    public void UpdateProfileMarks()
+    {
+        IReadOnlyDictionary<int, ProfileEntry> lines = new Dictionary<int, ProfileEntry>();
+        IReadOnlyDictionary<int, ProfileEntry> basicLines = lines;
+        if (_profiler.MarksEditors)
+        {
+            lock (Session.SyncRoot)
+            {
+                if (_ide.EditorViewModel.CurrentFile is { } file)
+                {
+                    lines = Program.Profile.GetFileLines(file);
+                }
+
+                basicLines = Session.Debugger.BasicProfiler.GetEntries(int.MaxValue, ProfileOrder.Self, _ => 0)
+                    .ToDictionary(entry => int.Parse(entry.Name, System.Globalization.CultureInfo.InvariantCulture));
+            }
+        }
+
+        bool showsTotal = _profiler.Order.Order == ProfileOrder.Total;
+        _ide.EditorViewModel.SetTimes(lines, showsTotal);
+        BasicTimesChanged?.Invoke(basicLines, showsTotal);
     }
 
     private void RefreshLivePanes()
@@ -471,6 +509,12 @@ public sealed class DebuggerController
         foreach (DebugPaneViewModel pane in _livePanes)
         {
             pane.RefreshIfShown();
+        }
+
+        if (Session.Debugger.IsProfiling && ++_ticks % ProfileTicks == 0)
+        {
+            _profiler.RefreshIfShown();
+            UpdateProfileMarks();
         }
     }
 
