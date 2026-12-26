@@ -1,6 +1,6 @@
 # YATE – Yet Another TVC Emulator
 
-YATE turns your PC into a **Videoton TV Computer (TVC)**, the Hungarian home computer of the eighties: a Z80 machine with 32 or 64 KB of memory, colour graphics and BASIC built in. It loads programs from tape, disk, cartridge and SD card files, emulates many expansion cards, and has tools for people who write programs for the TVC.
+YATE turns your PC into a **Videoton TV Computer (TVC)**, the Hungarian home computer of the eighties: a Z80 machine with 32 or 64 KB of memory, colour graphics and BASIC built in. It loads programs from tape, disk, cartridge and SD card files, emulates many expansion cards, and has tools for people who write programs for the TVC: editors, a debugger, and a profiler that shows which part of a program is slow.
 
 ![YATE's window with a BASIC program that draws coloured lines](docs/images/main-window.png)
 
@@ -19,6 +19,7 @@ This is the user's manual.
 - [Connecting TVCs together](#connecting-tvcs-together)
 - [Writing programs](#writing-programs)
 - [Finding errors: the debugger](#finding-errors-the-debugger)
+  - [Finding what is slow: the profiler](#finding-what-is-slow-the-profiler)
 - [Shortcut keys](#shortcut-keys)
 - [Where YATE keeps its files](#where-yate-keeps-its-files)
 - [If something does not work](#if-something-does-not-work)
@@ -282,6 +283,8 @@ A line can also go to a real serial port of your PC, for a cable to a real TVC. 
 
 **In C:** programs made with SDCC or z88dk can be followed line by line with Debug > *Load Debug Information*.
 
+**Is it too slow?** The [profiler](#finding-what-is-slow-the-profiler) shows which routines and lines take the time, in all three languages.
+
 There is also `yate`, a program without a window for scripts and AI assistants. [Its own manual](YATE.Cli/README.md) describes it.
 
 ## Finding errors: the debugger
@@ -294,17 +297,21 @@ There is also `yate`, a program without a window for scripts and AI assistants. 
 - **Breakpoints** stop the program at an address, or when it uses a memory address or a port.
 - **Watches**, **Call Stack**, **Symbols** and **BASIC Variables** show what the program is doing.
 - **Port Log** and **Video Memory** show what goes to the hardware and to the screen.
-- **Profiler** shows where the time goes; see below.
+- **Profiler** shows [where the time goes](#finding-what-is-slow-the-profiler).
 
 **F11** runs one instruction, **F10** steps over a call, and **Ctrl+F11** goes one step *back*.
 
 ### Finding what is slow: the profiler
 
+The profiler measures how long each part of a program takes, so you know where making it faster is worth the work. It is for programs in assembly, C and BASIC.
+
 ![The profiler: the time of each routine, and of each line in the editor](docs/images/profiler.png)
 
 1. Open **Windows > Debugger > Profiler** and tick **Measure**.
-2. Start the program (**Ctrl+F5** in assembly, or run it from the BASIC editor). Measuring begins from zero with the program.
+2. Start the program: **Ctrl+F5** in assembly, the button that compiles and runs in the BASIC editor, or drop a program file on the window. Measuring begins from zero with it. If you type `RUN` yourself, press **Clear** first.
 3. Choose what to add up: **Routines** (also C functions), **Source lines**, **BASIC lines** or **Instructions**.
+
+In the picture, `draw` takes only 9.8 % of the time itself, but 55.1 % with what it calls. The list at the bottom shows why: it calls `multiply` 21,576 times, and that takes 45.3 %. So `multiply` is the routine to make faster.
 
 - **Itself** is the time of the place alone. **With calls** also has the time of everything it called. A routine with a small first and a large second number is slow because of what it calls.
 - Click a routine to see how much of each picture (1/50 s) it takes, who calls it and what it calls. Double-click shows its code.
@@ -313,6 +320,8 @@ There is also `yate`, a program without a window for scripts and AI assistants. 
 - For C, load the program's debug file first (Debug > *Load Debug Information*).
 - For BASIC, it works with BASIC 1.2 and with compiled programs. The time of a GOSUB counts for the line that called it.
 - **Save...** writes everything into a CSV file for a spreadsheet.
+
+`yate run --profile` does the same [without the window](YATE.Cli/README.md#where-the-time-goes).
 
 ### Other programs
 
