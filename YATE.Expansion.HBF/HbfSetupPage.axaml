@@ -7,7 +7,7 @@
     <ScrollViewer>
         <Border Background="{DynamicResource YatePanelBackgroundBrush}"
                 Padding="18">
-            <Grid RowDefinitions="Auto,16,Auto,16,Auto,8,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
+            <Grid RowDefinitions="Auto,16,Auto,16,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto"
                   ColumnDefinitions="60,190,*,42"
                   RowSpacing="8"
                   ColumnSpacing="8">
@@ -42,6 +42,11 @@
                            Text="Drives"
                            FontWeight="SemiBold"
                            Foreground="{DynamicResource YateHeadingTextBrush}" />
+
+                <CheckBox Grid.Row="5"
+                          Grid.ColumnSpan="4"
+                          Content="Fast speed (no waiting for the head and the turning disk)"
+                          IsChecked="{Binding FastSpeed, Mode=TwoWay}" />
 
                 <TextBlock Grid.Row="6" Grid.Column="0" Text="Drive 1:" VerticalAlignment="Center" Foreground="{DynamicResource YateStatusTextBrush}" />
                 <ComboBox Grid.Row="6" Grid.Column="1" ItemsSource="{Binding DriveModeList}" SelectedIndex="{Binding Drive1Mode, Mode=TwoWay}" HorizontalAlignment="Stretch" />

@@ -7,6 +7,7 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
 {
     public const string RomTypeSettingName = "ROMType";
     public const string RomFileNameSettingName = "ROMFileName";
+    public const string FastSpeedSettingName = "FastSpeed";
     public const string Drive1ModeSettingName = "Drive1.EmulationMode";
     public const string Drive1ImageSettingName = "Drive1.DiskImageFile";
     public const string Drive1ProtectedSettingName = "Drive1.WriteProtected";
@@ -22,6 +23,7 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
 
     private int _romType = 3;
     private string _romFileName = string.Empty;
+    private bool _fastSpeed;
     private int _drive1Mode;
     private string _drive1ImageFile = string.Empty;
     private bool _drive1Protected;
@@ -63,6 +65,12 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
     {
         get => _romFileName;
         set => SetField(ref _romFileName, value);
+    }
+
+    public bool FastSpeed
+    {
+        get => _fastSpeed;
+        set => SetField(ref _fastSpeed, value);
     }
 
     public int Drive1Mode
@@ -160,6 +168,7 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
         {
             _romType = ReadInt(settings, RomTypeSettingName, 3),
             _romFileName = ReadString(settings, RomFileNameSettingName),
+            _fastSpeed = ReadBool(settings, FastSpeedSettingName),
             _drive1Mode = ReadInt(settings, Drive1ModeSettingName, 0),
             _drive1ImageFile = ReadString(settings, Drive1ImageSettingName),
             _drive1Protected = ReadBool(settings, Drive1ProtectedSettingName),
@@ -179,6 +188,7 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
     {
         settings[RomTypeSettingName] = ROMType.ToString();
         settings[RomFileNameSettingName] = ROMFileName;
+        settings[FastSpeedSettingName] = FastSpeed.ToString();
         settings[Drive1ModeSettingName] = Drive1Mode.ToString();
         settings[Drive1ImageSettingName] = Drive1ImageFile;
         settings[Drive1ProtectedSettingName] = Drive1Protected.ToString();
@@ -198,7 +208,8 @@ public sealed class HbfSetupViewModel : INotifyPropertyChanged
         var settings = new HbfCardSettings
         {
             ROMType = ROMType,
-            ROMFileName = ROMFileName
+            ROMFileName = ROMFileName,
+            FastSpeed = FastSpeed
         };
 
         settings.Drive1Settings.EmulationMode = Drive1Mode;

@@ -237,6 +237,8 @@ With the Floppy Interface Card in the machine, the **Config** menu has an entry 
 
 The two sockets of SD Dual are in the same menu. They take a card image or a folder, and *New Empty Card Image* makes a new card.
 
+The drives are as slow as real ones: the head moves from track to track, and the TVC waits until the sector comes round. If you do not want to wait, tick **Fast speed** on the card's Config page in Config > TVC Setup.
+
 To put files into a disk image, or get them out, use the editors in **Windows > Tools**: *FAT12* for VT-DOS disks and *CP/M* for UPM disks.
 
 ## Real tapes

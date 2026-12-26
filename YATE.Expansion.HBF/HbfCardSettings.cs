@@ -30,6 +30,8 @@ namespace YATE.Expansion.HBF
     private int m_rom_type;
     private string m_rom_file_name = string.Empty;
 
+    private bool m_fast_speed;
+
     private HbfDriveSettings m_drive1_settings;
     private HbfDriveSettings m_drive2_settings;
     private HbfDriveSettings m_drive3_settings;
@@ -37,6 +39,9 @@ namespace YATE.Expansion.HBF
 
     public int ROMType { get { return m_rom_type; } set { m_rom_type = value; OnPropertyChanged(); } }
     public string ROMFileName { get { return m_rom_file_name; } set { m_rom_file_name = value; OnPropertyChanged(); } }
+
+    /// <summary>The drives answer at once, instead of moving the head and waiting for the sector as real ones do</summary>
+    public bool FastSpeed { get { return m_fast_speed; } set { m_fast_speed = value; OnPropertyChanged(); } }
 
     public HbfDriveSettings Drive1Settings { get { return m_drive1_settings; } set { m_drive1_settings = value; } }
     public HbfDriveSettings Drive2Settings { get { return m_drive2_settings; } set { m_drive2_settings = value; } }
@@ -59,6 +64,7 @@ namespace YATE.Expansion.HBF
     {
       ROMType = 3;
       ROMFileName = "";
+      FastSpeed = false;
 
       Drive1Settings.SetDefaultValues();
       Drive2Settings.SetDefaultValues();

@@ -27,6 +27,7 @@ using System.IO;
 using YATE.AvaloniaExpansion;
 using YATE.Core.Emulation;
 using YATE.Core.Emulation.Expansions;
+using YATE.Core.Emulation.Files;
 using YATE.Core.Emulation.Helpers;
 using YATE.Core.Emulation.States;
 
@@ -48,7 +49,20 @@ namespace YATE.Expansion.HBF
     private readonly int IndexPulsePeriod = 200000; // Index pulse period in microsec
     private readonly int IndexPulseWidth = 4000; // Index pulse width in microsec
 
-    private readonly ulong DataTransferSpeed = 250000; // data transfer speed in byte/sec
+    private readonly ulong DataTransferSpeed = 250000; // data transfer speed in bit/sec
+
+    private const int HeadSettlingTime = 30000; // Head settling time in microsec
+    private const int NotFoundRevolutions = 5;  // The controller gives up at this index pulse
+
+    // Layout of a track in bytes, as VT-DOS formats it
+    private const int TrackLength = 6250;
+    private const int TrackHeaderLength = 146;  // from the index pulse to the first sector
+    private const int SectorOverhead = 62;      // everything in a sector but its data and the gap after it
+    private const int SectorGapLength = 84;
+    private const int IdMarkOffset = 12;        // from the start of the sector
+    private const int IdFieldOffset = 4;        // from here on after the ID mark
+    private const int WriteRequestOffset = 12;
+    private const int DataOffset = 48;
 
     private const int AddressLength = 6;
 
@@ -103,7 +117,11 @@ namespace YATE.Expansion.HBF
       TrackWriteData,
 
       // Sector write
-      SectorWrite
+      SectorWrite,
+
+      // Waiting for the disk to turn; at the end, because the numbers are in the saved states
+      SectorWriteWaitForSector,
+      NotFound
 
     }
 
@@ -243,9 +261,6 @@ namespace YATE.Expansion.HBF
     /// <summary>Force interrupt mode</summary>
     private ForceInterruptFlags m_force_interrupt;
 
-    /// <summary>Pending status data</summary>
-    private bool m_fast_operation = false;
-
     // Card memory
     private byte[] m_card_rom;
     private byte[] m_card_ram;
@@ -295,6 +310,9 @@ namespace YATE.Expansion.HBF
     #region · Properties ·
     #endregion
 
+
+    /// <summary>No waiting for the head and for the disk to turn</summary>
+    private bool IsFast => m_settings.FastSpeed;
 
     public bool IsLoading => (m_fdc_status & StatusFlags.BUSY) != 0;
 
@@ -533,7 +551,7 @@ namespace YATE.Expansion.HBF
             case 1:
               {
                 // index pulse
-                if (IsIndexPulse())
+                if (IsDriveReady() && IsIndexPulse())
                   m_fdc_status |= StatusFlags.INDEX;
                 else
                   m_fdc_status &= ~StatusFlags.INDEX;
@@ -754,7 +772,7 @@ namespace YATE.Expansion.HBF
               else
               {
                 // not on the first track -> start operation
-                StartOperation((m_disk_drives[m_current_drive_index].NumberOfTracks / 2) * SteppingDelays[in_value & (byte)CommandFlags.STEPRATE], StatusFlags.TRACK0 | (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, 0);
+                StartOperation(m_disk_drives[m_current_drive_index].PhysicalTrack, in_value, StatusFlags.TRACK0 | (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, 0);
               }
               break;
 
@@ -777,7 +795,7 @@ namespace YATE.Expansion.HBF
               m_data_count = 0;
               m_data_length = 0;
 
-              StartOperation(Math.Abs((int)m_fdc_data - (int)m_fdc_track) * SteppingDelays[in_value & (byte)CommandFlags.STEPRATE], (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, m_fdc_data);
+              StartOperation(Math.Abs((int)m_fdc_data - (int)m_fdc_track), in_value, (StatusFlags)(((in_value & (byte)CommandFlags.LOADHEAD) != 0) ? StatusFlags.HEADLOAD : 0), HardwareFlags.INT, m_fdc_data);
               break;
 
             case 0x20: // STEP
@@ -827,7 +845,7 @@ namespace YATE.Expansion.HBF
                   m_fdc_track = m_disk_drives[m_current_drive_index].PhysicalTrack;
                 }
 
-                StartOperation(SteppingDelays[in_value & (byte)CommandFlags.STEPRATE], new_status, HardwareFlags.INT, target_track);
+                StartOperation(1, in_value, new_status, HardwareFlags.INT, target_track);
               }
               break;
 
@@ -837,7 +855,7 @@ namespace YATE.Expansion.HBF
               // command group III
               m_fdc_status_mode = 3;
 
-              m_operation_start_tick = CurrentTicks;
+              m_operation_start_tick = GetSearchStart(in_value);
               m_operation_state = OperationState.TrackWriteWaitForIndex;
               m_prev_index_pulse_state = IsIndexPulse();
 
@@ -854,17 +872,13 @@ namespace YATE.Expansion.HBF
               // check track, sector and side
               if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
               {
-                m_fdc_status = StatusFlags.NOTFOUND;
-                m_reg_hw_status = HardwareFlags.INT;
-                m_operation_state = OperationState.None;
-                m_fdc_status_mode = 2;
-                m_data_length = 0;
+                StartNotFound(in_value);
               }
               else
               {
                 m_data_count = 0;
                 m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
-                m_operation_start_tick = CurrentTicks;
+                m_operation_start_tick = FindSector(in_value, m_fdc_sector, DataOffset);
                 m_operation_state = OperationState.SectorRead;
                 m_fdc_status = StatusFlags.BUSY;
                 m_fdc_status_mode = 2;
@@ -879,22 +893,17 @@ namespace YATE.Expansion.HBF
               // check track, sector and side
               if (m_fdc_track != m_disk_drives[m_current_drive_index].LogicalTrack || !m_disk_drives[m_current_drive_index].SeekSector(m_fdc_sector, GetCurrentDriveSide()))
               {
-                m_fdc_status = StatusFlags.NOTFOUND;
-                m_reg_hw_status = HardwareFlags.INT;
-                m_operation_state = OperationState.None;
-                m_fdc_status_mode = 2;
-                m_data_length = 0;
+                StartNotFound(in_value);
               }
               else
               {
                 m_data_count = 0;
                 m_data_length = m_disk_drives[m_current_drive_index].Geometry.SectorLength * (((in_value & 0x10) != 0) ? m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack - m_fdc_sector + 1 : 1);
-                m_operation_start_tick = CurrentTicks;
-                m_operation_state = OperationState.SectorWrite;
+                m_operation_start_tick = FindSector(in_value, m_fdc_sector, WriteRequestOffset);
+                m_operation_state = OperationState.SectorWriteWaitForSector;
                 m_fdc_status = StatusFlags.BUSY;
                 m_fdc_status_mode = 2;
                 m_head_loaded = true;
-                m_reg_hw_status |= HardwareFlags.DRQ;
               }
               break;
 
@@ -905,7 +914,7 @@ namespace YATE.Expansion.HBF
               m_crc_generator.Reset();
               m_address_buffer[0] = GetCurrentDriveLogicalTrack();
               m_address_buffer[1] = GetCurrentDriveSide();
-              m_address_buffer[2] = 1;
+              m_address_buffer[2] = FindNextSector(in_value);
               m_address_buffer[3] = GetCurrentSectorLength();
               m_crc_generator.Add(m_address_buffer, 4);
               m_address_buffer[4] = m_crc_generator.CRCLow;
@@ -914,8 +923,9 @@ namespace YATE.Expansion.HBF
               m_data_length = 6;
               m_fdc_sector = GetCurrentDriveLogicalTrack();
 
-              m_prev_index_pulse_state = IsIndexPulse();
-              m_operation_state = OperationState.IDReadWaitForIndex;
+              m_operation_start_tick = FindSector(in_value, m_address_buffer[2], IdFieldOffset);
+              m_operation_state = OperationState.IDRead;
+              m_fdc_status = StatusFlags.BUSY;
               m_fdc_status_mode = 3;
               m_head_loaded = true;
               break;
@@ -1095,18 +1105,20 @@ namespace YATE.Expansion.HBF
     /// <summary>
     /// Starts head moving operaton in emulated speed (lengthty) or fast mode (immediate).
     /// </summary>
-    /// <param name="in_delay_us">Operation length in us</param>
+    /// <param name="in_steps">Number of tracks to move the head</param>
+    /// <param name="in_command">Command with the stepping rate and the verify flag</param>
     /// <param name="in_new_status_flags">New status flag after the operation is complete</param>
     /// <param name="in_new_hardware_flags">New hardware status flag after the operation is complete</param>
     /// <param name="in_new_track">Track register value after the operation is complete</param>
-		private void StartOperation(int in_delay_us, StatusFlags in_new_status_flags, HardwareFlags in_new_hardware_flags, byte in_new_track)
+		private void StartOperation(int in_steps, byte in_command, StatusFlags in_new_status_flags, HardwareFlags in_new_hardware_flags, byte in_new_track)
     {
-      if (m_fast_operation)
+      if (IsFast)
       {
         // no delay -> immediately execute the operation
         m_fdc_status = in_new_status_flags;
         m_reg_hw_status = in_new_hardware_flags;
         m_fdc_track = in_new_track;
+        m_disk_drives[m_current_drive_index].PhysicalTrack = in_new_track;
 
         m_operation_state = OperationState.None;
       }
@@ -1119,10 +1131,126 @@ namespace YATE.Expansion.HBF
         m_pending_hw_status = in_new_hardware_flags;
         m_pending_track = in_new_track;
 
-        m_pending_delay = Core.MicrosecToCpuTicks(in_delay_us);
+        int delay_us = in_steps * SteppingDelays[in_command & (byte)CommandFlags.STEPRATE] * 1000;
+        if ((in_command & (byte)CommandFlags.VERIFY) != 0)
+          delay_us += HeadSettlingTime;
+
+        m_operation_start_tick = CurrentTicks;
+        m_pending_delay = Core.MicrosecToCpuTicks(delay_us);
 
         m_operation_state = OperationState.Seek;
       }
+    }
+
+    /// <summary>
+    /// Ends a command, because there is no such sector: at once or after some revolutions of the disk
+    /// </summary>
+    private void StartNotFound(byte in_command)
+    {
+      if (IsFast)
+      {
+        EndCommand(StatusFlags.NOTFOUND);
+        return;
+      }
+
+      ulong start = GetSearchStart(in_command);
+      m_operation_start_tick = start - start % m_index_pulse_period + NotFoundRevolutions * m_index_pulse_period;
+      m_operation_state = OperationState.NotFound;
+      m_data_count = 0;
+      m_data_length = 0;
+      m_fdc_status = StatusFlags.BUSY;
+      m_fdc_status_mode = 2;
+      m_head_loaded = true;
+    }
+
+    /// <summary>
+    /// Gets when the controller begins to look at the disk: the head may need time to settle
+    /// </summary>
+    private ulong GetSearchStart(byte in_command)
+    {
+      bool settles = !IsFast && (in_command & (byte)CommandFlags.WAIT15MS) != 0;
+
+      return CurrentTicks + (settles ? Core.MicrosecToCpuTicks(HeadSettlingTime) : 0);
+    }
+
+    /// <summary>
+    /// Gets when the head is over a part of a sector
+    /// </summary>
+    /// <param name="in_offset">Position in bytes after the ID mark of the sector</param>
+    private ulong FindSector(byte in_command, int in_sector, int in_offset)
+    {
+      ulong start = GetSearchStart(in_command);
+      if (IsFast)
+        return start;
+
+      ulong id_mark = (ulong)(TrackHeaderLength + (in_sector - 1) * GetSectorSpacing() + IdMarkOffset) * TicksPerByte;
+      ulong wait = (id_mark + m_index_pulse_period - start % m_index_pulse_period) % m_index_pulse_period;
+
+      return start + wait + (ulong)in_offset * TicksPerByte;
+    }
+
+    /// <summary>
+    /// Gets the sector whose ID comes next under the head
+    /// </summary>
+    private byte FindNextSector(byte in_command)
+    {
+      int position = (int)(GetSearchStart(in_command) % m_index_pulse_period / TicksPerByte);
+      int first_id_mark = TrackHeaderLength + IdMarkOffset;
+      if (position < first_id_mark)
+        return 1;
+
+      int sector = (position - first_id_mark) / GetSectorSpacing() + 2;
+
+      return (byte)(sector > m_disk_drives[m_current_drive_index].Geometry.SectorPerTrack ? 1 : sector);
+    }
+
+    /// <summary>
+    /// Gets the distance of two sectors in bytes. Disks with a higher density have less space for each.
+    /// </summary>
+    private int GetSectorSpacing()
+    {
+      FloppyDiskGeometry geometry = m_current_drive_index != InvalidDriveIndex ? m_disk_drives[m_current_drive_index].Geometry : null;
+      if (geometry == null)
+        return TrackLength;
+
+      return Math.Min(geometry.SectorLength + SectorOverhead + SectorGapLength, (TrackLength - TrackHeaderLength) / geometry.SectorPerTrack);
+    }
+
+    /// <summary>
+    /// Gets when a byte of the transfer has passed under the head. There is a gap between two sectors.
+    /// </summary>
+    private ulong GetByteEnd(int in_index)
+    {
+      int gap = 0;
+      if (m_operation_state != OperationState.IDRead && m_current_drive_index != InvalidDriveIndex && m_disk_drives[m_current_drive_index].Geometry is { } geometry)
+        gap = in_index / geometry.SectorLength * Math.Max(0, GetSectorSpacing() - geometry.SectorLength);
+
+      return m_operation_start_tick + (ulong)(in_index + gap + 1) * TicksPerByte;
+    }
+
+    /// <summary>
+    /// Is it time for the next byte of the transfer, or for its end after the last one?
+    /// </summary>
+    private bool IsNextByteDue()
+    {
+      // the program is ready for it
+      if (IsFast && (m_reg_hw_status & HardwareFlags.DRQ) == 0)
+        return true;
+
+      // the CRC follows the last byte
+      ulong end = m_data_count < m_data_length ? GetByteEnd(m_data_count) : GetByteEnd(m_data_length - 1) + 2 * TicksPerByte;
+
+      return CurrentTicks > end;
+    }
+
+    /// <summary>
+    /// With fast speed the time of the next byte is counted from this one
+    /// </summary>
+    private void ByteIsDone()
+    {
+      m_data_count++;
+      if (IsFast)
+        m_operation_start_tick += CurrentTicks - GetByteEnd(m_data_count - 1);
     }
 
     public void SyncState(StateArchive archive)
@@ -1193,7 +1321,7 @@ namespace YATE.Expansion.HBF
       // index pulse
       ulong index_ticks = CurrentTicks % m_index_pulse_period;
 
-      return index_ticks > m_index_pulse_width;
+      return index_ticks < m_index_pulse_width;
     }
 
     private void UpdateHardwareStatus()
@@ -1210,7 +1338,7 @@ namespace YATE.Expansion.HBF
 
             index_pulse_state = IsIndexPulse();
 
-            if (m_prev_index_pulse_state == false && index_pulse_state == true)
+            if (IsFast || (m_prev_index_pulse_state == false && index_pulse_state == true && CurrentTicks >= m_operation_start_tick))
             {
               // index pulse rising edge
               m_operation_state = OperationState.TrackWriteGap;
@@ -1279,15 +1407,13 @@ namespace YATE.Expansion.HBF
 
         case OperationState.SectorRead:
           {
-            int byte_index = TickToByteIndex(TicksSince(m_operation_start_tick));
-
-            if (byte_index > m_data_count)
+            if (IsNextByteDue())
             {
               if (m_data_count < m_data_length)
               {
                 // read data byte
                 m_fdc_data = m_disk_drives[m_current_drive_index].ReadByte();
-                m_data_count++;
+                ByteIsDone();
                 m_reg_hw_status |= HardwareFlags.DRQ;
               }
               else
@@ -1304,16 +1430,29 @@ namespace YATE.Expansion.HBF
           }
           break;
 
+        case OperationState.NotFound:
+          if (CurrentTicks >= m_operation_start_tick)
+            EndCommand(StatusFlags.NOTFOUND);
+          break;
+
+        case OperationState.SectorWriteWaitForSector:
+          if (CurrentTicks >= m_operation_start_tick)
+          {
+            // the first byte has to be there before the gap ends
+            m_operation_state = OperationState.SectorWrite;
+            m_operation_start_tick += (DataOffset - WriteRequestOffset) * TicksPerByte;
+            m_reg_hw_status |= HardwareFlags.DRQ;
+          }
+          break;
+
         case OperationState.SectorWrite:
           {
-            int byte_index = TickToByteIndex(TicksSince(m_operation_start_tick));
-
-            if (byte_index > m_data_count)
+            if (IsNextByteDue())
             {
               if ((m_reg_hw_status & HardwareFlags.DRQ) == 0)
               {
                 m_disk_drives[m_current_drive_index].WriteByte(m_fdc_data);
-                m_data_count++;
+                ByteIsDone();
 
                 if (m_data_count >= m_data_length)
                 {
@@ -1331,31 +1470,26 @@ namespace YATE.Expansion.HBF
           }
           break;
 
+        // only in states that were saved by older versions
         case OperationState.IDReadWaitForIndex:
-          {
-            bool index_pulse_state = IsIndexPulse();
-
-            if (m_prev_index_pulse_state == false && index_pulse_state == true)
-            {
-              // index pulse rising edge
-              m_operation_state = OperationState.IDRead;
-              m_operation_start_tick = CurrentTicks;
-            }
-
-            m_prev_index_pulse_state = index_pulse_state;
-          }
+          m_operation_state = OperationState.IDRead;
+          m_operation_start_tick = CurrentTicks;
           break;
 
         case OperationState.IDRead:
+          if (!IsNextByteDue())
+            break;
+
           if (m_data_count < m_data_length)
           {
             m_fdc_data = m_address_buffer[m_data_count];
-            m_data_count++;
+            ByteIsDone();
             m_reg_hw_status |= HardwareFlags.DRQ;
           }
           else
           {
             m_operation_state = OperationState.None;
+            m_fdc_status &= ~StatusFlags.BUSY;
             m_reg_hw_status |= HardwareFlags.INT;
           }
           break;
@@ -1373,19 +1507,18 @@ namespace YATE.Expansion.HBF
       // stop operation at the next index pulse 
       bool index_pulse_state = IsIndexPulse();
 
-      if (index_pulse_state != m_prev_index_pulse_state && index_pulse_state)
+      if (IsFast ? m_data_count >= TrackLength : index_pulse_state != m_prev_index_pulse_state && index_pulse_state)
       {
         m_operation_state = OperationState.None;
         m_fdc_status &= ~StatusFlags.BUSY;
         m_reg_hw_status |= HardwareFlags.INT;
         //m_fdc_status_mode = 1;
         Debug.WriteLine(" END");
+        return false;
       }
       m_prev_index_pulse_state = index_pulse_state;
 
-      int byte_count = TickToByteIndex(TicksSince(m_operation_start_tick));
-
-      if (byte_count > m_data_count)
+      if (IsFast ? (m_reg_hw_status & HardwareFlags.DRQ) == 0 : TickToByteIndex(TicksSince(m_operation_start_tick)) > m_data_count)
       {
         m_data_count++;
         m_reg_hw_status |= HardwareFlags.DRQ;
@@ -1467,6 +1600,7 @@ namespace YATE.Expansion.HBF
 
     private PortableTvcCore Core => m_core ?? throw new InvalidOperationException("HBF card is not attached to a TVC core.");
     private ulong CurrentTicks => Core.TotalTStates;
+    private ulong TicksPerByte => (ulong)PortableTvcCore.CpuClock * 8 / DataTransferSpeed;
     private ulong TicksSince(ulong startTicks) => Core.TotalTStates - startTicks;
 
     private static bool LoadRomFromFile(IExpansionFileSystem fileSystem, string fileName, byte[] destination)
